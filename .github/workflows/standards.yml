@@ -1,0 +1,55 @@
+# The Buun Group standards gates, on every pull request and every push to main. The project installs the standards
+# through the Buun gateway at the version .standards.lock pins, and runs the gates against the project's own
+# tracked files: anti-slop, the folder READMEs, the forbidden patterns and the install's health.
+#
+# Easy disable, two ways:
+#   1. set the Actions variable RUN_STANDARDS_CI to "false"
+#   2. set env STANDARDS_CI to "false"
+
+name: standards
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    # RUN_STANDARDS_CI=false skips it everywhere; PREVIEW_CI=off skips a pull request into preview only.
+    if: ${{ vars.RUN_STANDARDS_CI != 'false' && (vars.PREVIEW_CI != 'off' || github.base_ref != 'preview') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    env:
+      STANDARDS_CI: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The standards are fetched through the Buun gateway at the version .standards.lock pins, with the project's
+      # token from the staff console (secret STANDARDS_TOKEN). .standards/ itself is never committed.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.18"
+
+      - name: Install the locked standards
+        env:
+          STANDARDS_TOKEN: ${{ secrets.STANDARDS_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsSL https://mcp.buungroup.com/standards/install.mjs -o "$RUNNER_TEMP/standards-install.mjs"
+          node "$RUNNER_TEMP/standards-install.mjs" --gateway https://mcp.buungroup.com
+
+      # A self-hosted runner keeps what an earlier run installed, so the step installs only what is missing, and upgrades
+      # what pipx already holds. A machine without pipx installs it for the user with pip.
+      - name: Install semgrep (optional AST gate)
+        run: |
+          if command -v semgrep >/dev/null; then semgrep --version
+          elif command -v pipx >/dev/null; then pipx install semgrep || pipx upgrade semgrep
+          else python3 -m pip install --user semgrep
+          fi
+        continue-on-error: true
+      - name: Run standards gates
+        run: node .standards/claude/enforcement/ci.ts

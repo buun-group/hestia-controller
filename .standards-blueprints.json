@@ -1,0 +1,17 @@
+{
+  "blueprints": {
+    "standards": {
+      "addedAt": "2026-12-02T12:29:59.756Z",
+      "variables": {
+        "standardsPacks": "react vite cloudflare monorepo vitest testing ui-craft ui-design-system auth ai node-api integrations",
+        "standardsRef": "main",
+        "standardsEnforcement": "advisory"
+      },
+      "files": [
+        ".githooks/commit-msg",
+        ".github/workflows/no-ai-coauthors.yml",
+        ".github/workflows/standards.yml"
+      ]
+    }
+  }
+}

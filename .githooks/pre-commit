@@ -1,0 +1,35 @@
+#!/bin/sh
+# Buun standards: commit-time anti-slop backstop. Installed by bootstrap.sh into
+# <project>/.githooks/pre-commit (with core.hooksPath = .githooks). Blocks a
+# commit whose staged files contain AI-slop (em dashes, lorem-ipsum, stray
+# console.log, <img> without alt, AI review markers, ...).
+#
+# Emergency bypass:  SKIP_ANTI_SLOP=1 git commit ...
+[ "${SKIP_ANTI_SLOP:-0}" = "1" ] && exit 0
+
+LINTER=".standards/claude/scripts/anti-slop-lint.sh"
+[ -x "$LINTER" ] || exit 0
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$STAGED" ] && exit 0
+
+# shellcheck disable=SC2086
+if ! "$LINTER" $STAGED; then
+  echo ""
+  echo "  anti-slop lint failed on staged files (see above)."
+  echo "  Fix the violations, or bypass for emergencies: SKIP_ANTI_SLOP=1 git commit ..."
+  echo ""
+  exit 1
+fi
+
+# Forbidden-technique linter (as any, dangerouslySetInnerHTML, SQL/shell
+# injection, weak crypto, hardcoded secrets, ...). Same patterns the
+# in-session gate enforces, applied to human commits too.
+FORBIDDEN=".standards/claude/enforcement/tools/forbidden-lint.ts"
+if [ -f "$FORBIDDEN" ] && ! node "$FORBIDDEN" $STAGED; then
+  echo ""
+  echo "  forbidden-technique lint failed on staged files (see above)."
+  echo "  Fix them, or bypass for emergencies: SKIP_FORBIDDEN=1 git commit ..."
+  echo ""
+  exit 1
+fi

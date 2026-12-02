@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "node .standards/claude/scripts/agent-hook.ts cursor"
+      }
+    ],
+    "afterShellExecution": [
+      {
+        "command": "node .standards/claude/scripts/agent-hook.ts cursor"
+      }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "node .standards/claude/scripts/agent-hook.ts cursor"
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "node .standards/claude/scripts/agent-hook.ts cursor",
+        "matcher": "Write"
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "node .standards/claude/scripts/agent-hook.ts cursor"
+      }
+    ],
+    "afterAgentResponse": [
+      {
+        "command": "node .standards/claude/scripts/agent-hook.ts cursor"
+      }
+    ],
+    "stop": [
+      {
+        "command": "node .standards/claude/scripts/agent-hook.ts cursor"
+      }
+    ]
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "write_file|replace|run_shell_command",
+        "hooks": [
+          {
+            "name": "buun-standards-before",
+            "type": "command",
+            "command": "node \"$GEMINI_PROJECT_DIR/.standards/claude/scripts/agent-hook.ts\" gemini",
+            "description": "Refuses a write or command the Buun standards forbid",
+            "timeout": 60000
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "write_file|replace|run_shell_command",
+        "hooks": [
+          {
+            "name": "buun-standards-after",
+            "type": "command",
+            "command": "node \"$GEMINI_PROJECT_DIR/.standards/claude/scripts/agent-hook.ts\" gemini",
+            "description": "Checks each written file and notes passing checks",
+            "timeout": 60000
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "buun-standards-turn",
+            "type": "command",
+            "command": "node \"$GEMINI_PROJECT_DIR/.standards/claude/scripts/agent-hook.ts\" gemini",
+            "description": "Notes the owner's approval for this turn",
+            "timeout": 60000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "buun-standards-stop",
+            "type": "command",
+            "command": "node \"$GEMINI_PROJECT_DIR/.standards/claude/scripts/agent-hook.ts\" gemini",
+            "description": "Sends back unverified, untested or unsummarised work",
+            "timeout": 60000
+          }
+        ]
+      }
+    ]
+  }
+}

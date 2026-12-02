@@ -1,0 +1,73 @@
+{
+  "version": 7,
+  "standards_root": ".standards",
+  "packs": [
+    "testing"
+  ],
+  "mappings": [],
+  "configs": {
+    "typecheck": {
+      "enabled": false
+    },
+    "lint": {
+      "enabled": false
+    },
+    "format": {
+      "enabled": false
+    },
+    "coverage": {
+      "enabled": false
+    },
+    "audit": {
+      "enabled": false
+    }
+  },
+  "enforcement": {
+    "mode": "advisory",
+    "checks": {
+      "read-tracker": {
+        "enabled": true
+      },
+      "doc-review-on-read": {
+        "enabled": true
+      },
+      "standards-gate": {
+        "enabled": true
+      },
+      "forbidden-patterns": {
+        "enabled": true
+      },
+      "bash-write": {
+        "enabled": true
+      },
+      "session-start": {
+        "enabled": true
+      },
+      "references": {
+        "enabled": true
+      },
+      "anti-slop": {
+        "enabled": true
+      },
+      "thin-page": {
+        "enabled": true
+      },
+      "folder-readme": {
+        "enabled": true
+      },
+      "robustness": {
+        "enabled": true
+      },
+      "standards-reminder": {
+        "enabled": true
+      },
+      "oversized-file": {
+        "enabled": true,
+        "threshold": 300
+      },
+      "post-edit-drift": {
+        "enabled": false
+      }
+    }
+  }
+}

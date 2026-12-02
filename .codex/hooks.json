@@ -1,0 +1,54 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.standards/claude/scripts/agent-hook.ts\" codex",
+            "statusMessage": "Checking the Buun standards",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.standards/claude/scripts/agent-hook.ts\" codex",
+            "statusMessage": "Checking the Buun standards",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.standards/claude/scripts/agent-hook.ts\" codex",
+            "statusMessage": "Checking the Buun standards",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.standards/claude/scripts/agent-hook.ts\" codex",
+            "statusMessage": "Checking the Buun standards",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

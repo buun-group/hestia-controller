@@ -1,0 +1,7 @@
+#!/bin/sh
+# Buun standards: refuses a commit whose message credits an AI tool (a Co-Authored-By naming one, a Claude-Session line,
+# a "Generated with" line), before it lands. The same lines .github/workflows/no-ai-coauthors.yml refuses on a push.
+# Written by the standards blueprint into .githooks/ (core.hooksPath = .githooks, which bootstrap.sh sets).
+CHECK=".standards/claude/enforcement/tools/commit-msg.ts"
+[ -f "$CHECK" ] || exit 0
+exec node "$CHECK" "$1"

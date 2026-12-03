@@ -10,12 +10,14 @@ use crate::format;
 use crate::notifications::ChannelForm;
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
-use crate::views::kit::{ICON_SM, button_primary, button_quiet, icon, pill, switch};
+use crate::views::kit::{ICON_MD, ICON_SM, brand_mark, button_primary, button_quiet, icon, pill, switch};
 use crate::views::settings::{divider, row, segmented};
 use crate::workspace::Workspace;
 
-/// The kind choice's width, for four options.
-const KINDS_WIDTH: f32 = 360.0;
+/// A kind tile's least width, so four sit on one line.
+const TILE_MIN: f32 = 96.0;
+/// A channel's mark in the list, in a soft square.
+const MARK_BOX: f32 = 32.0;
 /// The level choice's width.
 const LEVEL_WIDTH: f32 = 240.0;
 
@@ -65,7 +67,11 @@ fn channel_row(theme: &Theme, channel: &ChannelInfo, now: u64, cx: &mut Context<
         .py(px(10.0))
         .border_t_1()
         .border_color(theme.border_faint)
-        .child(icon(Icon::Bell, ICON_SM, theme.text_secondary))
+        .child(div().flex().flex_none().items_center().justify_center().size(px(MARK_BOX)).rounded(px(8.0)).bg(theme.alpha_6).child(channel_mark(
+            theme,
+            channel.kind,
+            ICON_MD,
+        )))
         .child(
             div()
                 .flex()
@@ -103,7 +109,6 @@ fn channel_row(theme: &Theme, channel: &ChannelInfo, now: u64, cx: &mut Context<
 /// The add form: kind, name, URL with how to get one, which alerts, resolved too, then Send test and Add.
 fn form_card(workspace: &Workspace, form: &ChannelForm, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
     let state = &workspace.notifications;
-    let kinds = ChannelKind::ALL.map(|kind| (kind, copy::channel_kind(kind), None));
     let levels = Level::ALL.map(|level| (level, copy::channel_level(level), None));
     let busy = state.busy;
     let buttons = div()
@@ -145,7 +150,7 @@ fn form_card(workspace: &Workspace, form: &ChannelForm, theme: &Theme, cx: &mut 
         .border_color(theme.border_faint)
         .bg(theme.surface_sunken)
         .child(div().font_weight(FontWeight::MEDIUM).text_color(theme.text_primary).child(copy::ADD_CHANNEL))
-        .child(field(theme, copy::CHANNEL_KIND, segmented("channel-kind", KINDS_WIDTH, &kinds, form.kind, theme, cx, Workspace::set_channel_kind)))
+        .child(field(theme, copy::CHANNEL_KIND, kind_tiles(form.kind, theme, cx)))
         .child(field(theme, copy::CHANNEL_NAME, form.label.clone()))
         .child(field(theme, copy::CHANNEL_URL, form.url.clone()).child(div().text_xs().text_color(theme.text_muted).child(copy::channel_url_hint(form.kind))))
         .child(field(theme, copy::CHANNEL_LEVEL, segmented("channel-level", LEVEL_WIDTH, &levels, form.level, theme, cx, Workspace::set_channel_level)))
@@ -158,4 +163,40 @@ fn form_card(workspace: &Workspace, form: &ChannelForm, theme: &Theme, cx: &mut 
         )
         .children(tested)
         .child(buttons)
+}
+
+/// A channel kind's mark: the Discord and ntfy logos in their colours, Phosphor's Slack and webhook glyphs.
+fn channel_mark(theme: &Theme, kind: ChannelKind, size: f32) -> gpui::Svg {
+    match kind {
+        ChannelKind::Ntfy => brand_mark(theme, Some("ntfy"), Icon::Bell, size, theme.text_secondary),
+        ChannelKind::Discord => brand_mark(theme, Some("discord"), Icon::Bell, size, theme.text_secondary),
+        ChannelKind::Slack => icon(Icon::Slack, size, theme.text_primary),
+        ChannelKind::Webhook => icon(Icon::Webhook, size, theme.text_primary),
+    }
+}
+
+/// One tile per kind, its mark over its name; the chosen one raised and outlined.
+fn kind_tiles(chosen: ChannelKind, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let hover = theme.alpha_4;
+    div().flex().gap(px(8.0)).children(ChannelKind::ALL.map(|kind| {
+        let on = kind == chosen;
+        div()
+            .id(SharedString::from(format!("channel-kind-{}", copy::channel_kind(kind))))
+            .flex_1()
+            .min_w(px(TILE_MIN))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(6.0))
+            .py(px(12.0))
+            .rounded(px(10.0))
+            .border_1()
+            .cursor_pointer()
+            .text_sm()
+            .when(on, |tile| tile.bg(theme.surface_card).border_color(theme.text_primary).shadow(theme.shadow_card()).text_color(theme.text_primary))
+            .when(!on, |tile| tile.border_color(theme.border_faint).text_color(theme.text_secondary).hover(move |style| style.bg(hover)))
+            .child(channel_mark(theme, kind, ICON_MD))
+            .child(copy::channel_kind(kind))
+            .on_click(cx.listener(move |this, _, _, cx| this.set_channel_kind(kind, cx)))
+    }))
 }

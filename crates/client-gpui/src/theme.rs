@@ -94,8 +94,10 @@ pub struct Theme {
 impl Global for Theme {}
 
 /// Each product's colour, Simple Icons' published hex.
-const LOGO_COLOURS: [(Logo, u32); 8] = [
+const LOGO_COLOURS: [(Logo, u32); 10] = [
     (Logo::Claude, 0xD9_7757),
+    (Logo::Discord, 0x58_65F2),
+    (Logo::Ntfy, 0x31_7F6F),
     (Logo::Github, 0x18_1717),
     (Logo::Kubernetes, 0x32_6CE5),
     (Logo::Mcp, 0x00_0000),
@@ -125,6 +127,12 @@ impl Theme {
         let colour = LOGO_COLOURS.iter().find(|(each, _)| *each == logo).map_or(self.text_primary, |(_, value)| hex(*value));
         let lost = if self.dark { colour.l < LOGO_CONTRAST.0 } else { colour.l > LOGO_CONTRAST.1 };
         if lost { self.text_primary } else { colour }
+    }
+
+    /// Text on a red or amber badge, such as the bell's count: white in both themes.
+    #[must_use]
+    pub fn on_alarm() -> Hsla {
+        neutral(true, 1.0)
     }
 
     /// The theme for a preference.

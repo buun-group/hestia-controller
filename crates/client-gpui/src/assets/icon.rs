@@ -115,6 +115,10 @@ pub enum Icon {
     Action,
     /// Enter, to run the chosen palette row.
     Enter,
+    /// Slack, for a notification channel (Simple Icons has no Slack logo).
+    Slack,
+    /// A webhook, for a notification channel.
+    Webhook,
 }
 
 impl Icon {
@@ -178,6 +182,8 @@ impl Icon {
             Self::Bell => "icons/bell-simple.svg",
             Self::Action => "icons/lightning.svg",
             Self::Enter => "icons/arrow-elbow-down-left.svg",
+            Self::Slack => "icons/slack-logo.svg",
+            Self::Webhook => "icons/webhooks-logo.svg",
         }
     }
 }

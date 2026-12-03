@@ -40,6 +40,7 @@ Code here follows:
 | `chart.rs` | The History card: each reading as an area chart over 1h, 24h or 7d with its low and high; hover marks the nearest sample with its value and age |
 | `palette.rs` | The command palette over the dimmed window: search field, rows by group with the chosen one raised, the keys along the foot |
 | `alerts.rs` | The alerts page: Now (worst first, Open, Mark seen, Mark all seen) and Lately (resolved in the last 30 days) |
+| `bell.rs` | The title bar's bell: unseen count (red when critical), and its panel of open alerts; a row opens its resource; the foot opens the alerts page or notification settings |
 | `confirm.rs` | The confirmation dialog for destructive actions |
 | `approvals.rs` | Agents' destructive requests waiting for the person, above every pane: Approve and run, or Deny |
 | `connections.rs` | The connections page: add a device (pick, fill in, test, trust the certificate), every connection with its health, Remove, Trust new certificate, then the SSH logins card |

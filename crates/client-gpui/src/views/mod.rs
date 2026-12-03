@@ -3,6 +3,7 @@
 mod agents;
 mod alerts;
 mod approvals;
+mod bell;
 mod chart;
 mod confirm;
 mod connections;
@@ -92,6 +93,8 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
                 if this.palette.is_some() {
                     this.close_palette(window, cx);
+                } else if this.alerts.bell_open {
+                    this.close_bell(cx);
                 } else if this.chrome.settings_open {
                     this.dismiss_settings(cx);
                 } else {
@@ -110,6 +113,7 @@ impl Render for Workspace {
             } else {
                 div().flex().flex_1().min_h_0().child(sidebar::render(self, &theme, window, cx)).child(main).into_any_element()
             })
+            .children(bell::render(self, &theme, window, cx).map(|panel| deferred(panel).with_priority(SETTINGS_PRIORITY)))
             .children(settings::render(self, &theme, window, cx).map(|dialog| deferred(dialog).with_priority(SETTINGS_PRIORITY)))
             .children(palette::render(self, &theme, window, cx).map(|dialog| deferred(dialog).with_priority(SETTINGS_PRIORITY)))
             .children(confirm::render(self, &theme, corners, cx).map(|dialog| deferred(dialog).with_priority(CONFIRM_PRIORITY)))

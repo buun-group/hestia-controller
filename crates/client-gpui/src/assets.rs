@@ -24,6 +24,8 @@ const ICONS: &[(&str, &[u8])] = bundled![
     "icons/arrow-clockwise.svg",
     "icons/arrow-elbow-down-left.svg",
     "icons/bell-simple.svg",
+    "icons/slack-logo.svg",
+    "icons/webhooks-logo.svg",
     "icons/lightning.svg",
     "icons/magnifying-glass.svg",
     "icons/cloud.svg",

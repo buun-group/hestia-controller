@@ -3012,6 +3012,7 @@ dependencies = [
  "hestia-net",
  "hestia-proto",
  "hestia-provider-github",
+ "hestia-provider-host",
  "hestia-provider-kubernetes",
  "hestia-provider-mock",
  "hestia-provider-proxmox",
@@ -3060,6 +3061,19 @@ dependencies = [
  "async-trait",
  "hestia-core",
  "hestia-net",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "hestia-provider-host"
+version = "0.2.1"
+dependencies = [
+ "async-trait",
+ "hestia-core",
+ "hestia-net",
+ "hestia-ssh",
  "serde",
  "serde_json",
  "tokio",

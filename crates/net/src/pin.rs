@@ -73,6 +73,11 @@ impl Trust {
         self.seen.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// Records the fingerprint a device showed by another road than TLS, such as an SSH host key in hex.
+    pub fn saw(&self, fingerprint: String) {
+        *self.seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(fingerprint);
+    }
+
     /// True when the device showed a certificate other than the pinned one.
     #[must_use]
     pub fn changed(&self) -> bool {

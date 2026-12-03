@@ -168,17 +168,22 @@ fn plan_connection(connection: &Connection, known: &[ConnectionInfo], who: &Who<
     if url.is_empty() {
         return failed(StepKind::Connection, target, "it needs a url.");
     }
-    let Some(secret) = std::env::var(&connection.secret_env).ok().filter(|value| !value.trim().is_empty()) else {
+    let secret = if registry::needs_secret(&connection.adapter, &url) {
+        std::env::var(&connection.secret_env).ok().filter(|value| !value.trim().is_empty())
+    } else {
+        Some(String::new())
+    };
+    let Some(secret) = secret else {
         return failed(
             StepKind::Connection,
             target,
             format!("{} is not set where the daemon runs. Set it, restart the daemon, and import again.", connection.secret_env),
         );
     };
-    let fingerprint = match connection.fingerprint.as_deref().map(hestia_net::normalise) {
+    let fingerprint = match connection.fingerprint.as_deref().map(registry::read_fingerprint) {
         Some(Some(text)) => Some(text),
         Some(None) => return failed(StepKind::Connection, target, "its fingerprint is not a SHA-256 fingerprint."),
-        None if url.starts_with("https") && registry::pins(&connection.adapter) => {
+        None if registry::needs_pin(&connection.adapter, &url) => {
             return failed(
                 StepKind::Connection,
                 target,

@@ -22,6 +22,7 @@ hestia-provider-mock.workspace = true
 hestia-provider-proxmox.workspace = true
 hestia-provider-kubernetes.workspace = true
 hestia-provider-github.workspace = true
+hestia-provider-host.workspace = true
 hestia-provider-unifi.workspace = true
 hestia-ssh.workspace = true
 hyper.workspace = true

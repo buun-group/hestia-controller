@@ -73,6 +73,13 @@ impl server::Handler for Handler {
         session.data(channel, format!("pty {term} {cols}x{rows}\r\n").into_bytes())
     }
 
+    async fn exec_request(&mut self, channel: ChannelId, command: &[u8], session: &mut Session) -> Result<(), Self::Error> {
+        session.data(channel, format!("ran {}\n", String::from_utf8_lossy(command)).into_bytes())?;
+        session.exit_status_request(channel, 0)?;
+        session.eof(channel)?;
+        session.close(channel)
+    }
+
     async fn shell_request(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
         session.data(channel, GREETING.as_bytes().to_vec())
     }

@@ -1,0 +1,212 @@
+//! One Linux machine: the one the daemon runs on (`local`), or one it reaches over SSH (`ssh://runner.lan`). Reads
+//! CPU, memory, swap, load, temperature, network, each file system, each NVIDIA GPU and each running Docker container,
+//! so a CI machine shows its runners going busy and what that costs. Read only: it runs one script that reads files and
+//! asks `df`, `nvidia-smi` and `docker stats`; it changes nothing.
+//!
+//! Over SSH the host key is pinned like a device certificate: its SHA-256, shown and kept as hex.
+
+mod keyprint;
+mod map;
+mod parse;
+mod probe;
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use async_trait::async_trait;
+use hestia_core::{Action, ActionResult, ActionSpec, Inventory, Metric, Provider, ProviderError, ProviderInfo, ProviderKind, Resource, ResourceId, Result};
+use hestia_net::{Pin, Trust};
+use hestia_ssh::{Login, SshError, Target};
+
+use parse::Reading;
+
+/// The adapter's name in `config.toml` and the API.
+pub const ADAPTER: &str = "host";
+/// The address that means the machine the daemon runs on.
+pub const LOCAL: &str = "local";
+/// The scheme of a machine reached over SSH.
+const SSH_SCHEME: &str = "ssh://";
+/// SSH's port, when the address names none.
+const SSH_PORT: u16 = 22;
+/// How long one reading is reused, so one poll's inventory and metrics share it.
+const CACHE_FOR: Duration = Duration::from_secs(2);
+/// What starts a private key, as opposed to a password.
+const KEY_START: &str = "-----BEGIN";
+
+/// What the adapter needs to connect.
+pub struct Settings {
+    /// The provider id.
+    pub id: String,
+    /// The words the UI shows for it.
+    pub label: String,
+    /// `local`, or `ssh://[user@]host[:port]`.
+    pub url: String,
+    /// The user to log in as over SSH, when the address names none.
+    pub user: Option<String>,
+    /// An OpenSSH private key or a password; empty for `local`.
+    pub secret: String,
+    /// The host key to accept, in hex, and where to record the one shown.
+    pub trust: Arc<Trust>,
+}
+
+/// Where the readings come from.
+enum Source {
+    /// This machine, by running the script here.
+    Local,
+    /// Another machine, over SSH.
+    Ssh(Target),
+}
+
+/// The last reading, and the one before it, which CPU use and network speed are measured from.
+#[derive(Default)]
+struct Readings {
+    now: Option<(Instant, Arc<Reading>)>,
+    then: Option<Arc<Reading>>,
+}
+
+/// One machine.
+pub struct HostProvider {
+    info: ProviderInfo,
+    source: Source,
+    trust: Arc<Trust>,
+    readings: Mutex<Readings>,
+}
+
+/// True when `url` is the machine the daemon runs on, which needs no key and no pin.
+#[must_use]
+pub fn is_local(url: &str) -> bool {
+    url.trim().eq_ignore_ascii_case(LOCAL)
+}
+
+/// An SSH host key as OpenSSH prints it (`SHA256:...`), in Hestia's hex; none for anything else.
+#[must_use]
+pub fn host_key_hex(text: &str) -> Option<String> {
+    let text = text.trim();
+    text.starts_with("SHA256:").then(|| keyprint::to_hex(text)).flatten().filter(|hex| hex.split(':').count() == 32)
+}
+
+impl HostProvider {
+    /// A provider for the machine `settings` names.
+    ///
+    /// # Errors
+    /// When the address is neither `local` nor an `ssh://` address, or names no user.
+    pub fn new(settings: Settings) -> Result<Self> {
+        let invalid = |reason: String| ProviderError::Protocol { provider: settings.id.clone(), reason };
+        let url = settings.url.trim();
+        let source = if is_local(url) {
+            Source::Local
+        } else {
+            let rest =
+                url.strip_prefix(SSH_SCHEME).ok_or_else(|| invalid(format!("{url:?} is not local or an ssh:// address. Write it like ssh://runner.lan")))?;
+            let (user, address) = match rest.split_once('@') {
+                Some((user, address)) => (Some(user.to_owned()), address),
+                None => (settings.user.clone().filter(|user| !user.trim().is_empty()), rest),
+            };
+            let user = user.ok_or_else(|| invalid("name the user to log in as, in the address (ssh://me@runner.lan) or the user field.".to_owned()))?;
+            let address = address.trim_end_matches('/');
+            let (host, port) = match address.rsplit_once(':') {
+                Some((host, port)) => (host.to_owned(), port.parse().map_err(|_| invalid(format!("{port:?} is not a port.")))?),
+                None => (address.to_owned(), SSH_PORT),
+            };
+            let secret = settings.secret.trim();
+            let login = if secret.starts_with(KEY_START) { Login::Key(secret.to_owned()) } else { Login::Password(secret.to_owned()) };
+            let fingerprint = match settings.trust.pin() {
+                Pin::Exactly(hex) => keyprint::to_openssh(hex),
+                Pin::Learn | Pin::Public => None,
+            };
+            Source::Ssh(Target { host, port, user, login, fingerprint })
+        };
+        let info =
+            ProviderInfo { id: settings.id, kind: ProviderKind::Compute, label: settings.label, adapter: ADAPTER.to_owned(), brand: Some("linux".to_owned()) };
+        Ok(Self { info, source, trust: settings.trust, readings: Mutex::new(Readings::default()) })
+    }
+
+    fn failed(&self, error: &SshError) -> ProviderError {
+        let provider = self.info.id.clone();
+        match error {
+            SshError::Refused { .. } | SshError::BadKey(_) => ProviderError::Unauthorized { provider },
+            SshError::Session(_) => ProviderError::Protocol { provider, reason: error.to_string() },
+            SshError::Unreachable { .. } | SshError::HostKeyChanged { .. } => ProviderError::Unreachable { provider, reason: error.to_string() },
+        }
+    }
+
+    /// Runs the script and answers what it printed.
+    async fn run(&self) -> Result<String> {
+        match &self.source {
+            Source::Local => {
+                let provider = self.info.id.clone();
+                let ran = tokio::task::spawn_blocking(|| std::process::Command::new("sh").arg("-c").arg(probe::SCRIPT).output()).await;
+                match ran {
+                    Ok(Ok(output)) => Ok(String::from_utf8_lossy(&output.stdout[..output.stdout.len().min(probe::OUTPUT_LIMIT)]).into_owned()),
+                    Ok(Err(error)) => Err(ProviderError::Unsupported { provider, what: format!("reading this machine needs a POSIX shell: {error}") }),
+                    Err(error) => Err(ProviderError::Protocol { provider, reason: error.to_string() }),
+                }
+            }
+            Source::Ssh(target) => {
+                let ran = hestia_ssh::run(target, probe::SCRIPT, probe::OUTPUT_LIMIT).await;
+                if let Some(seen) = match &ran {
+                    Ok(ran) => keyprint::to_hex(&ran.fingerprint),
+                    Err(SshError::HostKeyChanged { shown, .. }) => keyprint::to_hex(shown),
+                    Err(_) => None,
+                } {
+                    self.trust.saw(seen);
+                }
+                ran.map(|ran| ran.output).map_err(|error| self.failed(&error))
+            }
+        }
+    }
+
+    /// The latest reading and the one before it, reading afresh when the cached one is old.
+    async fn reading(&self) -> Result<(Arc<Reading>, Option<Arc<Reading>>)> {
+        {
+            let readings = self.readings.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((at, now)) = &readings.now
+                && at.elapsed() < CACHE_FOR
+            {
+                return Ok((Arc::clone(now), readings.then.clone()));
+            }
+        }
+        let output = self.run().await?;
+        let fresh = Arc::new(parse::reading(&output));
+        if fresh.hostname.is_empty() && fresh.cpu_ticks.1 == 0 {
+            return Err(ProviderError::Protocol {
+                provider: self.info.id.clone(),
+                reason: "the machine printed nothing Hestia can read. Is it Linux?".to_owned(),
+            });
+        }
+        let mut readings = self.readings.lock().unwrap_or_else(PoisonError::into_inner);
+        readings.then = readings.now.take().map(|(_, now)| now);
+        readings.now = Some((Instant::now(), Arc::clone(&fresh)));
+        Ok((fresh, readings.then.clone()))
+    }
+}
+
+#[async_trait]
+impl Provider for HostProvider {
+    fn info(&self) -> ProviderInfo {
+        self.info.clone()
+    }
+
+    async fn discover(&self) -> Result<Vec<Resource>> {
+        let (now, _) = self.reading().await?;
+        Ok(map::resources(&self.info.id, &now).into_iter().take(1).collect())
+    }
+
+    async fn inventory(&self) -> Result<Inventory> {
+        let (now, _) = self.reading().await?;
+        Ok(Inventory { resources: map::resources(&self.info.id, &now) })
+    }
+
+    async fn metrics(&self) -> Result<Vec<Metric>> {
+        let (now, then) = self.reading().await?;
+        Ok(map::metrics(&self.info.id, &now, then.as_deref()))
+    }
+
+    async fn actions(&self, _resource: &ResourceId) -> Result<Vec<ActionSpec>> {
+        Ok(Vec::new())
+    }
+
+    async fn execute(&self, action: Action) -> Result<ActionResult> {
+        Err(ProviderError::UnknownAction { resource: action.resource, action: action.action })
+    }
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/proto", "crates/net", "crates/daemon", "crates/provider-mock", "crates/provider-proxmox", "crates/provider-kubernetes", "crates/provider-github", "crates/provider-unifi", "crates/ssh", "crates/client-gpui"]
+members = ["crates/core", "crates/proto", "crates/net", "crates/daemon", "crates/provider-mock", "crates/provider-proxmox", "crates/provider-kubernetes", "crates/provider-github", "crates/provider-host", "crates/provider-unifi", "crates/ssh", "crates/client-gpui"]
 
 [workspace.package]
 version = "0.2.1"
@@ -19,6 +19,7 @@ hestia-provider-mock = { path = "crates/provider-mock" }
 hestia-provider-proxmox = { path = "crates/provider-proxmox" }
 hestia-provider-kubernetes = { path = "crates/provider-kubernetes" }
 hestia-provider-github = { path = "crates/provider-github" }
+hestia-provider-host = { path = "crates/provider-host" }
 hestia-provider-unifi = { path = "crates/provider-unifi" }
 hestia-ssh = { path = "crates/ssh" }
 # The terminal's engine (the grid, scrollback and escape sequences), as Zed's terminal uses it.

@@ -67,8 +67,8 @@ pub async fn create(state: &AppState, request: &ConnectionRequest) -> Result<Con
     check(request)?;
     let pinned = match request.fingerprint.as_deref() {
         Some(text) => Some(fingerprint(text)?),
-        None if request.url.trim().starts_with("https") && registry::pins(&request.adapter) => {
-            return Err(ApiError(StatusCode::BAD_REQUEST, "test the connection first, then trust the certificate it shows.".to_owned()));
+        None if registry::needs_pin(&request.adapter, &request.url) => {
+            return Err(ApiError(StatusCode::BAD_REQUEST, "test the connection first, then trust the certificate or host key it shows.".to_owned()));
         }
         None => None,
     };
@@ -217,7 +217,7 @@ fn check(request: &ConnectionRequest) -> Result<(), ApiError> {
     if request.url.trim().is_empty() {
         return bad("the device's address is missing.".to_owned());
     }
-    if request.secret.trim().is_empty() {
+    if request.secret.trim().is_empty() && registry::needs_secret(&request.adapter, &request.url) {
         return bad("the key is missing.".to_owned());
     }
     Ok(())

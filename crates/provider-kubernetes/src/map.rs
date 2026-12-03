@@ -1,20 +1,20 @@
 //! A Kubernetes cluster's API answers turned into Hestia's model. Pure: no I/O, so every rule here is tested against
 //! recorded answers. The tree is the cluster, its nodes, and its namespaces with their workloads; a pod shows only
-//! while it is in trouble, so a healthy cluster stays short.
+//! while it is in trouble or running a job (a GitHub runner, a Kubernetes Job), so a healthy cluster stays short and
+//! a busy one shows its work.
 
 use std::collections::BTreeSet;
 
-use hestia_core::{ActionId, ActionSpec, Health, Metric, MetricKey, Resource, ResourceId, ResourceKind, Unit};
+use hestia_core::{ActionId, ActionSpec, Health, Resource, ResourceId, ResourceKind};
 
 use crate::objects::{Cluster, Pod, Workload};
-use crate::quantity::{bytes, cores};
 
 /// The root resource's own id.
 pub const CLUSTER: &str = "cluster";
 /// The annotation a stopped workload keeps its replica count in, so Start brings back as many as there were.
 pub const REPLICAS_ANNOTATION: &str = "hestia.buungroup.com/replicas";
-/// CPU load as a percentage.
-const PERCENT: f64 = 100.0;
+/// The extended resource a node's NVIDIA GPUs show under.
+pub const GPU_RESOURCE: &str = "nvidia.com/gpu";
 fn workload_health(workload: &Workload) -> Health {
     match workload.counts() {
         (0, _) => Health::Stopped,
@@ -25,7 +25,11 @@ fn workload_health(workload: &Workload) -> Health {
 }
 
 fn pod_health(pod: &Pod) -> Health {
-    if pod.status.phase == "Pending" { Health::Degraded } else { Health::Down }
+    match (pod.trouble(), pod.status.phase.as_str()) {
+        (None, _) => Health::Healthy,
+        (Some(_), "Pending") => Health::Degraded,
+        (Some(_), _) => Health::Down,
+    }
 }
 
 fn worst(healths: impl Iterator<Item = Health>) -> Health {
@@ -47,10 +51,12 @@ fn resource(provider: &str, local: &str, parent: Option<&str>, kind: ResourceKin
     }
 }
 
-/// Every resource, parents first: the cluster, its nodes, then each namespace with its workloads and troubled pods.
+/// Every resource, parents first: the cluster, its nodes, then each namespace with its workloads, and its pods in
+/// trouble or running a job.
 #[must_use]
 pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
-    let troubled: Vec<&Pod> = cluster.pods.iter().filter(|pod| pod.trouble().is_some()).collect();
+    let shown: Vec<&Pod> = cluster.pods.iter().filter(|pod| pod.shown()).collect();
+    let jobs = cluster.pods.iter().filter(|pod| pod.job().is_some()).count();
     let node_health = cluster.nodes.iter().map(|node| if node.ready() { Health::Healthy } else { Health::Down });
     let overall = worst(node_health.chain(cluster.workloads.iter().map(workload_health).filter(|health| *health != Health::Stopped)));
     let version = cluster.nodes.first().map(|node| node.status.node_info.kubelet_version.clone()).unwrap_or_default();
@@ -61,7 +67,7 @@ pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
         ResourceKind::Cluster,
         &cluster.label,
         overall,
-        &[("Version", version), ("Nodes", cluster.nodes.len().to_string())],
+        &[("Version", version), ("Nodes", cluster.nodes.len().to_string()), ("Jobs running", jobs.to_string())],
     )];
 
     for node in &cluster.nodes {
@@ -87,19 +93,17 @@ pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
                 ("OS", node.status.node_info.os_image.clone()),
                 ("IP address", address),
                 ("Scheduling", if node.spec.unschedulable { "Cordoned" } else { "Open" }.to_owned()),
+                ("CPU cores", node.status.capacity.get("cpu").cloned().unwrap_or_default()),
+                ("GPUs", node.status.capacity.get(GPU_RESOURCE).cloned().unwrap_or_default()),
             ],
         ));
     }
 
-    let namespaces: BTreeSet<&str> = cluster
-        .workloads
-        .iter()
-        .map(|workload| workload.metadata.namespace.as_str())
-        .chain(troubled.iter().map(|pod| pod.metadata.namespace.as_str()))
-        .collect();
+    let namespaces: BTreeSet<&str> =
+        cluster.workloads.iter().map(|workload| workload.metadata.namespace.as_str()).chain(shown.iter().map(|pod| pod.metadata.namespace.as_str())).collect();
     for namespace in namespaces {
         let workloads: Vec<&Workload> = cluster.workloads.iter().filter(|workload| workload.metadata.namespace == namespace).collect();
-        let pods: Vec<&&Pod> = troubled.iter().filter(|pod| pod.metadata.namespace == namespace).collect();
+        let pods: Vec<&&Pod> = shown.iter().filter(|pod| pod.metadata.namespace == namespace).collect();
         let health = worst(
             workloads
                 .iter()
@@ -129,46 +133,16 @@ pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
                 ResourceKind::Pod,
                 &pod.metadata.name,
                 pod_health(pod),
-                &[("Phase", pod.status.phase.clone()), ("Reason", pod.trouble().unwrap_or_default()), ("Restarts", pod.restarts().to_string())],
+                &[
+                    ("Running", pod.job().unwrap_or_default().to_owned()),
+                    ("Phase", pod.status.phase.clone()),
+                    ("Node", pod.spec.node_name.clone()),
+                    ("Started", pod.status.start_time.clone()),
+                    ("Reason", pod.trouble().unwrap_or_default()),
+                    ("Restarts", pod.restarts().to_string()),
+                ],
             ));
         }
-    }
-    out
-}
-
-/// The readings: nodes ready for the cluster, CPU and memory per node, pods ready per workload, restarts per troubled pod.
-#[must_use]
-pub fn metrics(provider: &str, cluster: &Cluster) -> Vec<Metric> {
-    let reading = |local: &str, key: &str, label: &str, value: f64, unit: Unit, max: Option<f64>| Metric {
-        resource: ResourceId::new(provider, local),
-        key: MetricKey(key.to_owned()),
-        label: label.to_owned(),
-        value,
-        unit,
-        max,
-    };
-    let count = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
-    let ready = cluster.nodes.iter().filter(|node| node.ready()).count();
-    let mut out = vec![reading(CLUSTER, "nodes_ready", "Nodes ready", count(ready), Unit::Count, Some(count(cluster.nodes.len())))];
-    for usage in &cluster.usage {
-        let Some(node) = cluster.nodes.iter().find(|node| node.metadata.name == usage.metadata.name) else { continue };
-        let local = format!("node/{}", node.metadata.name);
-        let capacity_cores = node.status.capacity.get("cpu").and_then(|text| cores(text));
-        if let (Some(used), Some(total)) = (usage.usage.get("cpu").and_then(|text| cores(text)), capacity_cores)
-            && total > 0.0
-        {
-            out.push(reading(&local, "cpu", "CPU", used / total * PERCENT, Unit::Percent, Some(PERCENT)));
-        }
-        if let Some(used) = usage.usage.get("memory").and_then(|text| bytes(text)) {
-            out.push(reading(&local, "memory", "Memory", used, Unit::Bytes, node.status.capacity.get("memory").and_then(|text| bytes(text))));
-        }
-    }
-    for workload in &cluster.workloads {
-        let (wanted, ready) = workload.counts();
-        out.push(reading(&workload.local(), "ready", "Pods ready", f64::from(ready), Unit::Count, Some(f64::from(wanted))));
-    }
-    for pod in cluster.pods.iter().filter(|pod| pod.trouble().is_some()) {
-        out.push(reading(&pod.local(), "restarts", "Restarts", f64::from(pod.restarts()), Unit::Count, None));
     }
     out
 }
@@ -222,11 +196,12 @@ pub fn actions(cluster: &Cluster, local: &str) -> Vec<(ActionSpec, Act)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::objects::{List, Node, NodeUsage};
+    use crate::objects::{List, Node, NodeUsage, PodUsage};
 
-    fn cluster() -> Result<Cluster, serde_json::Error> {
+    /// A k3s node, two workloads, a crash-looping pod, a healthy one, and a busy GitHub runner pod with its usage.
+    pub(crate) fn cluster() -> Result<Cluster, serde_json::Error> {
         let nodes: List<Node> = serde_json::from_str(
             r#"{"items":[{"metadata":{"name":"k3s-01","labels":{"node-role.kubernetes.io/control-plane":"true"}},"status":{"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.31.4+k3s1","osImage":"Ubuntu 24.04"},"capacity":{"cpu":"4","memory":"16Gi"},"addresses":[{"type":"InternalIP","address":"192.168.30.21"}]}}]}"#,
         )?;
@@ -234,35 +209,38 @@ mod tests {
             r#"{"items":[{"metadata":{"name":"web","namespace":"shop"},"spec":{"replicas":3},"status":{"readyReplicas":2}},{"metadata":{"name":"batch","namespace":"shop"},"spec":{"replicas":0},"status":{}}]}"#,
         )?;
         let pods: List<Pod> = serde_json::from_str(
-            r#"{"items":[{"metadata":{"name":"web-1","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"ready":false,"restartCount":7,"state":{"waiting":{"reason":"CrashLoopBackOff"}}}]}},{"metadata":{"name":"web-2","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0,"state":{"running":{}}}]}}]}"#,
+            r#"{"items":[{"metadata":{"name":"web-1","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"ready":false,"restartCount":7,"state":{"waiting":{"reason":"CrashLoopBackOff"}}}]}},{"metadata":{"name":"web-2","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0,"state":{"running":{}}}]}},{"metadata":{"name":"buun-runner-x7k2","namespace":"arc-runners","labels":{"actions.github.com/scale-set-name":"buun"},"ownerReferences":[{"kind":"EphemeralRunner"}]},"spec":{"nodeName":"k3s-01"},"status":{"phase":"Running","startTime":"2026-12-03T10:00:00Z","containerStatuses":[{"ready":true,"restartCount":0,"state":{"running":{}}}]}}]}"#,
         )?;
         let usage: List<NodeUsage> = serde_json::from_str(r#"{"items":[{"metadata":{"name":"k3s-01"},"usage":{"cpu":"1000m","memory":"4Gi"}}]}"#)?;
+        let pod_usage: List<PodUsage> = serde_json::from_str(
+            r#"{"items":[{"metadata":{"name":"buun-runner-x7k2","namespace":"arc-runners"},"containers":[{"usage":{"cpu":"1500m","memory":"2Gi"}},{"usage":{"cpu":"500m","memory":"1Gi"}}]}]}"#,
+        )?;
         let workloads = deployments.items.into_iter().map(|mut workload| {
             workload.kind = "Deployment".to_owned();
             workload
         });
-        Ok(Cluster { label: "k3s".to_owned(), nodes: nodes.items, workloads: workloads.collect(), pods: pods.items, usage: usage.items })
+        Ok(Cluster {
+            label: "k3s".to_owned(),
+            nodes: nodes.items,
+            workloads: workloads.collect(),
+            pods: pods.items,
+            usage: usage.items,
+            pod_usage: pod_usage.items,
+        })
     }
 
     #[test]
-    fn only_troubled_pods_show_and_health_rolls_up() -> Result<(), serde_json::Error> {
+    fn only_troubled_and_busy_pods_show_and_health_rolls_up() -> Result<(), serde_json::Error> {
         let resources = resources("k3s", &cluster()?);
         let find = |local: &str| resources.iter().find(|resource| resource.id == ResourceId::new("k3s", local)).map(|resource| resource.health);
         assert_eq!(find("pod/shop/web-1"), Some(Health::Down));
         assert_eq!(find("pod/shop/web-2"), None);
+        assert_eq!(find("pod/arc-runners/buun-runner-x7k2"), Some(Health::Healthy));
         assert_eq!(find("deploy/shop/web"), Some(Health::Degraded));
         assert_eq!(find("deploy/shop/batch"), Some(Health::Stopped));
         assert_eq!(find("ns/shop"), Some(Health::Down));
         assert_eq!(find(CLUSTER), Some(Health::Degraded));
         assert_eq!(resources.first().map(|resource| resource.kind), Some(ResourceKind::Cluster));
-        Ok(())
-    }
-
-    #[test]
-    fn node_cpu_is_a_share_of_its_cores() -> Result<(), serde_json::Error> {
-        let metrics = metrics("k3s", &cluster()?);
-        let cpu = metrics.iter().find(|metric| metric.key.0 == "cpu").map(|metric| metric.value);
-        assert!(cpu.is_some_and(|value| (value - 25.0).abs() < 1e-9));
         Ok(())
     }
 

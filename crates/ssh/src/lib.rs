@@ -1,5 +1,5 @@
 //! SSH for Hestia's terminal: connect to a machine, check its host key against the one the owner trusted, log in with
-//! a key or a password, and open a shell on a pseudo-terminal. Nothing here reads a file or a config: the daemon hands
+//! a key or a password, and open a shell on a pseudo-terminal or run one command. Nothing here reads a file or a config: the daemon hands
 //! in the target and its secret, and keeps both.
 //!
 //! A host key is pinned the way a device certificate is: by its SHA-256, in OpenSSH's form (`SHA256:...`, as
@@ -8,6 +8,7 @@
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;
 mod keys;
+mod run;
 mod shell;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,6 +18,7 @@ use russh::client;
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 
 pub use keys::{KeyPair, new_key, public_key};
+pub use run::{Ran, run};
 pub use shell::{Output, Reader, Shell, Size, Writer};
 
 /// How long connecting and logging in may take before the machine is reported unreachable.

@@ -51,5 +51,16 @@ pub fn specs() -> Vec<AdapterSpec> {
             help: "On GitHub, open Settings, Developer settings, Fine-grained tokens. Grant Self-hosted runners read and write for an organisation, or Administration read and write for one repository.".to_owned(),
             brand: Some("github".to_owned()),
         },
+        AdapterSpec {
+            id: hestia_provider_host::ADAPTER.to_owned(),
+            label: "Linux machine".to_owned(),
+            kind: ProviderKind::Compute,
+            url_example: "ssh://runner.lan or local".to_owned(),
+            account: Some("User".to_owned()),
+            account_example: Some("hestia".to_owned()),
+            secret: "SSH private key or password".to_owned(),
+            help: "Reads CPU, memory, disks, temperature, NVIDIA GPUs and Docker containers; it changes nothing. Write local for the machine the daemon runs on (no key needed), or ssh://host for another. Make a key pair in Connections, SSH, and add its public half to the user's ~/.ssh/authorized_keys. Docker readings need the user in the docker group.".to_owned(),
+            brand: Some("linux".to_owned()),
+        },
     ]
 }

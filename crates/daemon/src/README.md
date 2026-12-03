@@ -1,0 +1,47 @@
+# controllerd
+
+The headless daemon: reads `config.toml`, builds the providers, polls them, keeps the audit log and metric history in SQLite, serves the `/v1` API, and serves AI agents over MCP at `/mcp`. Credentials live here and nowhere else.
+
+## Standards
+
+Code here follows:
+
+| Standard | What it governs |
+|---|---|
+| [Security](../../../.standards/docs/standards/core/security.md) | Token auth on every route but health, loopback only until TLS, constant-time token compare |
+| [Observability](../../../.standards/docs/standards/core/observability.md) | Every action is an audit row, never only a log line; logs carry ids, never tokens |
+| [Error handling](../../../.standards/docs/standards/core/error-handling.md) | `DaemonError` says what to fix; logged once, in `main` |
+| [Environment and secrets](../../../.standards/docs/standards/core/env-secrets.md) | Secrets come from environment variables the config names, or from the app into `secrets.json`; never the config file, never the database, never an answer |
+
+## Contents
+
+| Path | Purpose |
+|---|---|
+| `main.rs` | Starts everything: config, token, secrets key, providers, store, poller, API, graceful shutdown; `--forget-reveal-code` clears the reveal code and exits |
+| `config.rs` | `config.toml`'s shape and its safety checks |
+| `registry.rs` | The only place that knows which adapters exist: builds them from `[providers]` and from the app's connections, and holds the live list |
+| `registry/specs.rs` | The words the app's add form shows for each adapter: address, account, key, where to find them |
+| `connections.rs` | The owner's routes for connections: test (learns the certificate), add (tested with the trusted one), re-pin, remove; restores them at startup |
+| `saved.rs` | The `connection` table: devices added in the app, without keys |
+| `shells.rs` | The owner's routes for SSH logins: make a key pair (held in memory until kept), test (learns the host key), keep (tested with the trusted one), remove |
+| `hosts.rs` | The `shell` table: SSH logins without their secrets, which `secrets.json` keeps as `shell:<id>` |
+| `terminal.rs` | `GET /v1/shells/{id}/terminal`: logs in, upgrades the request, carries keys, sizes and output as frames; audits open and close |
+| `secrets.rs` | Keys of app connections and SSH logins in `secrets.json` beside `hestia.db`: sealed, owner-only, written atomically; a plain file from before is sealed on first start |
+| `seal.rs` | The secrets key (from `HESTIA_SECRETS_KEY`, or a key file outside the storage folder, made on first start) and ChaCha20-Poly1305 sealing; HMAC for the reveal code; the owner-only storage folder |
+| `reveal.rs` | The reveal code: set or change it, and `POST /v1/reveal/secret`, the one route that answers a kept secret; five wrong codes lock it for 15 minutes; every try audited; owner token only |
+| `icons.rs` | The `icon` table and `PUT /v1/icons`: the icon chosen for a connection or SSH login, filled into their lists |
+| `poller.rs` | Polls every provider on the interval or after an action; a slow or failing one never holds up the rest |
+| `api.rs` | The HTTP API from `hestia-proto`: the router, owner-token auth, snapshot, actions, execute, audit log |
+| `run.rs` | Running an action, the one way every caller does it: offered now, confirmed if destructive, audited, poller woken. Also deploying one manifest object, always confirmed and audited |
+| `manifest.rs` | The manifest file's shape: connections (keys by environment variable only), deploy, actions; read with size and step limits |
+| `import.rs` | `POST /v1/import`: plan every step, then apply in order; never applies a manifest with a failed step or unconfirmed changes |
+| `steps.rs` | Applying one manifest step; for an agent, a deploy or destructive action becomes an approval carrying the object |
+| `admin.rs` | The owner's routes for agents (allow in, revoke) and approvals (list, approve and run, deny) |
+| `agents.rs` | Agent tokens: made once, only their SHA-256 kept, revocable |
+| `approvals.rs` | Destructive actions and deploys agents asked for, waiting for the owner; decided once; lapse after 30 minutes |
+| `mcp.rs` | The MCP endpoint: agent-token auth, local-origin check, JSON-RPC (`initialize`, `ping`, `tools/list`, `tools/call`) |
+| `tools.rs` | The tools agents call; a destructive `run_action` files an approval, never a run; `plan_manifest` and `apply_manifest` |
+| `store.rs` | SQLite: the audit log, seven days of metric samples, and the agent, approval, connection, shell and icon tables; adds columns an older database lacks |
+| `token.rs` | The API token: from the environment, or generated into the storage directory, owner-only |
+| `updates.rs` | Asks GitHub twice a day for a newer Hestia release, for the app's update button; `[updates] check = false` turns it off |
+| `error.rs` | `DaemonError` |

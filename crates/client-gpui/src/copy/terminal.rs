@@ -1,0 +1,96 @@
+//! The words for SSH logins and the terminal. Part of `copy.rs`, split out to keep each file short.
+
+/// The sidebar group of open terminals.
+pub const TERMINALS: &str = "Terminals";
+/// The button that opens a terminal on a machine.
+pub const OPEN_TERMINAL: &str = "Open terminal";
+/// The button that starts saving an SSH login for a machine.
+pub const SET_UP_SSH: &str = "Set up SSH";
+/// Fills the window with the terminal, or gives the window back.
+pub const FULL_SCREEN: &str = "Full screen";
+/// Leaves full screen.
+pub const EXIT_FULL_SCREEN: &str = "Exit full screen";
+/// Closes a terminal.
+pub const CLOSE_TERMINAL: &str = "Close terminal";
+/// While the daemon logs in.
+pub const TERMINAL_OPENING: &str = "Logging in";
+/// The stream ended without the daemon saying why.
+pub const TERMINAL_LOST: &str = "the connection to controllerd dropped";
+/// A terminal needs the daemon over plain HTTP, which today means this machine or a tunnel.
+pub const TERMINAL_NEEDS_HTTP: &str =
+    "the terminal reaches controllerd over plain HTTP: run it on this machine, or tunnel its port over SSH (docs/security.md).";
+/// Shown across a terminal that has ended.
+pub const TERMINAL_ENDED: &str = "Session ended";
+/// Opens the same login again.
+pub const RECONNECT: &str = "Reconnect";
+/// The hint under a terminal's header, for copy and paste.
+pub const TERMINAL_KEYS: &str = "Ctrl+Shift+C copies the selection, Ctrl+Shift+V pastes";
+
+/// The SSH logins card on the connections page.
+pub const SSH_LOGINS: &str = "SSH logins";
+/// Under the SSH logins heading.
+pub const SSH_LEAD: &str = "Save a login once, then open a terminal on the machine in one click. The daemon keeps the key; this window never does.";
+/// With no logins saved.
+pub const SSH_EMPTY: &str = "No SSH logins yet. Open a VM and press Set up SSH, or add one here.";
+/// Starts a login for a machine that is not in the inventory.
+pub const ADD_SSH: &str = "Add SSH login";
+/// The form's heading.
+pub const SSH_FORM_TITLE: &str = "SSH login";
+/// The machine's address field.
+pub const FIELD_HOST: &str = "Address";
+/// Example address.
+pub const HOST_PLACEHOLDER: &str = "10.0.30.5 or docker-01.lan";
+/// The port field.
+pub const FIELD_PORT: &str = "Port";
+/// The user field.
+pub const FIELD_USER: &str = "User";
+/// How it logs in.
+pub const FIELD_LOGIN: &str = "Log in with";
+/// Login choice: a key the daemon makes.
+pub const LOGIN_MADE: &str = "New key";
+/// A saved login that uses a key.
+pub const LOGIN_KEY: &str = "Key";
+/// Login choice: a key file on this computer.
+pub const LOGIN_FILE: &str = "Key file";
+/// Login choice: a password.
+pub const LOGIN_PASSWORD: &str = "Password";
+/// Makes the key pair.
+pub const MAKE_KEY: &str = "Make a key";
+/// Explains where the made key's public line goes.
+pub const MADE_KEY_HINT: &str = "Add this line to ~/.ssh/authorized_keys for the user on the machine, then test. The private half stays on the daemon.";
+/// Testing a made-key login before the key exists.
+pub const MAKE_KEY_FIRST: &str = "make the key first, then add its public line to the machine.";
+/// The port is not a number.
+pub const PORT_INVALID: &str = "the port must be a number from 1 to 65535.";
+/// Copies the public line.
+pub const COPY_PUBLIC_KEY: &str = "Copy public key";
+/// The key file field.
+pub const FIELD_KEY_FILE: &str = "Private key file";
+/// Example key file.
+pub const KEY_FILE_PLACEHOLDER: &str = "~/.ssh/id_ed25519";
+/// Explains what happens to a key file.
+pub const KEY_FILE_HINT: &str = "Read once and sent to the daemon, which keeps it. Unencrypted OpenSSH keys only.";
+/// The key file could not be read.
+pub const KEY_FILE_UNREADABLE: &str = "that key file could not be read";
+/// The password field.
+pub const FIELD_PASSWORD: &str = "Password";
+/// Placeholder for the password.
+pub const PASSWORD_PLACEHOLDER: &str = "The user's password";
+/// Tests the login.
+pub const TEST_LOGIN: &str = "Test login";
+/// What a good test shows, before the host key.
+pub const LOGIN_WORKED: &str = "Logged in. Compare the host key with the machine's own (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub):";
+/// Trusts the host key and saves the login.
+pub const TRUST_SAVE: &str = "Trust and save";
+/// While saving.
+pub const SAVING: &str = "Saving";
+/// A saved login's row: forget it.
+pub const FORGET: &str = "Forget";
+/// A saved login's row: press again.
+pub const FORGET_CONFIRM: &str = "Press again to forget";
+
+/// A login's default name, after the machine it opens.
+#[must_use]
+pub fn login_name(user: &str, host: &str) -> String {
+    format!("{user}@{host}")
+}

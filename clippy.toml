@@ -1,0 +1,2 @@
+# Product names clippy would otherwise ask to put in backticks. ".." keeps clippy's own list.
+doc-valid-idents = ["UniFi", "vSphere", "vCenter", "SQLite", "WebKitGTK", ".."]

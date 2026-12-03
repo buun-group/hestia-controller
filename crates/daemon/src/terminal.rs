@@ -1,0 +1,156 @@
+//! `GET /v1/shells/{id}/terminal`: the owner's one-click terminal. The daemon logs in to the machine with the kept
+//! secret first, so a failed login answers as an ordinary error; then it upgrades the request and carries frames both
+//! ways: keys and sizes in, what the shell prints out. Opening and closing each write an audit row.
+
+use std::time::Instant;
+
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use hestia_core::{ActionId, ResourceId};
+use hestia_proto::{ACTOR, ShellInfo, frame};
+use hestia_ssh::{Output, Reader, Size, Writer};
+use hyper_util::rt::TokioIo;
+use serde::Deserialize;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+use crate::api::{ApiError, AppState, blocking};
+use crate::store::NewAudit;
+use crate::{hosts, poller, shells};
+
+/// The provider part of the resource a terminal is audited under when its login names none.
+const SSH_PROVIDER: &str = "ssh";
+/// The action an audit row names.
+const TERMINAL_ACTION: &str = "terminal";
+/// The actor when the client names none.
+const UNKNOWN_ACTOR: &str = "unknown";
+/// The largest terminal accepted, either way.
+const MAX_CELLS: u16 = 1000;
+/// Bytes read from the client per frame header.
+const HEADER: usize = frame::HEADER;
+
+/// The terminal's size when it opens.
+#[derive(Deserialize)]
+pub struct SizeQuery {
+    cols: u16,
+    rows: u16,
+}
+
+fn clamp(cols: u16, rows: u16) -> Size {
+    Size { cols: cols.clamp(1, MAX_CELLS), rows: rows.clamp(1, MAX_CELLS) }
+}
+
+/// Opens a terminal on login `id`.
+pub async fn open(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(size): Query<SizeQuery>,
+    headers: HeaderMap,
+    mut request: Request,
+) -> Result<Response, ApiError> {
+    let upgrade = headers.get(header::UPGRADE).and_then(|value| value.to_str().ok()).unwrap_or_default();
+    if !upgrade.eq_ignore_ascii_case(frame::PROTOCOL) {
+        return Err(ApiError(StatusCode::UPGRADE_REQUIRED, format!("open a terminal with Upgrade: {}.", frame::PROTOCOL)));
+    }
+    let (store, row_id) = (state.store.clone(), id.clone());
+    let info = blocking(move || hosts::get(&store, &row_id)).await?.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("there is no SSH login {id}.")))?;
+    let secret = state
+        .secrets
+        .get(&hosts::secret_id(&id))
+        .ok_or_else(|| ApiError(StatusCode::CONFLICT, format!("{id} has no secret kept. Remove the login and add it again.")))?;
+    let shell = hestia_ssh::open(&shells::saved_target(&info, secret), clamp(size.cols, size.rows)).await.map_err(|error| shells::refused(&error))?;
+    let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or(UNKNOWN_ACTOR).to_owned();
+    audit(&state, &info, &actor, format!("Opened a terminal as {}@{}.", info.user, info.host)).await;
+    let upgraded = hyper::upgrade::on(&mut request);
+    tokio::spawn(async move {
+        let started = Instant::now();
+        let ended = match upgraded.await {
+            Ok(upgraded) => {
+                let (reader, writer) = shell.split();
+                carry(reader, writer, TokioIo::new(upgraded)).await
+            }
+            Err(error) => format!("the client left before the terminal opened ({error})"),
+        };
+        let minutes = started.elapsed().as_secs() / 60;
+        audit(&state, &info, &actor, format!("Closed the terminal after {minutes} min: {ended}.")).await;
+    });
+    let mut response = StatusCode::SWITCHING_PROTOCOLS.into_response();
+    response.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
+    response.headers_mut().insert(header::UPGRADE, HeaderValue::from_static(frame::PROTOCOL));
+    Ok(response)
+}
+
+/// Carries frames until either side ends; answers why it ended.
+async fn carry(mut reader: Reader, writer: Writer, io: impl AsyncRead + AsyncWrite + Send + 'static) -> String {
+    let (mut from_client, mut to_client) = tokio::io::split(io);
+    let keys = async move {
+        let ended = keys(&mut from_client, &writer).await;
+        (writer, ended)
+    };
+    let output = async move {
+        loop {
+            match reader.next().await {
+                Output::Data(bytes) => {
+                    if to_client.write_all(&frame::encode(frame::DATA, &bytes)).await.is_err() {
+                        return "the window closed".to_owned();
+                    }
+                }
+                Output::Closed(status) => {
+                    let why = status.map_or_else(|| "the machine hung up".to_owned(), |code| format!("the shell exited with {code}"));
+                    let _ = to_client.write_all(&frame::encode(frame::CLOSED, why.as_bytes())).await;
+                    let _ = to_client.shutdown().await;
+                    return why;
+                }
+            }
+        }
+    };
+    tokio::select! {
+        (writer, ended) = keys => {
+            writer.close().await;
+            ended
+        }
+        ended = output => ended,
+    }
+}
+
+/// Reads the client's frames and hands them to the shell, until the client goes or sends something unreadable.
+async fn keys(from_client: &mut (impl AsyncRead + Unpin), writer: &Writer) -> String {
+    let mut head = [0u8; HEADER];
+    loop {
+        if from_client.read_exact(&mut head).await.is_err() {
+            return "the window closed".to_owned();
+        }
+        let Some((kind, length)) = frame::header(head) else {
+            return "the window sent a frame too large".to_owned();
+        };
+        let mut payload = vec![0; length];
+        if from_client.read_exact(&mut payload).await.is_err() {
+            return "the window closed".to_owned();
+        }
+        let sent = match kind {
+            frame::DATA => writer.send(&payload).await,
+            frame::RESIZE => match frame::size(&payload) {
+                Some((cols, rows)) => writer.resize(clamp(cols, rows)).await,
+                None => Ok(()),
+            },
+            _ => Ok(()),
+        };
+        if let Err(error) = sent {
+            return error.to_string();
+        }
+    }
+}
+
+/// Writes one audit row for the terminal; a failed write is logged, never fatal.
+async fn audit(state: &AppState, info: &ShellInfo, actor: &str, message: String) {
+    let resource = info.resource.clone().unwrap_or_else(|| ResourceId::new(SSH_PROVIDER, &info.id));
+    let (store, actor) = (state.store.clone(), actor.to_owned());
+    let written = blocking(move || {
+        let action = ActionId(TERMINAL_ACTION.to_owned());
+        store.record_audit(&NewAudit { at: poller::now_ms(), actor: &actor, resource: &resource, action: &action, ok: true, message: &message })
+    })
+    .await;
+    if written.is_err() {
+        tracing::warn!(id = %info.id, "terminal audit row not written");
+    }
+}

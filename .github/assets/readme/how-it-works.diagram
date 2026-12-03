@@ -1,0 +1,28 @@
+flow "How Hestia runs your lab" direction=down animate=on desc="A daemon on a machine in your lab talks to every device over pinned TLS or SSH, keeps the sealed keys, the audit log and metric history, and serves one API. The desktop window draws what the daemon knows. AI agents reach the same daemon over MCP with their own tokens, and every destructive request they make waits for the owner."
+
+group lab "Your lab" type=external-systems {
+  node hypervisors external "Proxmox and UniFi" sub="Pinned TLS" icon=lucide:server
+  node k3s external "k3s and runners" sub="Kubernetes, GitHub" icon=simple:kubernetes
+  node hosts external "SSH hosts" sub="Pinned host key" icon=lucide:terminal
+}
+
+group daemon "controllerd" type=cluster {
+  node poller service "Poller" sub="One adapter a device" icon=lucide:activity
+  node run service "run.rs" sub="Every action, audited" icon=lucide:shield-check
+  node db database "hestia.db" sub="Audit, metrics" icon=simple:sqlite
+  node secrets database "secrets.json" sub="Sealed" icon=lucide:lock
+}
+
+group clients "Who asks" type=client-side {
+  node window client "Hestia window" sub="Rust and GPUI" icon=lucide:monitor
+  node agents agent "AI agents" sub="MCP, own token"
+}
+
+poller -> hypervisors : "polls" role=async
+poller -> k3s role=async
+run -> hosts : "terminal"
+poller -> db : "metrics" role=data
+run -> db : "audit" role=data
+run -> secrets : "keys" role=data
+window -> run : "/v1"
+agents ..> run : "/mcp, approvals"

@@ -1,0 +1,8 @@
+# The JavaScript side is only the dev tooling at the root; the product is the Rust workspace in Cargo.toml.
+
+# Refuse a release younger than seven days (in minutes): the supply-chain cooldown from the dependency standard.
+minimumReleaseAge: 10080
+# Exact versions only.
+saveExact: true
+# No dependency may run an install script.
+allowBuilds: {}

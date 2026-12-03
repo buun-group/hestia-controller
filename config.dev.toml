@@ -1,0 +1,12 @@
+# The config `pnpm dev` runs: no devices, so the app shows only what you connect. Add devices in the app's Connections
+# page, or put your own setup in config.toml (copy config.example.toml; never commit it). `pnpm demo` runs a simulated
+# lab instead.
+
+[api]
+bind = "127.0.0.1:7420"
+
+[storage]
+dir = ".hestia"
+
+[poll]
+interval_seconds = 2

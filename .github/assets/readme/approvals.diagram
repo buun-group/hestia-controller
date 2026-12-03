@@ -1,0 +1,20 @@
+sequence "An agent asks to stop a VM" numbered=on desc="An AI agent connected over MCP asks to stop a virtual machine. The daemon does not run it: it files an approval, which the owner answers in the Hestia window. Only an approval runs the action, through run.rs, which writes the audit row."
+
+actor agent agent "AI agent" sub="Claude Code, over MCP"
+actor daemon service "controllerd" sub="run.rs"
+actor owner person "You" sub="Hestia window"
+actor proxmox external "Proxmox VE"
+
+agent -> daemon : "run_action stop vm-104"
+note over daemon : "Destructive: never run for an agent"
+daemon --> agent : "Approval filed, waits up to 30 min"
+daemon ..> owner : "Approval appears above every pane"
+
+alt "you approve" {
+  owner -> daemon : "Approve and run"
+  daemon -> proxmox : "Stop vm-104, pinned TLS"
+  proxmox --> daemon : "Stopped"
+  daemon --> owner : "Done, audit row written"
+} else "you deny or it lapses" {
+  daemon --> owner : "Denied, audit row written"
+}

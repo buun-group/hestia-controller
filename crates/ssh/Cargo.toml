@@ -1,0 +1,26 @@
+[package]
+name = "hestia-ssh"
+description = "SSH for the terminal: a shell on a machine, its host key pinned by its SHA-256, logged in with a key the daemon keeps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+russh.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[features]
+# The pretend server in `fake.rs`, for the daemon's tests and `cargo run -p hestia-ssh --example fake-sshd`.
+fake-server = []
+
+[[example]]
+name = "fake-sshd"
+path = "examples/sshd.rs"
+required-features = ["fake-server"]
+
+[lints]
+workspace = true

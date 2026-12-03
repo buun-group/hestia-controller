@@ -1,2 +1,18 @@
 # The Buun standards, fetched through the gateway (.standards.lock names the version)
 .standards/
+
+# Rust build output
+/target/
+
+# Node tooling
+node_modules/
+
+# controllerd state from pnpm dev: database and generated API token
+.hestia/
+
+# Your own setup: copy config.example.toml. Never commit it.
+/config.toml
+
+# Secrets CryptFlare writes (cf pull). Never commit them.
+.env
+.env.*

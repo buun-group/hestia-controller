@@ -1,0 +1,62 @@
+# A Hestia manifest for a small business lab: a k3s cluster running the shop, its GitHub runners, and a Proxmox host.
+# Import it in the app (Connections, Import a manifest) or have an agent plan and apply it. docs/manifests.md explains
+# every field. Keys never go in this file: each connection names the environment variable the daemon reads it from.
+version: 1
+
+connections:
+  - adapter: proxmox
+    label: Proxmox VE
+    url: https://pve.lan:8006
+    account: hestia@pve!controller
+    secret_env: HESTIA_PROXMOX_SECRET
+    fingerprint: "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
+
+  - adapter: kubernetes
+    label: k3s
+    url: https://k3s.lan:6443
+    secret_env: HESTIA_K3S_TOKEN
+    fingerprint: "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
+
+  - adapter: github
+    label: Runners
+    account: your-org
+    secret_env: HESTIA_GITHUB_TOKEN
+
+deploy:
+  - connection: k3s
+    objects:
+      - apiVersion: v1
+        kind: Namespace
+        metadata: { name: shop }
+
+      - apiVersion: v1
+        kind: ConfigMap
+        metadata: { name: web-config, namespace: shop }
+        data:
+          LOG_LEVEL: info
+
+      - apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: web, namespace: shop }
+        spec:
+          replicas: 2
+          selector: { matchLabels: { app: web } }
+          template:
+            metadata: { labels: { app: web } }
+            spec:
+              containers:
+                - name: web
+                  image: nginx:1.27
+                  ports: [{ containerPort: 80 }]
+                  envFrom: [{ configMapRef: { name: web-config } }]
+
+      - apiVersion: v1
+        kind: Service
+        metadata: { name: web, namespace: shop }
+        spec:
+          selector: { app: web }
+          ports: [{ port: 80, targetPort: 80 }]
+
+actions:
+  - resource: "proxmox-ve:qemu/101"
+    action: start

@@ -1,0 +1,184 @@
+//! The window's own state, apart from the lab: the sidebar (open, collapsed to its rail, peeking out), the settings
+//! popover, the theme, reduced motion, and the groups folded shut. The person's choices are kept in `prefs.json` in the platform's
+//! config folder, so the window opens the way they left it.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use gpui::{Context, Window, px};
+use serde::{Deserialize, Serialize};
+
+use crate::theme::{Theme, ThemePreference};
+use crate::workspace::Workspace;
+
+/// Narrower than this, the sidebar folds to its rail whatever the person chose.
+const NARROW_WIDTH: f32 = 1040.0;
+/// A click on the settings button this soon after a click outside closed the popover only closes it.
+const REOPEN_GUARD: Duration = Duration::from_millis(250);
+/// The folder under the platform's config folder.
+const APP_FOLDER: &str = "hestia";
+/// The preferences file.
+const PREFS_FILE: &str = "prefs.json";
+
+/// What the person chose, kept between runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    /// System, light or dark.
+    pub theme: ThemePreference,
+    /// True when the sidebar is collapsed to its rail.
+    pub sidebar_collapsed: bool,
+    /// Providers and resources folded shut in the sidebar, by id.
+    pub folded: BTreeSet<String>,
+    /// True to hold the mark still instead of animating it.
+    pub reduce_motion: bool,
+}
+
+/// The window's own state.
+#[derive(Default)]
+pub struct Chrome {
+    /// What the person chose.
+    pub prefs: Prefs,
+    /// True while the pointer is over the collapsed sidebar, which then slides open over the main pane.
+    pub peek: bool,
+    /// True while the settings popover is open.
+    pub settings_open: bool,
+    settings_dismissed: Option<Instant>,
+}
+
+impl Chrome {
+    /// The chrome with the saved preferences, or the defaults when there are none or they cannot be read.
+    pub fn load() -> Self {
+        let prefs = prefs_path().and_then(|path| std::fs::read(path).ok()).and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+        Self { prefs, ..Self::default() }
+    }
+
+    /// True when the sidebar shows as its rail of icons: collapsed by choice or by a narrow window, and not peeking.
+    pub fn rail(&self, window: &Window) -> bool {
+        self.collapsed(window) && !self.peek
+    }
+
+    /// True when the sidebar is collapsed, by choice or by a narrow window.
+    pub fn collapsed(&self, window: &Window) -> bool {
+        self.prefs.sidebar_collapsed || window.viewport_size().width < px(NARROW_WIDTH)
+    }
+}
+
+impl Workspace {
+    /// Collapses the sidebar to its rail, or opens it.
+    pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.chrome.prefs.sidebar_collapsed = !self.chrome.prefs.sidebar_collapsed;
+        self.chrome.peek = false;
+        self.save_prefs(cx);
+    }
+
+    /// Slides the collapsed sidebar open while the pointer is over it.
+    pub fn set_peek(&mut self, peek: bool, cx: &mut Context<Self>) {
+        let peek = peek && self.confirming.is_none();
+        if self.chrome.peek != peek {
+            self.chrome.peek = peek;
+            cx.notify();
+        }
+    }
+
+    /// Opens or closes the settings popover.
+    pub fn toggle_settings(&mut self, cx: &mut Context<Self>) {
+        let just_dismissed = self.chrome.settings_dismissed.is_some_and(|at| at.elapsed() < REOPEN_GUARD);
+        self.chrome.settings_open = !self.chrome.settings_open && !just_dismissed;
+        self.chrome.settings_dismissed = None;
+        if self.chrome.settings_open {
+            self.load_reveal(cx);
+        }
+        cx.notify();
+    }
+
+    /// Closes the settings popover, as a click outside it or Escape does.
+    pub fn dismiss_settings(&mut self, cx: &mut Context<Self>) {
+        if self.chrome.settings_open {
+            self.chrome.settings_open = false;
+            self.chrome.settings_dismissed = Some(Instant::now());
+            cx.notify();
+        }
+    }
+
+    /// Opens or folds a provider or resource in the sidebar.
+    pub fn toggle_fold(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.chrome.prefs.folded.remove(id) {
+            self.chrome.prefs.folded.insert(id.to_owned());
+        }
+        self.save_prefs(cx);
+    }
+
+    /// True when a provider or resource is folded shut.
+    pub fn is_folded(&self, id: &str) -> bool {
+        self.chrome.prefs.folded.contains(id)
+    }
+
+    /// Turns Reduce motion on or off.
+    pub fn toggle_reduce_motion(&mut self, cx: &mut Context<Self>) {
+        self.chrome.prefs.reduce_motion = !self.chrome.prefs.reduce_motion;
+        self.save_prefs(cx);
+    }
+
+    /// Chooses a theme and applies it at once.
+    pub fn set_theme(&mut self, preference: ThemePreference, window: &mut Window, cx: &mut Context<Self>) {
+        self.chrome.prefs.theme = preference;
+        self.apply_theme(window, cx);
+        self.save_prefs(cx);
+    }
+
+    /// Applies the theme preference against the system's appearance now.
+    pub fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.set_global(Theme::resolve(self.chrome.prefs.theme, window.appearance()));
+        cx.notify();
+    }
+
+    /// Redraws, and writes the preferences on the background executor. A failed write is only logged: the window
+    /// keeps working with the choice in memory.
+    fn save_prefs(&self, cx: &mut Context<Self>) {
+        cx.notify();
+        let (Some(path), Ok(bytes)) = (prefs_path(), serde_json::to_vec_pretty(&self.chrome.prefs)) else { return };
+        cx.background_executor()
+            .spawn(async move {
+                let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, bytes));
+                if let Err(error) = written {
+                    eprintln!("hestia: cannot save preferences to {}: {error}", path.display());
+                }
+            })
+            .detach();
+    }
+}
+
+/// Where the preferences live: `$XDG_CONFIG_HOME` or `~/.config` on Linux, Application Support on macOS, `%APPDATA%`
+/// on Windows.
+fn prefs_path() -> Option<PathBuf> {
+    let base = if cfg!(target_os = "windows") {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+    };
+    base.map(|base| base.join(APP_FOLDER).join(PREFS_FILE))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefs_survive_a_round_trip() -> Result<(), serde_json::Error> {
+        let prefs = Prefs { theme: ThemePreference::Dark, sidebar_collapsed: true, folded: BTreeSet::from(["network".to_owned()]), reduce_motion: true };
+        let read: Prefs = serde_json::from_slice(&serde_json::to_vec(&prefs)?)?;
+        assert_eq!(read, prefs);
+        Ok(())
+    }
+
+    #[test]
+    fn missing_fields_take_their_defaults() -> Result<(), serde_json::Error> {
+        let read: Prefs = serde_json::from_str(r#"{"theme":"light"}"#)?;
+        assert_eq!(read, Prefs { theme: ThemePreference::Light, ..Prefs::default() });
+        Ok(())
+    }
+}

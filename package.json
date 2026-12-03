@@ -1,0 +1,26 @@
+{
+  "name": "hestia-controller",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node tools/kill-ports.mjs && node tools/preflight.mjs && concurrently --restart-tries 3 --restart-after 2000 --names daemon,client --prefix-colors yellow,cyan \"pnpm dev:daemon\" \"pnpm dev:client\"",
+    "dev:daemon": "node tools/with-rustup.mjs cargo run -p hestia-daemon --bin controllerd -- --config config.dev.toml",
+    "dev:client": "node tools/with-rustup.mjs cargo run -p hestia-client-gpui --bin hestia",
+    "demo": "node tools/kill-ports.mjs && node tools/preflight.mjs && concurrently --restart-tries 3 --restart-after 2000 --names daemon,client --prefix-colors yellow,cyan \"pnpm demo:daemon\" \"pnpm dev:client\"",
+    "demo:daemon": "node tools/with-rustup.mjs cargo run -p hestia-daemon --bin controllerd -- --config config.demo.toml",
+    "build": "node tools/with-rustup.mjs cargo build --workspace --release",
+    "format": "node tools/with-rustup.mjs cargo fmt --all",
+    "lint": "node tools/with-rustup.mjs cargo clippy --workspace --all-targets -- -D warnings",
+    "test": "node tools/with-rustup.mjs cargo test --workspace",
+    "brand": "node tools/brand/build.mjs",
+    "check": "node tools/with-rustup.mjs cargo fmt --all --check && pnpm lint && pnpm test"
+  },
+  "devDependencies": {
+    "concurrently": "10.0.7"
+  }
+}

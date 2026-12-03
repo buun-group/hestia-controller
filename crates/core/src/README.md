@@ -1,0 +1,31 @@
+# Core model
+
+The shared language of Hestia: the `Provider` trait every adapter implements, and the resource, metric and action types the daemon stores and the client draws. Pure: no I/O, no clock, no runtime.
+
+## Standards
+
+Code here follows:
+
+| Standard | What it governs |
+|---|---|
+| [Code organisation](../../../.standards/docs/standards/core/code-organisation.md) | One concept per module, re-exported from `lib.rs` |
+| [Error handling](../../../.standards/docs/standards/core/error-handling.md) | `ProviderError` says what failed and what to check |
+| [Naming](../../../.standards/docs/standards/core/naming.md) | One-word module files, so kebab-case and Rust agree |
+
+## Local rules
+
+| Rule | Departs from | Why |
+|---|---|---|
+| A new device type maps onto these types; it never adds a type the UI must special-case | - | Adding hardware must never need a UI change |
+| Changing a serialised name is a breaking API change | - | The types cross the wire through `hestia-proto` |
+
+## Contents
+
+| Path | Purpose |
+|---|---|
+| `lib.rs` | Re-exports the model |
+| `provider.rs` | `Provider` (discover, inventory, metrics, actions, execute), `ProviderInfo`, `ProviderKind` |
+| `resource.rs` | `Resource`, `ResourceId` (provider-prefixed), `ResourceKind`, `Health`, `Inventory` |
+| `metric.rs` | `Metric`, `MetricKey`, `Unit`: raw values; the client formats them |
+| `action.rs` | `ActionSpec` (with `destructive`), `Action`, `ActionResult` |
+| `error.rs` | `ProviderError` and `Result` |

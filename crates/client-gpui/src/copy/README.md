@@ -1,0 +1,12 @@
+# Copy
+
+Parts of `copy.rs`, split out to keep each file short. Every word the client writes lives here; `copy.rs` re-exports them, so callers write `copy::NAME`. The rules in [the client's README](../README.md) apply.
+
+## Contents
+
+| Path | Purpose |
+|---|---|
+| `brands.rs` | The icon picker: brand names as their owners write them, the glyphs' names |
+| `kinds.rs` | The words for each kind of thing: providers, resources, health, steps, agents, approvals, themes |
+| `reveal.rs` | The reveal code: its settings section, the eye's prompt, the secret it shows |
+| `terminal.rs` | The words for SSH logins, their form and open terminals |

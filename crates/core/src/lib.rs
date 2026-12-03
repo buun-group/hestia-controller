@@ -1,0 +1,17 @@
+//! The shared model of Hestia: every adapter (UniFi, Synology, Proxmox, vSphere, Terraform) speaks it, and the UI
+//! renders only it. Adding hardware never needs a UI change: an adapter maps its device onto [`Resource`]s,
+//! [`Metric`]s and [`ActionSpec`]s, and the client draws those generically.
+//!
+//! This crate is pure: no I/O, no clock, no runtime. The daemon owns the sockets and the time.
+
+mod action;
+mod error;
+mod metric;
+mod provider;
+mod resource;
+
+pub use action::{Action, ActionId, ActionResult, ActionSpec};
+pub use error::{ProviderError, Result};
+pub use metric::{Metric, MetricKey, Unit};
+pub use provider::{Provider, ProviderId, ProviderInfo, ProviderKind};
+pub use resource::{Health, Inventory, Resource, ResourceId, ResourceKind};

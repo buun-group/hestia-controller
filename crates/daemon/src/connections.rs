@@ -1,0 +1,253 @@
+//! The owner's routes for connections: test one, add it, re-pin it after its certificate was renewed, and remove it.
+//! A connection is always tested before it is kept, with the certificate the owner chose to trust, so a wrong key or
+//! a swapped device never reaches the poller. Its key goes to `secrets.rs`; no answer ever carries it.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use hestia_core::Provider;
+use hestia_net::{Pin, Trust};
+use hestia_proto::{AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, TestResponse, TrustRequest};
+
+use crate::api::{ApiError, AppState, blocking};
+use crate::error::DaemonError;
+use crate::registry::{self, Device};
+use crate::secrets::Secrets;
+use crate::store::Store;
+use crate::{icons, poller, saved};
+
+/// How long a test may take before it is reported as unreachable.
+const TEST_TIMEOUT: Duration = Duration::from_secs(15);
+/// The longest label, so the sidebar stays readable.
+const MAX_LABEL: usize = 60;
+/// Top-level names a test answers with.
+const SAMPLE: usize = 5;
+
+/// `GET /v1/adapters`.
+pub async fn adapters() -> Json<AdaptersResponse> {
+    Json(AdaptersResponse { adapters: registry::specs() })
+}
+
+/// `GET /v1/connections`.
+pub async fn list(State(state): State<AppState>) -> Result<Json<ConnectionsResponse>, ApiError> {
+    let store = state.store.clone();
+    let mut connections = state.configured.to_vec();
+    let (saved, icons) = blocking(move || Ok((saved::list(&store)?, icons::all(&store)?))).await?;
+    connections.extend(saved);
+    icons::fill_connections(&mut connections, &icons);
+    Ok(Json(ConnectionsResponse { connections }))
+}
+
+/// `POST /v1/connections/test`: connects with the certificate given, or learns the one the device shows.
+pub async fn test(Json(request): Json<ConnectionRequest>) -> Result<Json<TestResponse>, ApiError> {
+    check(&request)?;
+    let pin = match request.fingerprint.as_deref() {
+        Some(text) => Pin::Exactly(fingerprint(text)?),
+        None => Pin::Learn,
+    };
+    // A test runs under its label, so its errors name the device the owner typed; it is never kept.
+    let (_, answer) = probe(&request, request.label.trim(), pin).await?;
+    Ok(Json(answer))
+}
+
+/// `POST /v1/connections`: tests with the trusted certificate, then keeps the connection and starts polling it.
+pub async fn add(State(state): State<AppState>, Json(request): Json<ConnectionRequest>) -> Result<Json<ConnectionInfo>, ApiError> {
+    create(&state, &request).await.map(Json)
+}
+
+/// Tests a connection with the certificate it trusts, then keeps it and starts polling it: for the add route and for
+/// a manifest's connections.
+///
+/// # Errors
+/// When the request is incomplete, the test fails, or the key or row cannot be kept.
+pub async fn create(state: &AppState, request: &ConnectionRequest) -> Result<ConnectionInfo, ApiError> {
+    check(request)?;
+    let pinned = match request.fingerprint.as_deref() {
+        Some(text) => Some(fingerprint(text)?),
+        None if request.url.trim().starts_with("https") && registry::pins(&request.adapter) => {
+            return Err(ApiError(StatusCode::BAD_REQUEST, "test the connection first, then trust the certificate it shows.".to_owned()));
+        }
+        None => None,
+    };
+    let store = state.store.clone();
+    let taken: Vec<String> = state.providers.current().iter().map(|provider| provider.info().id).collect();
+    let saved_ids = blocking(move || saved::list(&store)).await?.into_iter().map(|info| info.id);
+    let id = unique_id(&request.label, &request.adapter, &taken.into_iter().chain(saved_ids).collect::<Vec<_>>());
+    let (provider, _) = probe(request, &id, pinned.clone().map_or(Pin::Learn, Pin::Exactly)).await?;
+
+    let info = ConnectionInfo {
+        id: id.clone(),
+        adapter: request.adapter.clone(),
+        label: request.label.trim().to_owned(),
+        url: Some(request.url.trim().trim_end_matches('/').to_owned()),
+        account: request.account.as_deref().map(str::trim).filter(|account| !account.is_empty()).map(str::to_owned),
+        fingerprint: pinned,
+        source: ConnectionSource::App,
+        created_at: poller::now_ms(),
+        icon: None,
+    };
+    let (store, secrets, row, key) = (state.store.clone(), state.secrets.clone(), info.clone(), request.secret.trim().to_owned());
+    blocking(move || {
+        secrets.put(&row.id, &key)?;
+        saved::insert(&store, &row).inspect_err(|_| {
+            let _ = secrets.remove(&row.id);
+        })
+    })
+    .await?;
+    state.providers.put(provider);
+    state.nudge.notify_one();
+    tracing::info!(id = %info.id, adapter = %info.adapter, "connection added");
+    Ok(info)
+}
+
+/// `POST /v1/connections/{id}/trust`: pins a renewed certificate, after checking the device answers with it.
+pub async fn trust(State(state): State<AppState>, Path(id): Path<String>, Json(request): Json<TrustRequest>) -> Result<Json<ConnectionInfo>, ApiError> {
+    let pinned = fingerprint(&request.fingerprint)?;
+    let mut info = find_saved(&state, &id).await?;
+    let secret = state.secrets.get(&id).ok_or_else(|| ApiError(StatusCode::CONFLICT, format!("{id} has no key kept. Remove it and add it again.")))?;
+    let replay = ConnectionRequest {
+        adapter: info.adapter.clone(),
+        label: info.label.clone(),
+        url: info.url.clone().unwrap_or_default(),
+        account: info.account.clone(),
+        secret,
+        fingerprint: Some(pinned.clone()),
+    };
+    let (provider, _) = probe(&replay, &id, Pin::Exactly(pinned.clone())).await?;
+    let (store, row_id, row_fingerprint) = (state.store.clone(), id.clone(), pinned.clone());
+    blocking(move || saved::set_fingerprint(&store, &row_id, &row_fingerprint)).await?;
+    state.providers.put(provider);
+    state.nudge.notify_one();
+    tracing::info!(%id, "connection certificate re-pinned");
+    info.fingerprint = Some(pinned);
+    Ok(Json(info))
+}
+
+/// `DELETE /v1/connections/{id}`: stops polling it and forgets its key.
+pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    find_saved(&state, &id).await?;
+    let (store, secrets, row_id) = (state.store.clone(), state.secrets.clone(), id.clone());
+    blocking(move || {
+        saved::delete(&store, &row_id)?;
+        icons::set(&store, &hestia_proto::Saved::Connection(row_id.clone()), None)?;
+        secrets.remove(&row_id)
+    })
+    .await?;
+    state.providers.remove(&id);
+    state.nudge.notify_one();
+    tracing::info!(%id, "connection removed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Rebuilds every connection added in the app, for startup. One that cannot be rebuilt is logged and skipped, so a
+/// lost key never stops the daemon.
+///
+/// # Errors
+/// When the table cannot be read.
+pub fn restore(store: &Store, secrets: &Secrets, taken: &[String]) -> Result<Vec<Arc<dyn Provider>>, DaemonError> {
+    let mut providers = Vec::new();
+    for info in saved::list(store)? {
+        if taken.contains(&info.id) {
+            tracing::warn!(id = %info.id, "connection skipped: config.toml has a provider with the same id");
+            continue;
+        }
+        let Some(secret) = secrets.get(&info.id) else {
+            tracing::warn!(id = %info.id, "connection skipped: its key is missing from secrets.json; remove it and add it again");
+            continue;
+        };
+        let pin = info.fingerprint.clone().map_or(Pin::Learn, Pin::Exactly);
+        let url = info.url.clone().unwrap_or_default();
+        let device = Device {
+            id: &info.id,
+            adapter: &info.adapter,
+            label: &info.label,
+            url: &url,
+            account: info.account.as_deref(),
+            secret: &secret,
+            trust: Trust::new(pin),
+        };
+        match registry::connect(device) {
+            Ok(provider) => providers.push(provider),
+            Err(error) => tracing::warn!(id = %info.id, %error, "connection skipped"),
+        }
+    }
+    Ok(providers)
+}
+
+async fn find_saved(state: &AppState, id: &str) -> Result<ConnectionInfo, ApiError> {
+    let (store, row_id) = (state.store.clone(), id.to_owned());
+    blocking(move || saved::get(&store, &row_id))
+        .await?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("there is no connection {id} added in the app. One from config.toml is changed there.")))
+}
+
+/// Connects and reads the whole inventory once, answering the provider and what was found.
+async fn probe(request: &ConnectionRequest, id: &str, pin: Pin) -> Result<(Arc<dyn Provider>, TestResponse), ApiError> {
+    let trust = Trust::new(pin);
+    let device = Device {
+        id,
+        adapter: &request.adapter,
+        label: request.label.trim(),
+        url: request.url.trim(),
+        account: request.account.as_deref(),
+        secret: &request.secret,
+        trust: Arc::clone(&trust),
+    };
+    let provider = registry::connect(device).map_err(|error| ApiError(StatusCode::BAD_REQUEST, error.to_string()))?;
+    let found = tokio::time::timeout(TEST_TIMEOUT, provider.inventory())
+        .await
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, format!("the device did not answer within {} seconds.", TEST_TIMEOUT.as_secs())))?
+        .map_err(|error| ApiError(StatusCode::BAD_GATEWAY, error.to_string()))?;
+    let sample = found.resources.iter().filter(|resource| resource.parent.is_none()).take(SAMPLE).map(|resource| resource.name.clone()).collect();
+    Ok((provider, TestResponse { fingerprint: trust.seen(), resources: found.resources.len(), sample }))
+}
+
+fn check(request: &ConnectionRequest) -> Result<(), ApiError> {
+    let bad = |reason: String| Err(ApiError(StatusCode::BAD_REQUEST, reason));
+    let label = request.label.trim();
+    if label.is_empty() || label.chars().count() > MAX_LABEL {
+        return bad(format!("a connection's name must be 1 to {MAX_LABEL} characters."));
+    }
+    if !registry::specs().iter().any(|spec| spec.id == request.adapter) {
+        return bad(format!("Hestia cannot connect a {:?} device from the app yet.", request.adapter));
+    }
+    if request.url.trim().is_empty() {
+        return bad("the device's address is missing.".to_owned());
+    }
+    if request.secret.trim().is_empty() {
+        return bad("the key is missing.".to_owned());
+    }
+    Ok(())
+}
+
+fn fingerprint(text: &str) -> Result<String, ApiError> {
+    hestia_net::normalise(text).ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, format!("{text:?} is not a SHA-256 fingerprint.")))
+}
+
+/// A provider id from the label, such as `proxmox-ve`, numbered when taken. Never contains the resource id separator.
+/// A label as an id: lower case, words joined by hyphens. `Proxmox VE` becomes `proxmox-ve`.
+pub fn slug(label: &str) -> String {
+    let dashed = label.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>();
+    dashed.split('-').filter(|part| !part.is_empty()).collect::<Vec<_>>().join("-")
+}
+
+pub(crate) fn unique_id(label: &str, adapter: &str, taken: &[String]) -> String {
+    let slug = slug(label);
+    let base = if slug.is_empty() { adapter.to_owned() } else { slug };
+    (1..=taken.len() + 1).map(|nth| if nth == 1 { base.clone() } else { format!("{base}-{nth}") }).find(|id| !taken.contains(id)).unwrap_or(base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_id_comes_from_the_label_and_is_numbered_when_taken() {
+        assert_eq!(unique_id("Proxmox VE: rack 1", "proxmox", &[]), "proxmox-ve-rack-1");
+        assert_eq!(unique_id("!!!", "proxmox", &[]), "proxmox");
+        assert_eq!(unique_id("Lab", "proxmox", &["lab".to_owned()]), "lab-2");
+    }
+}

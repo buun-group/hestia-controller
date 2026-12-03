@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "hestia-controller",
+  "org": "5378a8ce-2c83-4691-86a6-06744e1a94f9",
+  "workspace": "hestia-controller",
+  "bindings": [
+    {
+      "file": ".env",
+      "environment": "development"
+    }
+  ]
+}

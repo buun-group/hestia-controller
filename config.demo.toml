@@ -1,0 +1,26 @@
+# The config `pnpm demo` runs: a simulated UniFi gateway, Synology NAS and Proxmox host, for trying Hestia or working
+# on the app without hardware. `pnpm dev` starts with no devices instead.
+
+[api]
+bind = "127.0.0.1:7420"
+
+[storage]
+dir = ".hestia"
+
+[poll]
+interval_seconds = 2
+
+[providers.unifi]
+adapter = "mock"
+label = "UniFi Dream Machine"
+profile = "network"
+
+[providers.synology]
+adapter = "mock"
+label = "Synology NAS"
+profile = "storage"
+
+[providers.proxmox]
+adapter = "mock"
+label = "Proxmox VE"
+profile = "compute"

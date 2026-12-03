@@ -1,0 +1,124 @@
+//! One resource: what it is, how it is doing, its live readings, its facts, and the actions it offers. Destructive
+//! actions go through the confirmation; the outcome shows under the buttons.
+
+use gpui::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use hestia_core::ResourceId;
+
+use crate::copy;
+use crate::theme::Theme;
+use crate::views::kit::{ICON_SM, button_danger, button_primary, card, card_heading, health_pill, icon, kind_icon, mono};
+use crate::views::mark::{self, Motion};
+use crate::views::overview::reading;
+use crate::workspace::{Actions, Workspace};
+
+/// The mark's size beside Running.
+const RUNNING_MARK: f32 = 18.0;
+
+/// The detail pane for `id`. Draws nothing when the resource is gone from the snapshot.
+pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let Some((provider, resource)) = workspace.find(id) else {
+        return div().text_color(theme.text_muted).child(copy::CONNECTING).into_any_element();
+    };
+    let readings: Vec<_> = provider.metrics.iter().filter(|metric| &metric.resource == id).collect();
+    let children = provider.resources.iter().filter(|other| other.parent.as_ref() == Some(id)).count();
+    let parent = resource.parent.as_ref().and_then(|parent| workspace.find(parent)).map(|(_, parent)| parent.name.clone());
+    let trail = [Some(provider.info.label.clone()), parent].into_iter().flatten().collect::<Vec<_>>().join("  ›  ");
+
+    let header = div()
+        .flex()
+        .items_center()
+        .gap(px(14.0))
+        .child(div().flex().items_center().justify_center().size(px(44.0)).rounded(px(10.0)).bg(theme.surface_card).shadow(theme.shadow_card()).child(icon(
+            kind_icon(resource.kind),
+            22.0,
+            theme.text_primary,
+        )))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .flex_1()
+                .child(div().text_xs().text_color(theme.text_muted).child(trail))
+                .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(resource.name.clone()))
+                .child(div().text_sm().text_color(theme.text_muted).child(copy::resource_kind(resource.kind))),
+        )
+        .child(health_pill(theme, resource.health, copy::health(resource.health)));
+
+    let mut readings_card = card(theme).flex_1().min_w(px(280.0)).child(card_heading(theme, copy::READINGS));
+    for metric in &readings {
+        readings_card = readings_card.child(reading(theme, metric));
+    }
+
+    let mut details = card(theme).flex_1().min_w(px(280.0)).child(card_heading(theme, copy::DETAILS));
+    for (label, value) in &resource.properties {
+        details = details.child(fact(theme, label, value));
+    }
+    if children > 0 {
+        details = details.child(fact(theme, copy::CHILDREN, &children.to_string()));
+    }
+    details = details.child(fact(theme, "ID", resource.id.as_str()));
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(20.0))
+        .child(header)
+        .children(crate::views::shells::for_resource(workspace, theme, resource, cx))
+        .child(div().flex().flex_wrap().gap(px(16.0)).when(!readings.is_empty(), |row| row.child(readings_card)).child(details))
+        .child(actions_card(workspace, theme, id, cx))
+        .into_any_element()
+}
+
+/// One fact: label on the left, value in mono on the right.
+fn fact(theme: &Theme, label: &str, value: &str) -> impl IntoElement {
+    div()
+        .flex()
+        .gap(px(16.0))
+        .py(px(4.0))
+        .border_t_1()
+        .border_color(theme.border_faint)
+        .text_sm()
+        .child(div().w(px(120.0)).flex_none().text_color(theme.text_muted).child(label.to_owned()))
+        .child(mono(value.to_owned()).flex_1().text_color(theme.text_primary))
+}
+
+fn actions_card(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let mut body = card(theme).child(card_heading(theme, copy::ACTIONS));
+    body = match &workspace.actions {
+        Actions::Loading => body.child(div().text_color(theme.text_muted).child(copy::ACTIONS_LOADING)),
+        Actions::Failed(error) => body.child(div().text_color(theme.danger).child(error.clone())),
+        Actions::Ready(actions) if actions.is_empty() => body.child(div().text_color(theme.text_muted).child(copy::ACTIONS_EMPTY)),
+        Actions::Ready(actions) => {
+            let mut row = div().flex().flex_wrap().gap(px(8.0));
+            for spec in actions {
+                let key = SharedString::from(format!("action-{}", spec.id.0));
+                let button = if spec.destructive { button_danger(theme, key, spec.label.clone()) } else { button_primary(theme, key, spec.label.clone()) };
+                let (target, chosen) = (id.clone(), spec.clone());
+                row = row.child(button.when(workspace.running, |button| button.opacity(0.5)).on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.running {
+                        this.request(target.clone(), chosen.clone(), cx);
+                    }
+                })));
+            }
+            body.child(row)
+        }
+    };
+    if workspace.running {
+        body = body.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .text_sm()
+                .text_color(theme.text_muted)
+                .child(mark::moving("running-mark", Motion::Updating, RUNNING_MARK, workspace.chrome.prefs.reduce_motion))
+                .child(copy::RUNNING),
+        );
+    } else if let Some(notice) = &workspace.notice {
+        let ink = if notice.ok { theme.success } else { theme.danger };
+        let glyph = if notice.ok { crate::assets::Icon::CheckCircle } else { crate::assets::Icon::Warning };
+        body = body.child(div().flex().items_center().gap(px(8.0)).text_sm().text_color(ink).child(icon(glyph, ICON_SM, ink)).child(notice.text.clone()));
+    }
+    body
+}

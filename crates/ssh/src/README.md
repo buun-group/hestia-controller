@@ -1,0 +1,21 @@
+# hestia-ssh
+
+SSH for the terminal: connect to a machine, check its host key against the trusted one, log in with a key or a password, and open a shell on a pseudo-terminal. The daemon hands in the target and its secret; nothing here reads a file.
+
+## Standards
+
+| Standard | What it governs |
+|---|---|
+| [Security](../../../.standards/docs/standards/core/security.md) | The host key is pinned by its SHA-256 like a device certificate; a changed key is refused, naming both |
+| [Error handling](../../../.standards/docs/standards/core/error-handling.md) | `SshError` says what to fix: the address, the host key, the user or the key |
+| [Dependencies](../../../.standards/docs/standards/core/dependencies.md) | `russh` exact, on `ring` like rustls, every crate it pulls in past seven days |
+
+## Contents
+
+| Path | Purpose |
+|---|---|
+| `lib.rs` | `Target`, `Login`, `probe` (log in and learn the host key), `open` (a shell), `SshError` |
+| `shell.rs` | An open shell, split into a `Reader` (what the machine prints) and a `Writer` (keys, resize, hang up) |
+| `keys.rs` | Ed25519 key pairs Hestia makes, and the public line for a pasted private key |
+| `fake.rs` | A pretend server for tests and `cargo run -p hestia-ssh --features fake-server --example fake-sshd` |
+| `tests.rs` | Against the fake server: pinning, both logins, a shell's whole life |

@@ -1,0 +1,45 @@
+[package]
+name = "hestia-daemon"
+description = "controllerd: polls every configured provider, keeps inventory and metrics, serves the API and writes the audit log."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "controllerd"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+clap.workspace = true
+getrandom.workspace = true
+hestia-core.workspace = true
+hestia-proto.workspace = true
+hestia-net.workspace = true
+hestia-provider-mock.workspace = true
+hestia-provider-proxmox.workspace = true
+hestia-provider-kubernetes.workspace = true
+hestia-provider-github.workspace = true
+hestia-provider-unifi.workspace = true
+hestia-ssh.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+ring.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde-saphyr.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+hestia-ssh = { workspace = true, features = ["fake-server"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

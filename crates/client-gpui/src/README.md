@@ -1,0 +1,49 @@
+# Desktop client
+
+Hestia's window, in GPUI. It shows what controllerd reports and asks controllerd to act; it never talks to hardware and holds no device credentials.
+
+## Standards
+
+Code here follows:
+
+| Standard | What it governs |
+|---|---|
+| [API clients](../../../.standards/docs/standards/core/api-clients.md) | `api.rs` is the one module that calls the daemon; every failure becomes a `ClientError` sentence |
+| [Copy](../../../.standards/docs/standards/core/copy-style.md) | Every word the client writes comes from `copy.rs` |
+| [Code organisation](../../../.standards/docs/standards/core/code-organisation.md) | State in `workspace.rs`, drawing in `views/` |
+
+## Local rules
+
+| Rule | Departs from | Why |
+|---|---|---|
+| Only `theme.rs` writes a colour, using the `@buun-group/ui` token names | - | The window reads as a Buun Group product, the same as buun-mail |
+| Copy lives in `copy.rs` constants, not a locale file | core i18n (locale files and `t()`) | GPUI has no i18next; `copy.rs` is the single place a translation layer will read from |
+| Network calls run on GPUI's background executor, never on the window's thread | - | GPUI has its own executor, not tokio; a blocking call on the main thread freezes the window |
+| Icons are Phosphor Light, named through `assets::Icon` | - | The set buungroup.com and buun-mail use |
+| Product logos are Simple Icons, named through `art::Logo`, in their brand colour from `Theme::logo` | Phosphor only | A connection reads at a glance as the product it is; the colour falls back to the text colour where it would not show |
+
+## Contents
+
+| Path | Purpose |
+|---|---|
+| `main.rs` | Opens the window: fonts, assets, shortcuts (Ctrl or Cmd+B sidebar, Ctrl or Cmd+R refresh, Ctrl or Cmd+, settings, Escape; none of them inside a terminal, whose keys all go to the shell), client-drawn decorations |
+| `workspace.rs` | The lab's state: polling, refresh on demand, the startup loader's timing, selection |
+| `actions.rs` | Running actions: the selected resource's actions, the confirmation a destructive one waits for, the outcome |
+| `chrome.rs` | The window's own state: sidebar collapsed or peeking, settings popover, theme, Reduce motion, folds; the choices kept in `prefs.json` in the platform's config folder |
+| `api.rs` | The controllerd client (`HESTIA_URL`, `HESTIA_API_TOKEN` or `.hestia/api-token`); `api/shells.rs` the SSH login calls, `api/saved.rs` icons and the reveal code, `api/stream.rs` the terminal stream (an HTTP upgrade to `hestia-terminal`, framed both ways) |
+| `shells.rs` | SSH logins: the saved ones, the form (new key, key file read once, or password), test, trust the host key, save then open a terminal, forget (two presses). `shells/submit.rs` builds the request and handles test and save |
+| `terminal.rs` | Open terminals: an alacritty grid per session fed by the daemon's stream, sized to its view, reconnect, close, full screen. `terminal/link.rs` opens and reads the stream on the background executor; `terminal/input.rs` keys, paste, copy, scroll, select |
+| `marks.rs` | The icons an owner may choose for a connection or SSH login (brand logos and Phosphor glyphs), by the name the daemon keeps; setting one |
+| `reveal.rs` | The reveal code: the eye's prompt, the secret on screen for 30 seconds then dropped, Copy, and setting or changing the code in Settings |
+| `keys.rs` | A key press as the bytes an xterm sends: control characters, Alt as Escape, cursor keys in the shell's cursor mode, function keys |
+| `agents.rs` | AI agents and approvals: polled beside the snapshot; connect, copy setup, revoke (two presses), approve or deny; the setup snippets |
+| `connections.rs` | Connections and the add form: test, trust the certificate, add, remove (two presses), trust a renewed certificate (two presses). The key field is emptied once the daemon has it |
+| `import.rs` | Importing a manifest: choose a file (or type its path where there is no file picker), the daemon's plan, apply with a second press for changes |
+| `input.rs` | A one-line text field on GPUI's input handler: typing, IME, selection, clipboard; masked fields show dots and refuse copy |
+| `line.rs` | The text field's painted line (text, selection, caret) and its box |
+| `theme.rs` | Buun Group tokens for light and dark, and the card, plate, well and dialog shadows; `theme/terminal.rs` the terminal's sixteen ANSI colours per theme, xterm's 256 and the selection wash; `theme/brands.rs` the brand logos the picker offers and their colours |
+| `assets.rs` | Bundled Geist fonts, Phosphor icons, the Hestia mark's halves and wordmark (from `pnpm brand`) and the Buun Group logo; `Icon`, in `assets/icon.rs` |
+| `art.rs` | The Hestia mark, the Buun Group logo, the grain, and product logos (Simple Icons, CC0) by brand, tinted by `Theme::logo` |
+| `format.rs` | Sizes, rates, temperatures, durations and ages as text |
+| `copy.rs` | Every word the client writes; `copy/kinds.rs` holds the words for each kind of thing (providers, resources, health, steps), `copy/terminal.rs` the words for SSH logins and terminals, `copy/brands.rs` the icon picker's names, `copy/reveal.rs` the reveal code's words |
+| `views/` | The drawing. [Its README](views/README.md) |

@@ -1,0 +1,184 @@
+//! The HTTP API, as `hestia-proto` defines it. Every `/v1` route but health needs the owner's token; `/mcp` needs an
+//! agent's. Every action is written to the audit log, whatever its outcome, and a destructive one is refused unless
+//! the caller says it was confirmed.
+
+use std::sync::Arc;
+
+use axum::extract::{Query, Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use hestia_core::ResourceId;
+use hestia_proto::{
+    ACTOR, AUTHORIZATION, ActionsResponse, AuditResponse, BEARER, ErrorBody, ExecuteRequest, ExecuteResponse, HealthResponse, Snapshot, routes,
+};
+use serde::Deserialize;
+use tokio::sync::Notify;
+
+use crate::poller::Shared;
+use crate::registry::Registry;
+use crate::run::{self, RunError};
+use crate::store::Store;
+use crate::{admin, connections, icons, import, mcp, reveal, shells, terminal, token};
+
+/// The actor recorded when a client does not name itself.
+const UNKNOWN_ACTOR: &str = "unknown";
+/// The audit entries answered when a request does not say.
+const DEFAULT_AUDIT_LIMIT: u32 = 50;
+
+/// What every handler can reach.
+#[derive(Clone)]
+pub struct AppState {
+    /// The latest poll.
+    pub snapshot: Shared,
+    /// Every provider.
+    pub providers: Registry,
+    /// The database.
+    pub store: Store,
+    /// The owner's token, which every `/v1` request must carry.
+    pub token: Arc<str>,
+    /// Wakes the poller after an action, so the result shows at once.
+    pub nudge: Arc<Notify>,
+    /// The MCP endpoint's address, for the owner to hand to an agent.
+    pub mcp_endpoint: Arc<str>,
+    /// The keys of connections added in the app.
+    pub secrets: crate::secrets::Secrets,
+    /// The connections `config.toml` describes, without keys, for the connections list.
+    pub configured: Arc<[hestia_proto::ConnectionInfo]>,
+    /// A newer release, when the update check found one.
+    pub latest: crate::updates::Latest,
+    /// SSH key pairs made and not yet kept by a login.
+    pub made: crate::shells::Made,
+    /// Wrong reveal codes so far, and the lock they set.
+    pub reveal: crate::reveal::Guard,
+}
+
+/// The whole API.
+pub fn router(state: AppState) -> Router {
+    let owner = Router::new()
+        .route(routes::SNAPSHOT, get(snapshot))
+        .route(routes::ACTIONS, get(actions))
+        .route(routes::EXECUTE, post(execute))
+        .route(routes::AUDIT, get(audit))
+        .route(routes::AGENTS, get(admin::agents).post(admin::new_agent))
+        .route(routes::AGENT, delete(admin::revoke_agent))
+        .route(routes::APPROVALS, get(admin::approvals))
+        .route(routes::APPROVAL_DECIDE, post(admin::decide))
+        .route(routes::ADAPTERS, get(connections::adapters))
+        .route(routes::CONNECTIONS, get(connections::list).post(connections::add))
+        .route(routes::CONNECTION_TEST, post(connections::test))
+        .route(routes::CONNECTION, delete(connections::remove))
+        .route(routes::CONNECTION_TRUST, post(connections::trust))
+        .route(routes::IMPORT, post(import::route))
+        .route(routes::SHELLS, get(shells::list).post(shells::add))
+        .route(routes::SHELL_TEST, post(shells::test))
+        .route(routes::SHELL_KEYS, post(shells::new_key))
+        .route(routes::SHELL, delete(shells::remove))
+        .route(routes::TERMINAL, get(terminal::open))
+        .route(routes::ICONS, put(icons::put))
+        .route(routes::REVEAL, get(reveal::status).put(reveal::set_code))
+        .route(routes::REVEAL_SECRET, post(reveal::secret))
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
+    let agents = Router::new()
+        .route(routes::MCP, post(mcp::handle).get(mcp::no_stream).delete(mcp::no_stream))
+        .route_layer(middleware::from_fn_with_state(state.clone(), mcp::require_agent));
+    Router::new().route(routes::HEALTH, get(health)).merge(owner).merge(agents).with_state(state)
+}
+
+/// An error answer: a status and a sentence saying what to do.
+pub struct ApiError(pub StatusCode, pub String);
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(ErrorBody { error: self.1 })).into_response()
+    }
+}
+
+impl From<RunError> for ApiError {
+    fn from(error: RunError) -> Self {
+        let status = match &error {
+            RunError::NotFound(_) => StatusCode::NOT_FOUND,
+            RunError::NotOffered(_) => StatusCode::CONFLICT,
+            RunError::NeedsConfirmation(_) => StatusCode::PRECONDITION_REQUIRED,
+            RunError::Provider(_) => StatusCode::BAD_GATEWAY,
+            RunError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        Self(status, error.to_string())
+    }
+}
+
+/// The bearer token a request carries, or empty.
+pub fn bearer(headers: &HeaderMap) -> &str {
+    headers.get(AUTHORIZATION).and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix(BEARER)).unwrap_or_default()
+}
+
+async fn require_token(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    if token::matches(&state.token, bearer(request.headers())) {
+        next.run(request).await
+    } else {
+        ApiError(StatusCode::UNAUTHORIZED, "missing or wrong API token. Send Authorization: Bearer <token> (see docs/security.md).".to_owned()).into_response()
+    }
+}
+
+async fn health() -> Json<HealthResponse> {
+    Json(HealthResponse { version: env!("CARGO_PKG_VERSION").to_owned() })
+}
+
+async fn snapshot(State(state): State<AppState>) -> Json<Snapshot> {
+    let mut snapshot = state.snapshot.read().await.clone();
+    snapshot.update = crate::updates::current(&state.latest);
+    Json(snapshot)
+}
+
+#[derive(Deserialize)]
+struct ResourceQuery {
+    resource: String,
+}
+
+/// Reads a resource id such as `lab:vm/101`.
+///
+/// # Errors
+/// When the text has no provider prefix.
+pub fn parse_resource(text: &str) -> Result<ResourceId, ApiError> {
+    let (provider, local) =
+        text.split_once(ResourceId::SEPARATOR).ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, format!("{text:?} is not a resource id")))?;
+    Ok(ResourceId::new(provider, local))
+}
+
+async fn actions(State(state): State<AppState>, Query(query): Query<ResourceQuery>) -> Result<Json<ActionsResponse>, ApiError> {
+    let resource = parse_resource(&query.resource)?;
+    let provider = state.providers.owner(resource.provider()).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("no provider owns {resource}")))?;
+    let actions = provider.actions(&resource).await.map_err(|error| ApiError(StatusCode::NOT_FOUND, error.to_string()))?;
+    Ok(Json(ActionsResponse { resource, actions }))
+}
+
+async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ExecuteRequest>) -> Result<Json<ExecuteResponse>, ApiError> {
+    let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or(UNKNOWN_ACTOR).to_owned();
+    let ran = run::run(&state, &request.resource, &request.action, &actor, request.confirmed).await?;
+    Ok(Json(ExecuteResponse { result: ran.result, audit_id: ran.audit_id }))
+}
+
+#[derive(Deserialize)]
+struct AuditQuery {
+    limit: Option<u32>,
+}
+
+async fn audit(State(state): State<AppState>, Query(query): Query<AuditQuery>) -> Result<Json<AuditResponse>, ApiError> {
+    let store = state.store.clone();
+    let limit = query.limit.unwrap_or(DEFAULT_AUDIT_LIMIT);
+    let entries = blocking(move || store.recent_audit(limit)).await?;
+    Ok(Json(AuditResponse { entries }))
+}
+
+/// Runs a blocking store call off the async threads, turning its failures into answers.
+///
+/// # Errors
+/// When the task panics or the store call fails.
+pub async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, crate::error::DaemonError> + Send + 'static) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("store task failed: {error}")))?
+        .map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}

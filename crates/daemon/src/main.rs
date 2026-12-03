@@ -1,0 +1,135 @@
+//! controllerd: the headless half of Hestia. Polls every configured provider, keeps inventory, metric history and the
+//! audit log, and serves the API the desktop client (and later a CLI or web client) talks to. Credentials live here
+//! and nowhere else.
+
+mod admin;
+mod agents;
+mod api;
+mod approvals;
+mod config;
+mod connections;
+mod error;
+mod hosts;
+mod icons;
+mod import;
+mod manifest;
+mod mcp;
+mod poller;
+mod registry;
+mod reveal;
+mod run;
+mod saved;
+mod seal;
+mod secrets;
+mod shells;
+mod steps;
+mod store;
+mod terminal;
+mod token;
+mod tools;
+mod updates;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use clap::Parser;
+use tokio::sync::{Notify, RwLock};
+use tracing_subscriber::EnvFilter;
+
+use crate::config::Config;
+use crate::error::DaemonError;
+use crate::token::TokenSource;
+
+/// The log filter when `RUST_LOG` is unset.
+const DEFAULT_LOG: &str = "info,hestia_daemon=debug";
+
+/// The Hestia controller daemon.
+#[derive(Parser)]
+#[command(name = "controllerd", version, about)]
+struct Args {
+    /// The config file. Copy config.example.toml to start.
+    #[arg(long, env = "HESTIA_CONFIG", default_value = "config.toml")]
+    config: PathBuf,
+    /// Forgets the reveal code, so a new one can be set in Settings, then exits. Run it with the daemon stopped.
+    #[arg(long)]
+    forget_reveal_code: bool,
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG))).init();
+    match serve(Args::parse()).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn serve(args: Args) -> Result<(), DaemonError> {
+    let config = Config::load(&args.config)?;
+    std::fs::create_dir_all(&config.storage.dir).map_err(|source| DaemonError::Storage { path: config.storage.dir.clone(), source })?;
+    seal::owner_only_dir(&config.storage.dir)?;
+    let (key, key_source) = seal::resolve(&config.storage.secrets_key_env, config.storage.secrets_key_file.as_deref(), &config.storage.dir)?;
+    match key_source {
+        seal::KeySource::Env(name) => tracing::info!(env = %name, "secrets key from the environment"),
+        seal::KeySource::File(path) => tracing::info!(path = %path.display(), "secrets key from its file"),
+    }
+
+    let (token, source) = token::resolve(&config.api.token_env, &config.storage.dir)?;
+    match source {
+        TokenSource::Env(name) => tracing::info!(env = %name, "API token from the environment"),
+        TokenSource::File(path) => tracing::info!(path = %path.display(), "API token from the generated file"),
+    }
+
+    let store = store::Store::open(&config.storage.dir)?;
+    let secrets = secrets::Secrets::open(&config.storage.dir, key)?;
+    if args.forget_reveal_code {
+        secrets.remove(reveal::CODE_ID)?;
+        tracing::info!("reveal code forgotten; set a new one in Settings");
+        return Ok(());
+    }
+    let mut providers = config.providers.iter().map(|(id, provider)| registry::from_config(id, provider)).collect::<Result<Vec<_>, _>>()?;
+    let configured: Vec<String> = config.providers.keys().cloned().collect();
+    providers.extend(connections::restore(&store, &secrets, &configured)?);
+    let registry = registry::Registry::new(providers);
+    let snapshot = Arc::new(RwLock::new(hestia_proto::Snapshot::default()));
+    let nudge = Arc::new(Notify::new());
+    let interval = Duration::from_secs(config.poll.interval_seconds);
+
+    tokio::spawn(poller::run(registry.clone(), store.clone(), Arc::clone(&snapshot), interval, Arc::clone(&nudge)));
+
+    let latest = updates::Latest::default();
+    if config.updates.check {
+        tokio::spawn(updates::run(Arc::clone(&latest)));
+    }
+
+    let mcp_endpoint = format!("http://{}{}", config.api.bind, hestia_proto::routes::MCP);
+    let count = registry.current().len();
+    let state = api::AppState {
+        snapshot,
+        providers: registry,
+        store,
+        token: token.into(),
+        nudge,
+        mcp_endpoint: mcp_endpoint.into(),
+        secrets,
+        configured: config.connections().into(),
+        latest,
+        made: shells::Made::default(),
+        reveal: reveal::Guard::default(),
+    };
+    let listener = tokio::net::TcpListener::bind(config.api.bind).await.map_err(|source| DaemonError::Listen { addr: config.api.bind, source })?;
+    tracing::info!(addr = %config.api.bind, providers = count, "controllerd listening");
+
+    axum::serve(listener, api::router(state))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("shutting down");
+        })
+        .await
+        .map_err(|source| DaemonError::Listen { addr: config.api.bind, source })
+}

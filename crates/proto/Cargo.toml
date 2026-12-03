@@ -1,0 +1,18 @@
+[package]
+name = "hestia-proto"
+description = "The controllerd HTTP API contract: routes, request and response bodies shared by the daemon and every client."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hestia-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

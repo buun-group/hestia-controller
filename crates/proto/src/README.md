@@ -1,0 +1,30 @@
+# hestia-proto
+
+The controllerd API contract, shared by the daemon and every client, so neither side can drift from the other.
+
+## Standards
+
+Code here follows:
+
+| Standard | What it governs |
+|---|---|
+| [API clients](../../../.standards/docs/standards/core/api-clients.md) | Routes under `/v1`, JSON bodies, errors as `{ "error": "..." }` |
+| [Security](../../../.standards/docs/standards/core/security.md) | No answer type carries a device key or a token, except the one-time agent token and `RevealResponse`, answered only for the owner's reveal code |
+
+## Local rules
+
+| Rule | Departs from | Why |
+|---|---|---|
+| Never rename a field a shipped client reads | - | Old clients keep working against a new daemon |
+| A request may carry a device key; an answer never does | - | The key goes to the daemon once and stays there |
+
+## Contents
+
+| Path | Purpose |
+|---|---|
+| `lib.rs` | Routes, auth header, snapshot (with a newer release when there is one), actions, execute, audit, the repository address |
+| `agents.rs` | Agents, their one-time tokens, approvals |
+| `connections.rs` | Adapters the app can connect, connections, test, add, re-pin |
+| `manifest.rs` | Importing a YAML manifest: the plan or the applied steps, each with its outcome |
+| `shells.rs` | SSH logins (test, keep, made keys) and the terminal stream's framing |
+| `saved.rs` | What is set on a kept connection or SSH login: its icon (`logo:<brand>` or `icon:<glyph>`), and the reveal code and reveal answer |

@@ -1,0 +1,17 @@
+# controllerd as a systemd user service: it starts when you log in and keeps polling while the window is closed.
+# Install: see deploy/README.md. The paths below assume the release archive was unpacked into ~/.local/share/hestia.
+
+[Unit]
+Description=Hestia controllerd, the home lab controller daemon
+Documentation=https://github.com/buun-group/hestia-controller
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/share/hestia/controllerd --config %h/.config/hestia/config.toml
+Restart=on-failure
+RestartSec=5
+# The daemon keeps its own files owner-only; this keeps anything else it writes private too.
+UMask=0077
+
+[Install]
+WantedBy=default.target

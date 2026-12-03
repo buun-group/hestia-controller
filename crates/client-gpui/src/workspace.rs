@@ -1,0 +1,231 @@
+//! The window's state and what changes it: polling the daemon, choosing a resource, running an action. The views in
+//! `views/` only draw this state and call its methods.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{App, Context, FocusHandle, Task, Window};
+use hestia_core::{ActionSpec, Resource, ResourceId};
+use hestia_proto::{AuditEntry, ProviderSnapshot, Snapshot};
+
+pub use crate::actions::{Actions, Notice};
+use crate::agents::Agents;
+use crate::api::{ApiClient, ClientError};
+use crate::chrome::Chrome;
+use crate::connections::Connections;
+use crate::theme::Theme;
+
+/// How often the window asks the daemon for a fresh snapshot.
+const REFRESH: Duration = Duration::from_secs(2);
+/// The startup loader shows at least this long, so it plays once through rather than flashing.
+const SPLASH_MIN: Duration = Duration::from_millis(1600);
+/// A manual refresh shows its motion at least this long, one cycle of `Motion::Refreshing`.
+const REFRESH_MIN: Duration = Duration::from_millis(1200);
+
+/// Where the window stands with the daemon.
+pub enum Link {
+    /// Before the first answer.
+    Connecting,
+    /// The last request worked.
+    Online,
+    /// The last request failed, with why.
+    Offline(ClientError),
+}
+
+/// What the main pane shows.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Selection {
+    /// The whole lab.
+    Overview,
+    /// One resource.
+    Resource(ResourceId),
+    /// AI agents and their approvals.
+    Agents,
+    /// The devices the daemon connects to.
+    Connections,
+    /// An open terminal, by its id.
+    Terminal(u64),
+}
+
+/// The whole window.
+pub struct Workspace {
+    pub(crate) api: Option<Arc<ApiClient>>,
+    /// Where the window stands with the daemon.
+    pub link: Link,
+    /// The last snapshot, kept while offline so the window does not go blank.
+    pub snapshot: Snapshot,
+    /// The newest audit entries.
+    pub audit: Vec<AuditEntry>,
+    /// What the main pane shows.
+    pub selection: Selection,
+    /// The selected resource's actions.
+    pub actions: Actions,
+    /// An action waiting for the person to confirm it.
+    pub confirming: Option<(ResourceId, ActionSpec)>,
+    /// True while an action runs.
+    pub running: bool,
+    /// True while a refresh the person asked for runs.
+    pub refreshing: bool,
+    started: Instant,
+    /// The last action's outcome.
+    pub notice: Option<Notice>,
+    /// The sidebar, settings, theme and folds.
+    pub chrome: Chrome,
+    /// AI agents and approvals.
+    pub agents: Agents,
+    /// Connections and the add form.
+    pub connections: Connections,
+    /// The manifest being imported, while its card is open.
+    pub import: Option<crate::import::Import>,
+    /// Saved SSH logins and their form.
+    pub shells: crate::shells::Shells,
+    /// Open terminals.
+    pub terminals: crate::terminal::Terminals,
+    /// The connection or SSH login whose icon picker is open.
+    pub picking: Option<hestia_proto::Saved>,
+    /// The reveal code prompt, the secret on screen, and the settings form.
+    pub reveal: crate::reveal::Reveal,
+    /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
+    pub focus: FocusHandle,
+    _refresh: Task<()>,
+}
+
+impl Workspace {
+    /// A workspace that starts polling the daemon at once.
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let (api, link) = match ApiClient::from_env() {
+            Ok(api) => (Some(Arc::new(api)), Link::Connecting),
+            Err(error) => (None, Link::Offline(error)),
+        };
+        cx.observe_window_appearance(window, Self::apply_theme).detach();
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let chrome = Chrome::load();
+        cx.set_global(Theme::resolve(chrome.prefs.theme, window.appearance()));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SPLASH_MIN).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+        crate::agents::watch(cx);
+        let refresh = cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(api) = this.update(cx, Self::connection) else { return };
+                if let Some(api) = api {
+                    let fetched = cx.background_executor().spawn(async move { api.snapshot().and_then(|snapshot| Ok((snapshot, api.audit()?))) }).await;
+                    if this.update(cx, |this, cx| this.take_poll(fetched, cx)).is_err() {
+                        return;
+                    }
+                }
+                cx.background_executor().timer(REFRESH).await;
+            }
+        });
+        Self {
+            api,
+            link,
+            snapshot: Snapshot::default(),
+            audit: Vec::new(),
+            selection: Selection::Overview,
+            actions: Actions::Ready(Vec::new()),
+            confirming: None,
+            running: false,
+            refreshing: false,
+            started: Instant::now(),
+            notice: None,
+            chrome,
+            agents: Agents::default(),
+            connections: Connections::default(),
+            import: None,
+            shells: crate::shells::Shells::default(),
+            terminals: crate::terminal::Terminals::default(),
+            picking: None,
+            reveal: crate::reveal::Reveal::default(),
+            focus,
+            _refresh: refresh,
+        }
+    }
+
+    /// True while the startup loader shows: before the daemon's first answer, and for at least `SPLASH_MIN`.
+    pub fn splash(&self) -> bool {
+        self.snapshot.providers.is_empty() && (matches!(self.link, Link::Connecting) || self.started.elapsed() < SPLASH_MIN)
+    }
+
+    /// Asks the daemon for a fresh snapshot now, rather than at the next tick.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.refreshing {
+            return;
+        }
+        let Some(api) = self.connection(cx) else { return };
+        self.refreshing = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let executor = cx.background_executor().clone();
+            // The fetch runs while the timer counts, so the motion plays once through even when the daemon answers at once.
+            let fetching = executor.spawn(async move { api.snapshot().and_then(|snapshot| Ok((snapshot, api.audit()?))) });
+            executor.timer(REFRESH_MIN).await;
+            let fetched = fetching.await;
+            let _ = this.update(cx, |this, cx| {
+                this.refreshing = false;
+                this.take_poll(fetched, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// The daemon's address, for the offline state.
+    pub fn daemon_url(&self) -> &str {
+        self.api.as_deref().map_or(crate::api::DEFAULT_URL, ApiClient::base)
+    }
+
+    /// The client to poll with. Without one (no token yet, or the last was refused) it looks again, so a daemon started
+    /// after the window, or one that made a new token, is picked up on the next tick.
+    fn connection(&mut self, cx: &mut Context<Self>) -> Option<Arc<ApiClient>> {
+        if self.api.is_none() {
+            match ApiClient::from_env() {
+                Ok(api) => self.api = Some(Arc::new(api)),
+                Err(error) => {
+                    self.link = Link::Offline(error);
+                    cx.notify();
+                }
+            }
+        }
+        self.api.clone()
+    }
+
+    fn take_poll(&mut self, fetched: Result<(Snapshot, Vec<AuditEntry>), ClientError>, cx: &mut Context<Self>) {
+        match fetched {
+            Ok((snapshot, audit)) => {
+                self.snapshot = snapshot;
+                self.audit = audit;
+                if !matches!(self.link, Link::Online) {
+                    self.refresh_shells(cx);
+                }
+                self.link = Link::Online;
+            }
+            Err(error) => {
+                if matches!(error, ClientError::Unauthorized) {
+                    self.api = None;
+                }
+                self.link = Link::Offline(error);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Shows the overview.
+    pub fn select_overview(&mut self, cx: &mut Context<Self>) {
+        self.selection = Selection::Overview;
+        self.notice = None;
+        cx.notify();
+    }
+
+    /// Finds a resource and the provider that owns it in the last snapshot.
+    pub fn find(&self, id: &ResourceId) -> Option<(&ProviderSnapshot, &Resource)> {
+        self.snapshot.providers.iter().find_map(|provider| provider.resources.iter().find(|resource| &resource.id == id).map(|resource| (provider, resource)))
+    }
+}
+
+/// The theme in effect, for views.
+pub fn theme(cx: &App) -> Theme {
+    *cx.global::<Theme>()
+}

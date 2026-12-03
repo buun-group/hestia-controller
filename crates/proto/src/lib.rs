@@ -1,0 +1,206 @@
+//! The controllerd API contract, shared by the daemon and every client, so neither side can drift from the other.
+//!
+//! JSON over HTTP, versioned under `/v1`. Every route but [`routes::HEALTH`] needs `Authorization: Bearer <token>`.
+//! A change here is a change to both the daemon and the client: never rename a field a shipped client reads.
+
+mod agents;
+mod connections;
+mod manifest;
+mod saved;
+mod shells;
+
+pub use agents::{AgentInfo, AgentsResponse, Approval, ApprovalStatus, ApprovalsResponse, DecideRequest, NewAgentRequest, NewAgentResponse};
+pub use connections::{AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, TestResponse, TrustRequest};
+use hestia_core::{ActionId, ActionResult, ActionSpec, Health, Metric, ProviderInfo, Resource, ResourceId};
+pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
+pub use saved::{ICON_MAX, IconRequest, REVEAL_CODE_MIN, RevealCodeRequest, RevealRequest, RevealResponse, RevealStatus, Saved, valid_icon};
+use serde::{Deserialize, Serialize};
+pub use shells::{LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, frame};
+
+/// The API's routes. Paths with `{id}` take a URL-encoded [`ResourceId`].
+pub mod routes {
+    /// `GET`: liveness and version, without a token.
+    pub const HEALTH: &str = "/v1/health";
+    /// `GET`: every provider with its resources and latest metrics, as [`super::Snapshot`].
+    pub const SNAPSHOT: &str = "/v1/snapshot";
+    /// `GET`: the actions one resource offers, as [`super::ActionsResponse`]. Query `resource=<id>`.
+    pub const ACTIONS: &str = "/v1/actions";
+    /// `POST`: run an action, with [`super::ExecuteRequest`]; answers [`super::ExecuteResponse`].
+    pub const EXECUTE: &str = "/v1/actions/execute";
+    /// `GET`: the newest audit entries, as [`super::AuditResponse`]. Query `limit=<n>`.
+    pub const AUDIT: &str = "/v1/audit";
+    /// `GET`: the agents allowed in, as [`super::AgentsResponse`]. `POST` [`super::NewAgentRequest`] makes one and
+    /// answers [`super::NewAgentResponse`] with its token, once.
+    pub const AGENTS: &str = "/v1/agents";
+    /// `DELETE`: revokes an agent; its token stops working at once.
+    pub const AGENT: &str = "/v1/agents/{id}";
+    /// `GET`: approvals, as [`super::ApprovalsResponse`].
+    pub const APPROVALS: &str = "/v1/approvals";
+    /// `POST` [`super::DecideRequest`]: approve (and run) or deny one; answers the [`super::Approval`].
+    pub const APPROVAL_DECIDE: &str = "/v1/approvals/{id}";
+    /// `POST`: the Model Context Protocol endpoint (JSON-RPC 2.0, Streamable HTTP, JSON answers). Takes an agent's
+    /// token, never the owner's.
+    pub const MCP: &str = "/mcp";
+    /// `GET`: the adapters the app can connect, as [`super::AdaptersResponse`].
+    pub const ADAPTERS: &str = "/v1/adapters";
+    /// `GET`: every connection, as [`super::ConnectionsResponse`]. `POST` [`super::ConnectionRequest`] adds one after
+    /// testing it, and answers its [`super::ConnectionInfo`].
+    pub const CONNECTIONS: &str = "/v1/connections";
+    /// `POST` [`super::ConnectionRequest`]: tries a connection without keeping it; answers [`super::TestResponse`].
+    pub const CONNECTION_TEST: &str = "/v1/connections/test";
+    /// `DELETE`: removes a connection added in the app, with its key.
+    pub const CONNECTION: &str = "/v1/connections/{id}";
+    /// `POST` [`super::TrustRequest`]: pins a renewed certificate; answers the [`super::ConnectionInfo`].
+    pub const CONNECTION_TRUST: &str = "/v1/connections/{id}/trust";
+    /// `POST`: plan or apply a manifest.
+    pub const IMPORT: &str = "/v1/import";
+    /// `GET`: every saved SSH login, as [`super::ShellsResponse`]. `POST` [`super::ShellRequest`] keeps one after
+    /// testing it with the trusted host key, and answers its [`super::ShellInfo`].
+    pub const SHELLS: &str = "/v1/shells";
+    /// `POST` [`super::ShellRequest`]: logs in without keeping anything; answers [`super::ShellTestResponse`].
+    pub const SHELL_TEST: &str = "/v1/shells/test";
+    /// `POST`: makes an Ed25519 key pair, held by the daemon for a while; answers [`super::NewKeyResponse`].
+    pub const SHELL_KEYS: &str = "/v1/shells/keys";
+    /// `DELETE`: forgets a saved login and its secret.
+    pub const SHELL: &str = "/v1/shells/{id}";
+    /// `GET` with `Upgrade: hestia-terminal`: opens a terminal on a saved login. Query `cols` and `rows`. Answers
+    /// `101 Switching Protocols`, then carries [`super::frame`]s; or an error body when the login fails.
+    pub const TERMINAL: &str = "/v1/shells/{id}/terminal";
+    /// `PUT`: sets the icon a connection or SSH login shows, from [`super::IconRequest`].
+    pub const ICONS: &str = "/v1/icons";
+    /// `GET`: whether a reveal code is set, as [`super::RevealStatus`]; `PUT`: sets or changes it, from
+    /// [`super::RevealCodeRequest`].
+    pub const REVEAL: &str = "/v1/reveal";
+    /// `POST`: a kept secret for the reveal code, from [`super::RevealRequest`]. Every answer is audited; wrong codes
+    /// lock it for a while.
+    pub const REVEAL_SECRET: &str = "/v1/reveal/secret";
+}
+
+/// The header carrying the token.
+pub const AUTHORIZATION: &str = "authorization";
+/// The scheme before the token in [`AUTHORIZATION`].
+pub const BEARER: &str = "Bearer ";
+
+/// The answer to [`routes::HEALTH`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HealthResponse {
+    /// The daemon's version.
+    pub version: String,
+}
+
+/// One provider as the daemon last polled it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderSnapshot {
+    /// What it is.
+    pub info: ProviderInfo,
+    /// Whether the last poll reached it.
+    pub health: Health,
+    /// The last poll's error, when it failed.
+    pub error: Option<String>,
+    /// Its resources, parents before children.
+    pub resources: Vec<Resource>,
+    /// Its latest readings.
+    pub metrics: Vec<Metric>,
+}
+
+/// The answer to [`routes::SNAPSHOT`]: the whole lab, as of `polled_at`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Snapshot {
+    /// When the daemon last finished a poll, in Unix milliseconds; 0 before the first.
+    pub polled_at: u64,
+    /// Every configured provider, sorted by id.
+    pub providers: Vec<ProviderSnapshot>,
+    /// A newer Hestia release than the daemon runs, when the daemon found one.
+    #[serde(default)]
+    pub update: Option<Release>,
+}
+
+/// A published Hestia release.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Release {
+    /// Its version, such as `0.2.0`.
+    pub version: String,
+    /// Its page, with the notes and downloads.
+    pub url: String,
+}
+
+/// Where Hestia's source, documentation and issues live: the app's help button opens it.
+pub const REPOSITORY: &str = "https://github.com/buun-group/hestia-controller";
+
+/// The answer to [`routes::ACTIONS`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionsResponse {
+    /// The resource asked about.
+    pub resource: ResourceId,
+    /// What it offers now.
+    pub actions: Vec<ActionSpec>,
+}
+
+/// The body of [`routes::EXECUTE`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecuteRequest {
+    /// The resource to act on.
+    pub resource: ResourceId,
+    /// The action to run.
+    pub action: ActionId,
+    /// Must be true for a destructive action: the person said yes to the confirmation.
+    pub confirmed: bool,
+}
+
+/// The answer to [`routes::EXECUTE`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecuteResponse {
+    /// What came of it.
+    pub result: ActionResult,
+    /// The audit entry written for it.
+    pub audit_id: i64,
+}
+
+/// One line of the audit log: who did what, when, and what came of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditEntry {
+    /// Its id, rising.
+    pub id: i64,
+    /// When, in Unix milliseconds.
+    pub at: u64,
+    /// Who: the client's name for itself, from the `x-hestia-actor` header.
+    pub actor: String,
+    /// The resource acted on.
+    pub resource: ResourceId,
+    /// The action run.
+    pub action: ActionId,
+    /// Whether it worked.
+    pub ok: bool,
+    /// What happened.
+    pub message: String,
+}
+
+/// The answer to [`routes::AUDIT`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditResponse {
+    /// Newest first.
+    pub entries: Vec<AuditEntry>,
+}
+
+/// The header a client names itself in, for the audit log.
+pub const ACTOR: &str = "x-hestia-actor";
+
+/// The body of every error answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErrorBody {
+    /// What went wrong and what to do.
+    pub error: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn execute_request_round_trips() -> Result<(), serde_json::Error> {
+        let request = ExecuteRequest { resource: ResourceId::new("lab", "vm/101"), action: ActionId("power_off".into()), confirmed: true };
+        let text = serde_json::to_string(&request)?;
+        assert_eq!(serde_json::from_str::<ExecuteRequest>(&text)?, request);
+        Ok(())
+    }
+}

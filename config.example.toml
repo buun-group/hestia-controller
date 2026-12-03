@@ -1,0 +1,83 @@
+# Hestia controller daemon (controllerd) configuration.
+#
+# Copy this file to config.toml, edit it for your lab, and start the daemon with:
+#
+#   controllerd --config config.toml
+#
+# Every environment specific lives here. Secrets never do: where an adapter needs a key or a password, its table names
+# the environment variable that holds it. config.toml is ignored by git; never commit it.
+
+[api]
+# Where the API listens. Until TLS lands it must be a loopback address (127.0.0.1 or ::1); the daemon refuses anything
+# else. Run the desktop client on the same machine, or reach the daemon through an SSH tunnel (docs/security.md).
+bind = "127.0.0.1:7420"
+
+# The environment variable holding the API token clients must send. When it is unset, controllerd generates a token
+# into storage.dir/api-token (readable by its owner only), which a client on the same machine picks up by itself.
+token_env = "HESTIA_API_TOKEN"
+
+[storage]
+# Where controllerd keeps hestia.db (the audit log and seven days of metric history) and any generated token.
+# Relative paths are from the directory controllerd starts in.
+dir = "/var/lib/hestia"
+# The environment variable holding the key that seals secrets.json: 64 hex characters (openssl rand -hex 32).
+# secrets_key_env = "HESTIA_SECRETS_KEY"
+# When that variable is unset, the key file, made on first start. It must be outside dir. Back it up: without it
+# secrets.json cannot be opened. Default: ~/.config/hestia/secrets.key.
+# secrets_key_file = "/etc/hestia/secrets.key"
+
+[poll]
+# Seconds between polls of every provider. At least 1.
+interval_seconds = 5
+
+[updates]
+# Ask GitHub twice a day whether a newer Hestia release is out, so the app can show its update button. The request
+# carries nothing about your lab. Set to false to turn it off.
+check = true
+
+# Providers: one table each, [providers.<id>]. The id prefixes every resource id the provider owns (unifi:device/...),
+# so never rename a provider that already has history. The UI groups providers by family, not by id.
+#
+# Real devices are easiest to add in the app (Connections): it tests them and pins their certificate for you. A table
+# here works too, for a daemon set up by hand.
+#
+# Adapters available now:
+#   mock     A simulated lab, for development and demos. Needs `profile`: network, storage or compute.
+#   unifi    UniFi Network's local integration API (Network 9 or later). Needs `url` (the console, such as
+#            https://192.168.1.1), `secret_env` (an API key from Settings, Control Plane, Integrations) and
+#            `fingerprint`. `account` names the site; the first site when left out.
+#   proxmox  Proxmox VE REST API. Needs `url`, `account` (the API token id), `secret_env` (the variable holding the
+#            token secret) and `fingerprint` (the certificate's SHA-256, from
+#            `openssl s_client -connect pve.lan:8006 </dev/null | openssl x509 -noout -fingerprint -sha256`).
+#   kubernetes  Kubernetes or k3s API. Needs `url` (such as https://k3s.lan:6443), `secret_env` (a service account
+#            token) and `fingerprint`.
+#   github   GitHub Actions self-hosted runners. Needs `account` (an organisation, or owner/repo) and `secret_env` (a
+#            fine-grained token). `url` defaults to https://api.github.com; no fingerprint, its certificate is public.
+#
+# To set up many at once, with deployments and actions, import a manifest instead: docs/manifests.md.
+#
+# Adapters planned (see the README's build phases): synology, vsphere, with the same settings.
+#
+# [providers.pve]
+# adapter = "proxmox"
+# label = "Proxmox VE"
+# url = "https://pve.lan:8006"
+# account = "hestia@pve!controller"
+# secret_env = "HESTIA_PROXMOX_SECRET"
+# fingerprint = "AB:CD:..."
+
+
+[providers.network]
+adapter = "mock"
+label = "UniFi Dream Machine"
+profile = "network"
+
+[providers.storage]
+adapter = "mock"
+label = "Synology NAS"
+profile = "storage"
+
+[providers.compute]
+adapter = "mock"
+label = "Proxmox VE"
+profile = "compute"

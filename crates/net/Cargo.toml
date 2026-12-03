@@ -1,0 +1,19 @@
+[package]
+name = "hestia-net"
+description = "The HTTPS client every adapter shares: one device certificate pinned by its SHA-256, checked inside the handshake."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ring.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,199 @@
+//! The one place that knows which adapters exist: a new adapter crate is added here and nowhere else in the daemon.
+//! Builds providers from `config.toml` and from connections added in the app, and holds the live list, which changes
+//! when the owner adds or removes a connection.
+
+use std::sync::{Arc, PoisonError, RwLock};
+
+use hestia_core::Provider;
+use hestia_net::{Pin, Trust};
+use hestia_provider_github::GithubProvider;
+use hestia_provider_kubernetes::KubernetesProvider;
+use hestia_provider_mock::{MockProvider, Profile};
+use hestia_provider_proxmox::ProxmoxProvider;
+use hestia_provider_unifi::UnifiProvider;
+
+use crate::config::ProviderConfig;
+use crate::error::DaemonError;
+
+mod specs;
+
+pub use specs::specs;
+
+/// The adapters this build has.
+const ADAPTERS: [&str; 5] =
+    ["mock", hestia_provider_unifi::ADAPTER, hestia_provider_proxmox::ADAPTER, hestia_provider_kubernetes::ADAPTER, hestia_provider_github::ADAPTER];
+/// Adapters that talk to a public cloud API, whose certificate a public authority vouches for, so none is pinned.
+const PUBLIC: [&str; 1] = [hestia_provider_github::ADAPTER];
+
+/// True when this build has `adapter`.
+pub fn known(adapter: &str) -> bool {
+    ADAPTERS.contains(&adapter)
+}
+
+/// Every adapter this build has, for an error.
+pub fn names() -> String {
+    ADAPTERS.join(", ")
+}
+
+/// The address an adapter uses when a connection gives none: GitHub's API.
+pub fn default_url(adapter: &str) -> Option<String> {
+    (adapter == hestia_provider_github::ADAPTER).then(|| hestia_provider_github::API.to_owned())
+}
+
+/// True when `adapter` pins its device's certificate, so adding it needs a trusted fingerprint.
+pub fn pins(adapter: &str) -> bool {
+    !PUBLIC.contains(&adapter)
+}
+
+/// Every provider at one moment, in order.
+pub type Providers = Arc<Vec<Arc<dyn Provider>>>;
+
+/// The live list of providers, cheap to clone. Readers take a snapshot, so a poll or an action is never cut short by
+/// a connection being added.
+#[derive(Clone)]
+pub struct Registry(Arc<RwLock<Providers>>);
+
+impl Registry {
+    /// A registry holding `providers`.
+    pub fn new(providers: Vec<Arc<dyn Provider>>) -> Self {
+        Self(Arc::new(RwLock::new(Arc::new(providers))))
+    }
+
+    /// Every provider now.
+    pub fn current(&self) -> Providers {
+        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The provider with id `provider_id`.
+    pub fn owner(&self, provider_id: &str) -> Option<Arc<dyn Provider>> {
+        self.current().iter().find(|provider| provider.info().id == provider_id).cloned()
+    }
+
+    /// Adds a provider, or replaces the one with its id.
+    pub fn put(&self, provider: Arc<dyn Provider>) {
+        let mut guard = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        let id = provider.info().id;
+        let mut next: Vec<_> = guard.iter().filter(|existing| existing.info().id != id).cloned().collect();
+        next.push(provider);
+        *guard = Arc::new(next);
+    }
+
+    /// Removes the provider with id `provider_id`; answers whether there was one.
+    pub fn remove(&self, provider_id: &str) -> bool {
+        let mut guard = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        let before = guard.len();
+        let next: Vec<_> = guard.iter().filter(|existing| existing.info().id != provider_id).cloned().collect();
+        let removed = next.len() != before;
+        *guard = Arc::new(next);
+        removed
+    }
+}
+
+/// What it takes to connect a real device, from either the config or the app.
+pub struct Device<'a> {
+    /// The provider id.
+    pub id: &'a str,
+    /// The adapter.
+    pub adapter: &'a str,
+    /// The words the UI shows.
+    pub label: &'a str,
+    /// The address.
+    pub url: &'a str,
+    /// The account, when the adapter takes one.
+    pub account: Option<&'a str>,
+    /// The key or password.
+    pub secret: &'a str,
+    /// The certificate to accept, shared so the caller can read what the device showed.
+    pub trust: Arc<Trust>,
+}
+
+/// Connects a real device.
+///
+/// # Errors
+/// When the adapter is unknown or cannot connect from the app, or its settings are unusable.
+pub fn connect(device: Device<'_>) -> Result<Arc<dyn Provider>, DaemonError> {
+    match device.adapter {
+        hestia_provider_unifi::ADAPTER => {
+            let settings = hestia_provider_unifi::Settings {
+                id: device.id.to_owned(),
+                label: device.label.to_owned(),
+                url: device.url.to_owned(),
+                key: device.secret.trim().to_owned(),
+                site: device.account.map(str::to_owned),
+                trust: device.trust,
+            };
+            Ok(Arc::new(UnifiProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
+        }
+        hestia_provider_proxmox::ADAPTER => {
+            let token_id = device
+                .account
+                .filter(|account| !account.trim().is_empty())
+                .ok_or_else(|| DaemonError::Invalid("Proxmox needs the API token ID.".to_owned()))?;
+            let settings = hestia_provider_proxmox::Settings {
+                id: device.id.to_owned(),
+                label: device.label.to_owned(),
+                url: device.url.to_owned(),
+                token_id: token_id.trim().to_owned(),
+                secret: device.secret.trim().to_owned(),
+                trust: device.trust,
+            };
+            Ok(Arc::new(ProxmoxProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
+        }
+        hestia_provider_kubernetes::ADAPTER => {
+            let settings = hestia_provider_kubernetes::Settings {
+                id: device.id.to_owned(),
+                label: device.label.to_owned(),
+                url: device.url.to_owned(),
+                token: device.secret.trim().to_owned(),
+                trust: device.trust,
+            };
+            Ok(Arc::new(KubernetesProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
+        }
+        hestia_provider_github::ADAPTER => {
+            let scope = device
+                .account
+                .filter(|account| !account.trim().is_empty())
+                .ok_or_else(|| DaemonError::Invalid("GitHub needs the organisation or repository.".to_owned()))?;
+            let settings = hestia_provider_github::Settings {
+                id: device.id.to_owned(),
+                label: device.label.to_owned(),
+                url: device.url.to_owned(),
+                scope: scope.to_owned(),
+                token: device.secret.trim().to_owned(),
+            };
+            Ok(Arc::new(GithubProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
+        }
+        other => Err(DaemonError::UnknownAdapter { id: device.id.to_owned(), adapter: other.to_owned(), available: ADAPTERS.join(", ") }),
+    }
+}
+
+/// Builds the provider one `[providers.<id>]` table describes.
+///
+/// # Errors
+/// When it names an adapter this build lacks, or misses a setting the adapter needs.
+pub fn from_config(id: &str, config: &ProviderConfig) -> Result<Arc<dyn Provider>, DaemonError> {
+    if config.adapter == "mock" {
+        let name = config.profile.as_deref().unwrap_or_default();
+        let profile =
+            Profile::parse(name).ok_or_else(|| DaemonError::Unsafe(format!("providers.{id}.profile must be network, storage or compute, not {name:?}.")))?;
+        return Ok(Arc::new(MockProvider::new(id, &config.label, profile)));
+    }
+    let missing = |key: &str| DaemonError::Unsafe(format!("providers.{id}.{key} is needed for the {} adapter (config.example.toml shows it).", config.adapter));
+    let url = config.url.as_deref().ok_or_else(|| missing("url"))?;
+    let env = config.secret_env.as_deref().ok_or_else(|| missing("secret_env"))?;
+    let secret = std::env::var(env)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| DaemonError::Unsafe(format!("providers.{id}.secret_env names {env}, which is not set. Set it before starting controllerd.")))?;
+    let pin = if url.starts_with("https") && pins(&config.adapter) {
+        let text = config.fingerprint.as_deref().ok_or_else(|| missing("fingerprint"))?;
+        Pin::Exactly(hestia_net::normalise(text).ok_or_else(|| DaemonError::Unsafe(format!("providers.{id}.fingerprint is not a SHA-256 fingerprint.")))?)
+    } else {
+        Pin::Learn
+    };
+    connect(Device { id, adapter: &config.adapter, label: &config.label, url, account: config.account.as_deref(), secret: &secret, trust: Trust::new(pin) })
+        .map_err(|error| match error {
+            DaemonError::Invalid(reason) => DaemonError::Unsafe(format!("providers.{id}: {reason}")),
+            other => other,
+        })
+}

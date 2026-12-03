@@ -1,11 +1,11 @@
-# The Rust gates on every pull request and every push to main: formatting, Clippy with warnings as errors, and every
+# The Rust gates on every pull request and every push to main or dev: formatting, Clippy with warnings as errors, and every
 # test. The same as `pnpm check` locally. Release builds per platform come with the first release.
 
 name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 permissions:

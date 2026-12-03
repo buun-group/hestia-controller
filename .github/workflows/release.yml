@@ -7,6 +7,10 @@
 #   Windows x64 and arm64    setup .exe (NSIS), .msi (WiX), .zip
 #
 # One platform or format failing leaves the rest published; its job log says why.
+#
+# Branches: work lands on feat/ branches, merged into dev by pull request. A tag on dev such as v0.2.1-beta.1 makes a
+# beta: a GitHub prerelease, which the window's update check skips. A plain tag such as v0.2.1, on main, makes a
+# stable release. The packages carry the plain version from Cargo.toml either way, since MSI and RPM take no suffix.
 
 name: release
 
@@ -16,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The tag to build, such as v0.2.0
+        description: The tag to build, such as v0.2.1 or v0.2.1-beta.1
         required: true
 
 permissions:
@@ -58,8 +62,12 @@ jobs:
           set -euo pipefail
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           packaged=$(sed -n 's/^version = "\(.*\)"/\1/p' Packager.toml | head -1)
-          if [ "v$version" != "$TAG" ] || [ "$packaged" != "$version" ]; then
-            echo "::error::$TAG does not match Cargo.toml ($version) and Packager.toml ($packaged). Bump both before tagging."
+          case "$TAG" in
+            "v$version" | "v$version-beta."[0-9]*) ;;
+            *) echo "::error::$TAG does not match Cargo.toml ($version). Tag v$version, or v$version-beta.N for a beta."; exit 1 ;;
+          esac
+          if [ "$packaged" != "$version" ]; then
+            echo "::error::Packager.toml ($packaged) does not match Cargo.toml ($version). Bump both before tagging."
             exit 1
           fi
 
@@ -186,8 +194,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # A suffixed tag (v0.2.1-beta.1) is a beta: a prerelease, never marked latest.
+          kind=(--latest)
+          case "$TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "Hestia $TAG" --generate-notes --verify-tag
+            gh release create "$TAG" dist/* --title "Hestia $TAG" --generate-notes --verify-tag "${kind[@]}"
           fi

@@ -211,7 +211,9 @@ side. The first build takes a few minutes; later ones take seconds.
 
 ## Releases
 
-Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/release.yml): it builds `.deb`, `.rpm` and
+Work lands on `feat/` branches, merged into `dev` by pull request. A tag on `dev` such as `v0.2.1-beta.1` makes a
+beta (a GitHub prerelease the window's update check skips); a plain tag such as `v0.2.1` on `main` makes a stable
+release. Either runs the [release workflow](.github/workflows/release.yml): it builds `.deb`, `.rpm` and
 `.AppImage` for Linux, `.dmg` for macOS and setup `.exe` and `.msi` for Windows, each on x64 and ARM, on GitHub's
 runners, attests every file's provenance, and publishes them with `SHA256SUMS` as one release. Bump the version in
 `Cargo.toml` and `Packager.toml` together first; the workflow stops on a mismatch.

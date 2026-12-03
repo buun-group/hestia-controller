@@ -53,11 +53,13 @@ pub enum Section {
     Notifications,
     /// The reveal code.
     Security,
+    /// Machines lent to Claude agents, their limits and keys.
+    Agents,
 }
 
 impl Section {
     /// Every section, in order.
-    pub const ALL: [Self; 4] = [Self::General, Self::Notifications, Self::Updates, Self::Security];
+    pub const ALL: [Self; 5] = [Self::General, Self::Notifications, Self::Agents, Self::Updates, Self::Security];
 }
 
 /// The window's own state.
@@ -134,6 +136,9 @@ impl Workspace {
         if section == Section::Notifications {
             self.load_channels(cx);
         }
+        if section == Section::Agents {
+            self.load_fleet(cx);
+        }
         cx.notify();
     }
 
@@ -142,6 +147,9 @@ impl Workspace {
         self.chrome.section = section;
         if section == Section::Notifications {
             self.load_channels(cx);
+        }
+        if section == Section::Agents {
+            self.load_fleet(cx);
         }
         cx.notify();
     }

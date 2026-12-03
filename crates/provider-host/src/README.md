@@ -30,5 +30,6 @@ Code here follows:
 | `probe.rs` | The script: one shell run that prints each source under a `@@name` line |
 | `parse.rs` | The script's output into a `Reading`. Pure, tested against a recorded run |
 | `recorded.txt` | That recorded run: a k3s machine with one GPU and two runner containers, one busy |
+| `docker.rs` | Sandboxes on the machine: Docker containers Hestia starts for one piece of work (a Claude agent) and removes after. Each command is a script on `sh -s` standard input, so secrets never reach a command line |
 | `map.rs` | A reading, and the one before it, into resources and metrics. Pure |
 | `keyprint.rs` | Host key fingerprints between OpenSSH's `SHA256:` base64 and Hestia's hex |

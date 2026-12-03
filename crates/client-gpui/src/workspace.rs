@@ -99,6 +99,8 @@ pub struct Workspace {
     pub alerts: crate::alerts::Alerts,
     /// Notification channels and the add form.
     pub notifications: crate::notifications::Notifications,
+    /// Compute agents: the settings section's state.
+    pub fleet: crate::fleet::Fleet,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
@@ -166,6 +168,7 @@ impl Workspace {
             palette: None,
             alerts: crate::alerts::Alerts::default(),
             notifications: crate::notifications::Notifications::default(),
+            fleet: crate::fleet::Fleet::default(),
             focus,
             _refresh: refresh,
             _activation: activation,

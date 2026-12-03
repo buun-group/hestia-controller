@@ -23,7 +23,7 @@ const HOUR_MS: u64 = 3_600_000;
 /// Every tool, as `tools/list` answers it.
 pub fn catalogue() -> Value {
     let resource = json!({ "type": "string", "description": "A resource id from list_resources, such as lab:vm/101." });
-    json!([
+    let mut tools = json!([
         {
             "name": "list_resources",
             "title": "List resources",
@@ -102,7 +102,11 @@ pub fn catalogue() -> Value {
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": { "readOnlyHint": true }
         }
-    ])
+    ]);
+    if let Some(tools) = tools.as_array_mut() {
+        tools.extend(crate::fleet::tools::catalogue());
+    }
+    tools
 }
 
 /// Whether a tool by that name exists.
@@ -115,6 +119,9 @@ pub fn exists(name: &str) -> bool {
 /// # Errors
 /// A sentence for the agent: what was wrong and what to try.
 pub async fn run(state: &AppState, agent: &Agent, name: &str, arguments: &Value) -> Result<Value, String> {
+    if let Some(ran) = crate::fleet::tools::run(state, agent, name, arguments).await {
+        return ran;
+    }
     match name {
         "list_resources" => Ok(list_resources(state, arguments).await),
         "get_resource" => get_resource(state, arguments).await,
@@ -262,12 +269,12 @@ mod tests {
     fn every_tool_has_a_name_a_description_and_an_object_schema() {
         let tools = catalogue();
         let tools = tools.as_array().map(Vec::as_slice).unwrap_or_default();
-        assert_eq!(tools.len(), 9);
+        assert_eq!(tools.len(), 15);
         for tool in tools {
             assert!(tool["name"].is_string() && tool["description"].is_string(), "{tool}");
             assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
         }
-        assert!(exists("run_action"));
+        assert!(exists("run_action") && exists("spawn_agent") && exists("wait_agent"));
         assert!(!exists("rm_rf"));
     }
 }

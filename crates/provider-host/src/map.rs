@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use hestia_core::{Health, Job, JobKind, Metric, MetricKey, Resource, ResourceId, ResourceKind, Unit, rfc3339_ms};
+use hestia_core::{Health, Job, JobKind, Metric, MetricKey, Resource, ResourceId, ResourceKind, SANDBOX_PREFIX, Unit, rfc3339_ms};
 
 use crate::parse::Reading;
 
@@ -19,6 +19,9 @@ const RUNNER_MARKS: [&str; 2] = ["runner", "actions"];
 /// The logos of a container and of a runner container.
 const DOCKER_BRAND: &str = "docker";
 const GITHUB_BRAND: &str = "github";
+/// The logo and role of a Claude agent's sandbox, which Hestia started.
+const CLAUDE_BRAND: &str = "claude";
+const AGENT_ROLE: &str = "Claude agent";
 /// The CPU, as a percent of one thread, above which a runner container counts as running a job.
 const BUSY_CPU: f64 = 5.0;
 
@@ -106,8 +109,15 @@ pub fn resources(provider: &str, reading: &Reading) -> Vec<Resource> {
     }
     for container in &reading.containers {
         let lower = container.name.to_ascii_lowercase();
-        let runner = RUNNER_MARKS.iter().any(|mark| lower.contains(mark));
-        let role = if runner { "CI runner".to_owned() } else { String::new() };
+        let agent = container.name.starts_with(SANDBOX_PREFIX);
+        let runner = !agent && RUNNER_MARKS.iter().any(|mark| lower.contains(mark));
+        let role = if agent {
+            AGENT_ROLE.to_owned()
+        } else if runner {
+            "CI runner".to_owned()
+        } else {
+            String::new()
+        };
         let mut row = resource(
             provider,
             &container_local(&container.name),
@@ -117,7 +127,20 @@ pub fn resources(provider: &str, reading: &Reading) -> Vec<Resource> {
             Health::Healthy,
             vec![("State", "Running".to_owned()), ("Role", role), ("Started", container.started.clone())],
         );
-        row.brand = Some(if runner { GITHUB_BRAND } else { DOCKER_BRAND }.to_owned());
+        row.brand = Some(
+            if agent {
+                CLAUDE_BRAND
+            } else if runner {
+                GITHUB_BRAND
+            } else {
+                DOCKER_BRAND
+            }
+            .to_owned(),
+        );
+        // A Claude agent's sandbox is a job for as long as it runs.
+        if agent {
+            row.job = Some(Job { kind: JobKind::Batch, started_ms: rfc3339_ms(&container.started), machine: None });
+        }
         // An idle runner waits at almost no CPU; one at work is busy, so that is when it counts as a job.
         if runner && container.cpu >= BUSY_CPU {
             row.job = Some(Job { kind: JobKind::Ci, started_ms: rfc3339_ms(&container.started), machine: None });

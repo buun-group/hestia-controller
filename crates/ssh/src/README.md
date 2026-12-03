@@ -15,7 +15,7 @@ SSH for the terminal: connect to a machine, check its host key against the trust
 | Path | Purpose |
 |---|---|
 | `lib.rs` | `Target`, `Login`, `probe` (log in and learn the host key), `open` (a shell), `SshError` |
-| `run.rs` | One command without a terminal: run it, read its standard output up to a limit, hang up |
+| `run.rs` | One command without a terminal: run it, read its standard output up to a limit, hang up; `run_with` also feeds it standard input (how a secret reaches a machine off the command line) and reports its errors and exit code |
 | `shell.rs` | An open shell, split into a `Reader` (what the machine prints) and a `Writer` (keys, resize, hang up) |
 | `keys.rs` | Ed25519 key pairs Hestia makes, and the public line for a pasted private key |
 | `fake.rs` | A pretend server for tests and `cargo run -p hestia-ssh --features fake-server --example fake-sshd` |

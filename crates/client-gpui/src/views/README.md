@@ -31,6 +31,7 @@ Code here follows:
 | `titlebar.rs` | Mark (Refreshing while a refresh runs), sidebar toggle, the search pill that opens the command palette, refresh, settings, help (opens the repository), a green update button while a newer release is out (opens Settings at Updates), and window controls where the app draws them; every icon button has a tooltip |
 | `sidebar.rs` | Overview, AI agents (with the count waiting), Connections, Alerts (with the count not yet seen, red when one is critical), open Terminals (a dot while live), then providers by family with their resources as a folding tree; collapses to a rail that peeks open on hover |
 | `tree.rs` | A provider's resources in tree order, folded children left out |
+| `fleet.rs` | Settings, Compute agents: the Claude and git tokens, the Linux machines lent with their caps, the limits per agent, the recent runs with Stop |
 | `footer.rs` | The sidebar's foot: the Buun Group logo, the version, and the tools to fold or unfold every device and pin the sidebar |
 | `devices.rs` | The sidebar's devices: each provider's header and its resources as a tree that folds |
 | `settings.rs` | The settings dialog over the dimmed window, as buun-mail's: sections down the left (General: theme Light or Dark, Reduce motion; Updates: version, Check now, Install, What's new, the Stable or Beta channel; Security: the reveal code); close button, a click outside or Escape closes it |

@@ -1,0 +1,116 @@
+//! Compute agents: the machines the owner lends to Claude agents, the limits on them, and the agents that ran. The
+//! owner sets these in the app; an agent spawns runs over MCP. The keys (a Claude token and a git token) go in once
+//! and never come back out.
+
+use serde::{Deserialize, Serialize};
+
+/// One machine lent to agents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Worker {
+    /// The connection's provider id.
+    pub provider: String,
+    /// The most agents it runs at once.
+    pub max: u32,
+}
+
+/// The owner's limits for compute agents.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FleetSettings {
+    /// The machines lent to agents. A machine not listed never gets one.
+    pub workers: Vec<Worker>,
+    /// The most agents running at once across every machine. Asking for more files an approval.
+    pub max_total: u32,
+    /// The cores each agent may use.
+    pub cpus: f32,
+    /// The memory each agent may use, in MiB.
+    pub memory_mib: u32,
+    /// The longest an agent may run, in minutes.
+    pub max_minutes: u32,
+}
+
+/// The default limits: no machines yet, four agents, two cores and 4 GiB each, an hour each.
+impl Default for FleetSettings {
+    fn default() -> Self {
+        Self { workers: Vec::new(), max_total: 4, cpus: 2.0, memory_mib: 4096, max_minutes: 60 }
+    }
+}
+
+/// Where an agent run stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunStatus {
+    /// Its machine is building the sandbox image, the first time only.
+    Preparing,
+    /// Working.
+    Running,
+    /// Finished; see the exit code, the push and the report.
+    Finished,
+    /// Could not start, or its sandbox vanished.
+    Failed,
+    /// The owner or the agent that asked stopped it.
+    Cancelled,
+}
+
+/// One agent run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentRun {
+    /// Its id.
+    pub id: i64,
+    /// The machine it runs on.
+    pub provider: String,
+    /// The repository it works in.
+    pub repo: String,
+    /// The branch it works on and pushes.
+    pub branch: String,
+    /// The task, as asked.
+    pub task: String,
+    /// Who asked: the agent's name.
+    pub requested_by: String,
+    /// Where it stands.
+    pub status: RunStatus,
+    /// When it started, in Unix milliseconds.
+    pub started_at: i64,
+    /// When it finished, in Unix milliseconds.
+    pub finished_at: Option<i64>,
+    /// Claude's exit code.
+    pub exit_code: Option<i32>,
+    /// True when it pushed its branch.
+    pub pushed: bool,
+    /// Commits it made.
+    pub commits: u32,
+    /// Its final report, or why it failed.
+    pub report: Option<String>,
+}
+
+/// `GET /v1/fleet`: the limits, whether the keys are set, and the latest runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FleetResponse {
+    /// The limits.
+    pub settings: FleetSettings,
+    /// True when a Claude token is kept.
+    pub claude_key: bool,
+    /// True when a git token is kept.
+    pub git_key: bool,
+    /// The latest runs, newest first.
+    pub runs: Vec<AgentRun>,
+}
+
+/// Which key [`FleetKeyRequest`] sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FleetKey {
+    /// From `claude setup-token`.
+    Claude,
+    /// A token that may clone and push the repositories agents work in.
+    Git,
+}
+
+/// `PUT /v1/fleet/keys`: keeps a key, or with an empty value forgets it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetKeyRequest {
+    /// Which key.
+    pub key: FleetKey,
+    /// The key; empty to forget it.
+    pub value: String,
+}

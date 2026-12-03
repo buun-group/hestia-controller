@@ -106,6 +106,26 @@ CREATE TABLE IF NOT EXISTS notify_channel (
     last_sent_at INTEGER,
     last_error TEXT
 );
+CREATE TABLE IF NOT EXISTS fleet_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    settings TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agent_run (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    task TEXT NOT NULL,
+    requested_by TEXT NOT NULL,
+    status TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    finished_at INTEGER,
+    exit_code INTEGER,
+    pushed INTEGER NOT NULL DEFAULT 0,
+    commits INTEGER NOT NULL DEFAULT 0,
+    report TEXT
+);
+CREATE INDEX IF NOT EXISTS agent_run_status ON agent_run (status);
 ";
 
 /// One audit line to write.

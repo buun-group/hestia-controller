@@ -6,6 +6,7 @@ Parts of `copy.rs`, split out to keep each file short. Every word the client wri
 
 | Path | Purpose |
 |---|---|
+| `fleet.rs` | The Compute agents section: keys, machines, limits, runs |
 | `brands.rs` | The icon picker: brand names as their owners write them, the glyphs' names |
 | `kinds.rs` | The words for each kind of thing: providers, resources, health, steps, agents, approvals, themes |
 | `jobs.rs` | The Active jobs page: its heading, the empty state, a job's kind |

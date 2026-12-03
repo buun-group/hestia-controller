@@ -69,4 +69,10 @@ pub trait Provider: Send + Sync {
         let _ = object;
         Err(ProviderError::Unsupported { provider: self.info().id, what: "creating things from a manifest".to_owned() })
     }
+
+    /// The sandboxes this provider can start, such as containers on a Linux machine with Docker; none for a provider
+    /// that cannot start any, which is the default.
+    fn sandboxes(&self) -> Option<&dyn crate::Sandboxes> {
+        None
+    }
 }

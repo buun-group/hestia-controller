@@ -63,6 +63,7 @@ pub async fn decide(State(state): State<AppState>, Path(id): Path<i64>, Json(req
     let store = state.store.clone();
     let payload = blocking(move || approvals::payload(&store, id)).await?;
     let ran = match payload.as_deref().map(serde_json::from_str::<serde_json::Value>) {
+        Some(Ok(object)) if object.get(crate::fleet::spawn::PAYLOAD_KEY).is_some() => spawn_approved(&state, &object, &actor).await,
         Some(Ok(object)) => run::apply(&state, claimed.resource.provider(), &object, &actor, true).await,
         Some(Err(error)) => Err(run::RunError::Internal(format!("the approval's object could not be read: {error}"))),
         None => run::run(&state, &claimed.resource, &claimed.action, &actor, true).await,
@@ -74,6 +75,22 @@ pub async fn decide(State(state): State<AppState>, Path(id): Path<i64>, Json(req
     let store = state.store.clone();
     let finished = blocking(move || approvals::finish(&store, id, ok, &outcome)).await?;
     finished.map(Json).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("approval {id} vanished while it ran")))
+}
+
+/// Starts the agent run an approval asked for, now the owner said yes. It is placed as any other, but never files a
+/// second approval: with every slot still busy it fails, and the owner sees why.
+async fn spawn_approved(state: &AppState, object: &serde_json::Value, actor: &str) -> Result<run::Ran, run::RunError> {
+    use crate::fleet::spawn::{self, Ask, Spawned};
+    let ask: Ask = serde_json::from_value(object[spawn::PAYLOAD_KEY].clone())
+        .map_err(|error| run::RunError::Internal(format!("the approval's ask could not be read: {error}")))?;
+    match spawn::spawn(state, &ask, actor, false).await {
+        Ok(Spawned::Started(started)) => Ok(run::Ran {
+            result: hestia_core::ActionResult { ok: true, message: format!("Agent run {} is starting on {}.", started.id, started.provider) },
+            audit_id: 0,
+        }),
+        Ok(Spawned::Filed(_)) => Err(run::RunError::Internal("the run was filed again instead of started".to_owned())),
+        Err(error) => Err(run::RunError::Provider(error.to_string())),
+    }
 }
 
 /// A refusal the owner can fix, such as a blank name, as 400; anything else as 500.

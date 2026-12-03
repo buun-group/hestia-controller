@@ -67,15 +67,19 @@ pub struct ApiClient {
 }
 
 impl ApiClient {
-    /// Reads the address from `HESTIA_URL` and the token from `HESTIA_API_TOKEN`, or the file controllerd writes.
+    /// Reads the address from `HESTIA_URL` and the token from `HESTIA_API_TOKEN`, or the file controllerd writes: in
+    /// `.hestia/` for `pnpm dev`, else in an installed daemon's data folder.
     ///
     /// # Errors
     /// When no token can be found.
     pub fn from_env() -> Result<Self, ClientError> {
         let base = std::env::var("HESTIA_URL").ok().filter(|url| !url.is_empty()).unwrap_or_else(|| DEFAULT_URL.to_owned());
         let token = std::env::var("HESTIA_API_TOKEN").ok().filter(|token| !token.trim().is_empty()).or_else(|| {
-            let path = std::env::var("HESTIA_TOKEN_FILE").map_or_else(|_| PathBuf::from(DEFAULT_TOKEN_FILE), PathBuf::from);
-            std::fs::read_to_string(path).ok().filter(|token| !token.trim().is_empty())
+            let read = |path: PathBuf| std::fs::read_to_string(path).ok().filter(|token| !token.trim().is_empty());
+            match std::env::var("HESTIA_TOKEN_FILE") {
+                Ok(path) => read(PathBuf::from(path)),
+                Err(_) => read(PathBuf::from(DEFAULT_TOKEN_FILE)).or_else(|| crate::launch::installed_token_file().and_then(read)),
+            }
         });
         let token = token.ok_or(ClientError::NoToken)?.trim().to_owned();
         let agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build().into();

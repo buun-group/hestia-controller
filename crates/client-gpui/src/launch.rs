@@ -1,0 +1,69 @@
+//! An installed window starts its own daemon. When no controllerd answers on this machine, the window runs the
+//! `controllerd` installed beside it with `--install-service`, so it runs now and at every login; if the platform has
+//! no service tool it starts the daemon directly. Never in a debug build, never when `HESTIA_URL` points elsewhere,
+//! and never with `HESTIA_NO_AUTOSTART` set, so `pnpm dev` keeps running its own.
+
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+/// The daemon's file name beside the window's.
+const DAEMON: &str = if cfg!(target_os = "windows") { "controllerd.exe" } else { "controllerd" };
+/// Set to anything to keep the window from starting a daemon.
+const OPT_OUT: &str = "HESTIA_NO_AUTOSTART";
+/// The folder under the platform's data folder, as controllerd's `paths.rs` names it.
+const APP_FOLDER: &str = "hestia";
+/// Where an installed daemon keeps its token, under the data folder.
+const TOKEN_FILE: &str = "data/api-token";
+
+/// The token file an installed daemon writes: `api-token` in its data folder.
+#[must_use]
+pub fn installed_token_file() -> Option<PathBuf> {
+    let base = if cfg!(target_os = "windows") {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+    };
+    base.map(|base| base.join(APP_FOLDER).join(TOKEN_FILE))
+}
+
+/// The daemon installed beside this window, when this window may start it.
+fn daemon() -> Option<PathBuf> {
+    if cfg!(debug_assertions) || std::env::var_os("HESTIA_URL").is_some() || std::env::var_os(OPT_OUT).is_some() {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    let daemon = exe.parent()?.join(DAEMON);
+    daemon.is_file().then_some(daemon)
+}
+
+/// Starts the daemon as a login service, or directly when that fails. Blocks briefly; call it off the window's
+/// thread. Answers whether a daemon was started.
+pub fn start_daemon() -> bool {
+    let Some(daemon) = daemon() else { return false };
+    let installed = Command::new(&daemon).arg("--install-service").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    if installed.is_ok_and(|status| status.success()) {
+        return true;
+    }
+    detached(&daemon)
+}
+
+/// Starts `daemon` in its own process group (on Windows with no console), so it outlives the window.
+fn detached(daemon: &std::path::Path) -> bool {
+    let mut command = Command::new(daemon);
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        /// No console window, apart from the caller.
+        const DETACHED: u32 = 0x0000_0008 | 0x0800_0000;
+        command.creation_flags(DETACHED);
+    }
+    command.spawn().is_ok()
+}

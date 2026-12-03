@@ -45,32 +45,33 @@ anything destructive waits for you to approve it in the app.
 
 ## Install
 
-Download the archive for your system from the [latest release](https://github.com/buun-group/hestia-controller/releases/latest).
-Each holds `controllerd` (the daemon), `hestia` (the window), `config.example.toml` and the `deploy/` folder.
+Download the installer for your system from the [latest release](https://github.com/buun-group/hestia-controller/releases/latest).
 
 | System | File | Notes |
 |---|---|---|
-| Linux, x86_64 | `hestia-<version>-x86_64-unknown-linux-gnu.tar.gz` | Needs `libxkbcommon-x11-0` and `libvulkan1` (installed on most desktops) |
-| macOS, Apple silicon | `hestia-<version>-aarch64-apple-darwin.tar.gz` | Unsigned for now: right-click `hestia`, then Open |
-| Windows, x64 | `hestia-<version>-x86_64-pc-windows-msvc.zip` | Unsigned for now: SmartScreen asks, choose More info, then Run anyway |
+| Debian, Ubuntu, Mint, Pop!_OS | `hestia_<version>_amd64.deb` (or `_arm64`) | `sudo apt install ./hestia_*.deb` |
+| Fedora, RHEL, openSUSE | `hestia-<version>-1.x86_64.rpm` (or `.aarch64`) | `sudo dnf install ./hestia-*.rpm` |
+| Any other Linux | `hestia_<version>_x86_64.AppImage` (or `_aarch64`) | `chmod +x`, then run it |
+| macOS, Apple silicon | `Hestia_<version>_aarch64.dmg` | Unsigned for now: right-click Hestia, then Open |
+| macOS, Intel | `Hestia_<version>_x86_64.dmg` | As above |
+| Windows, x64 | `Hestia_<version>_x64-setup.exe` or `.msi` | Unsigned for now: SmartScreen asks, choose More info, then Run anyway |
+| Windows, ARM | `Hestia_<version>_arm64-setup.exe` | As above |
+| Anything, by hand | `hestia-<version>-<target>.tar.gz` or `.zip` | Both binaries, `config.example.toml` and [`deploy/`](deploy/README.md) |
 
-Every file is listed in `SHA256SUMS`, and each archive carries signed build provenance:
+Open Hestia. On first launch it starts the daemon it was installed with, `controllerd`, and sets it to run at every
+login (a systemd user unit on Linux, a launch agent on macOS, a Run key on Windows), so polling carries on while the
+window is closed. The daemon writes its config to `~/.config/hestia/config.toml` (`%APPDATA%\hestia` on Windows,
+`~/Library/Application Support/hestia` on macOS). Then open **Connections** and add your first device.
+`controllerd --uninstall-service` stops it running at login.
+
+Every file is listed in `SHA256SUMS` and carries signed build provenance:
 
 ```sh
-gh attestation verify hestia-<version>-x86_64-unknown-linux-gnu.tar.gz --repo buun-group/hestia-controller
+gh attestation verify hestia_<version>_amd64.deb --repo buun-group/hestia-controller
 ```
 
-Then, from the unpacked folder:
-
-```sh
-cp config.example.toml config.toml    # set [storage] dir to a folder you own
-./controllerd --config config.toml    # first start: makes the API token and the secrets key
-HESTIA_TOKEN_FILE=<storage dir>/api-token ./hestia
-```
-
-Open **Connections** in the window and add your first device. To keep the daemon running after you close the window,
-install it as a service: [deploy/README.md](deploy/README.md). The window's update button lights up when a newer
-release is out.
+[packaging/README.md](packaging/README.md) has how each installer is made. The window's update button lights up when
+a newer release is out.
 
 > **Back up the secrets key.** The daemon seals its kept device keys with a key it makes at
 > `~/.config/hestia/secrets.key` (or takes from `HESTIA_SECRETS_KEY`). Without it they cannot be opened.
@@ -202,15 +203,18 @@ side. The first build takes a few minutes; later ones take seconds.
 | [`crates/net`](crates/net) | The HTTPS client adapters share, with the certificate pinned inside the handshake |
 | [`crates/ssh`](crates/ssh) | The daemon's SSH client, host key pinned |
 | `crates/provider-*` | One crate per adapter: UniFi, Proxmox, Kubernetes, GitHub, and the mock lab |
-| [`deploy`](deploy/README.md) | Running `controllerd` as a service |
+| [`deploy`](deploy/README.md) | Running `controllerd` as a service by hand |
+| [`packaging`](packaging/README.md) | The installers: `Packager.toml` inputs, the systemd unit, the RPM's desktop entry |
 | [`docs`](docs) | Security, agents, manifests, troubleshooting |
 | [`assets/brand`](assets/brand/README.md) | The mark, lockups, app icons and motion |
 | `.github/assets/readme` | The pictures on this page; the `.diagram` files are their [Plotwork](https://plotwork.dev) sources |
 
 ## Releases
 
-Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/release.yml): it builds Linux, macOS and
-Windows on GitHub's runners, attests each archive's provenance, and publishes them with `SHA256SUMS` as one release.
+Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/release.yml): it builds `.deb`, `.rpm` and
+`.AppImage` for Linux, `.dmg` for macOS and setup `.exe` and `.msi` for Windows, each on x64 and ARM, on GitHub's
+runners, attests every file's provenance, and publishes them with `SHA256SUMS` as one release. Bump the version in
+`Cargo.toml` and `Packager.toml` together first; the workflow stops on a mismatch.
 To build an existing tag again, run Actions, release, Run workflow with that tag. Commits follow
 [Conventional Commits](https://www.conventionalcommits.org).
 

@@ -17,7 +17,7 @@ Code here follows:
 
 | Path | Purpose |
 |---|---|
-| `main.rs` | Starts everything: config, token, secrets key, providers, store, poller, API, graceful shutdown; `--forget-reveal-code` clears the reveal code and exits |
+| `main.rs` | Starts everything: config, token, secrets key, providers, store, poller, API, graceful shutdown; `--forget-reveal-code` clears the reveal code and exits; with no `--config` it uses `paths.rs` |
 | `config.rs` | `config.toml`'s shape and its safety checks |
 | `registry.rs` | The only place that knows which adapters exist: builds them from `[providers]` and from the app's connections, and holds the live list |
 | `registry/specs.rs` | The words the app's add form shows for each adapter: address, account, key, where to find them |
@@ -27,6 +27,8 @@ Code here follows:
 | `hosts.rs` | The `shell` table: SSH logins without their secrets, which `secrets.json` keeps as `shell:<id>` |
 | `terminal.rs` | `GET /v1/shells/{id}/terminal`: logs in, upgrades the request, carries keys, sizes and output as frames; audits open and close |
 | `secrets.rs` | Keys of app connections and SSH logins in `secrets.json` beside `hestia.db`: sealed, owner-only, written atomically; a plain file from before is sealed on first start |
+| `paths.rs` | Where an installed daemon keeps its files with no `--config`: a config written on first start in the platform's config folder, storage in its data folder |
+| `service.rs` | `--install-service` and `--uninstall-service`: the daemon at login as this user (systemd user unit, macOS launch agent, Windows Run key) |
 | `seal.rs` | The secrets key (from `HESTIA_SECRETS_KEY`, or a key file outside the storage folder, made on first start) and ChaCha20-Poly1305 sealing; HMAC for the reveal code; the owner-only storage folder |
 | `reveal.rs` | The reveal code: set or change it, and `POST /v1/reveal/secret`, the one route that answers a kept secret; five wrong codes lock it for 15 minutes; every try audited; owner token only |
 | `icons.rs` | The `icon` table and `PUT /v1/icons`: the icon chosen for a connection or SSH login, filled into their lists |

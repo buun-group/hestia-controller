@@ -1,0 +1,17 @@
+# controllerd as a systemd user service, as the .deb and .rpm install it for every user. The Hestia window enables
+# it for you on first launch (systemctl --user enable --now controllerd); `controllerd --uninstall-service` turns it
+# off. With no --config the daemon uses ~/.config/hestia/config.toml, written on first start.
+
+[Unit]
+Description=Hestia controllerd, the home lab controller daemon
+Documentation=https://github.com/buun-group/hestia-controller
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/controllerd
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

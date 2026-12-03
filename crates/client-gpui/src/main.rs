@@ -16,6 +16,7 @@ mod format;
 mod import;
 mod input;
 mod keys;
+mod launch;
 mod line;
 mod marks;
 mod reveal;

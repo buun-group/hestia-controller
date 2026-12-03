@@ -85,6 +85,8 @@ pub struct Workspace {
     pub picking: Option<hestia_proto::Saved>,
     /// The reveal code prompt, the secret on screen, and the settings form.
     pub reveal: crate::reveal::Reveal,
+    /// True once this window has tried to start a daemon, so it tries once.
+    launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
     pub focus: FocusHandle,
     _refresh: Task<()>,
@@ -139,6 +141,7 @@ impl Workspace {
             shells: crate::shells::Shells::default(),
             terminals: crate::terminal::Terminals::default(),
             picking: None,
+            launched: false,
             reveal: crate::reveal::Reveal::default(),
             focus,
             _refresh: refresh,
@@ -172,6 +175,15 @@ impl Workspace {
         .detach();
     }
 
+    /// Starts the daemon installed beside this window, once, when none answers. The next poll picks it up.
+    fn launch_daemon(&mut self, cx: &mut Context<Self>) {
+        if self.launched {
+            return;
+        }
+        self.launched = true;
+        cx.background_executor().spawn(async { crate::launch::start_daemon() }).detach();
+    }
+
     /// The daemon's address, for the offline state.
     pub fn daemon_url(&self) -> &str {
         self.api.as_deref().map_or(crate::api::DEFAULT_URL, ApiClient::base)
@@ -185,6 +197,7 @@ impl Workspace {
                 Ok(api) => self.api = Some(Arc::new(api)),
                 Err(error) => {
                     self.link = Link::Offline(error);
+                    self.launch_daemon(cx);
                     cx.notify();
                 }
             }
@@ -205,6 +218,9 @@ impl Workspace {
             Err(error) => {
                 if matches!(error, ClientError::Unauthorized) {
                     self.api = None;
+                }
+                if matches!(error, ClientError::Unreachable { .. }) {
+                    self.launch_daemon(cx);
                 }
                 self.link = Link::Offline(error);
             }

@@ -14,6 +14,7 @@ mod icons;
 mod import;
 mod manifest;
 mod mcp;
+mod paths;
 mod poller;
 mod registry;
 mod reveal;
@@ -21,6 +22,7 @@ mod run;
 mod saved;
 mod seal;
 mod secrets;
+mod service;
 mod shells;
 mod steps;
 mod store;
@@ -49,9 +51,15 @@ const DEFAULT_LOG: &str = "info,hestia_daemon=debug";
 #[derive(Parser)]
 #[command(name = "controllerd", version, about)]
 struct Args {
-    /// The config file. Copy config.example.toml to start.
-    #[arg(long, env = "HESTIA_CONFIG", default_value = "config.toml")]
-    config: PathBuf,
+    /// The config file. Without it, the one in the platform's config folder, made on first start.
+    #[arg(long, env = "HESTIA_CONFIG")]
+    config: Option<PathBuf>,
+    /// Runs controllerd now and at every login, as this user, with the default config, then exits.
+    #[arg(long, conflicts_with = "uninstall_service")]
+    install_service: bool,
+    /// Stops the login service and removes it, then exits.
+    #[arg(long)]
+    uninstall_service: bool,
     /// Forgets the reveal code, so a new one can be set in Settings, then exits. Run it with the daemon stopped.
     #[arg(long)]
     forget_reveal_code: bool,
@@ -60,7 +68,15 @@ struct Args {
 #[tokio::main]
 async fn main() -> ExitCode {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG))).init();
-    match serve(Args::parse()).await {
+    let args = Args::parse();
+    let done = if args.install_service {
+        service::install()
+    } else if args.uninstall_service {
+        service::uninstall()
+    } else {
+        serve(args).await
+    };
+    match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error}");
@@ -70,7 +86,11 @@ async fn main() -> ExitCode {
 }
 
 async fn serve(args: Args) -> Result<(), DaemonError> {
-    let config = Config::load(&args.config)?;
+    let path = match args.config {
+        Some(path) => path,
+        None => paths::default_config()?,
+    };
+    let config = Config::load(&path)?;
     std::fs::create_dir_all(&config.storage.dir).map_err(|source| DaemonError::Storage { path: config.storage.dir.clone(), source })?;
     seal::owner_only_dir(&config.storage.dir)?;
     let (key, key_source) = seal::resolve(&config.storage.secrets_key_env, config.storage.secrets_key_file.as_deref(), &config.storage.dir)?;

@@ -1,6 +1,8 @@
 # deploy
 
-Running `controllerd` for real, outside `pnpm dev`. Every release archive carries this folder.
+Running `controllerd` for real, outside `pnpm dev`, from a release archive. The installers (`.deb`, `.rpm`, `.dmg`,
+setup `.exe` and the rest) do this for you: the window runs `controllerd --install-service` on first launch. This
+folder is for the `.tar.gz` and `.zip`, or a daemon on a machine without the window.
 
 ## Contents
 

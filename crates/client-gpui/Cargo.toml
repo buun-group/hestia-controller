@@ -24,3 +24,26 @@ ureq.workspace = true
 
 [lints]
 workspace = true
+
+# The .rpm the release workflow builds with cargo-generate-rpm (packaging/README.md). The other installers come from
+# Packager.toml. Sources are relative to the repository root, as the workflow runs it there.
+[package.metadata.generate-rpm]
+name = "hestia"
+summary = "One control plane for your home lab"
+url = "https://github.com/buun-group/hestia-controller"
+assets = [
+  { source = "target/release/hestia", dest = "/usr/bin/hestia", mode = "755" },
+  { source = "target/release/controllerd", dest = "/usr/bin/controllerd", mode = "755" },
+  { source = "packaging/linux/hestia.desktop", dest = "/usr/share/applications/hestia.desktop", mode = "644" },
+  { source = "assets/brand/icons/app-icon-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/hestia.png", mode = "644" },
+  { source = "packaging/linux/controllerd.service", dest = "/usr/lib/systemd/user/controllerd.service", mode = "644" },
+  { source = "LICENSE", dest = "/usr/share/licenses/hestia/LICENSE", doc = true, mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+libxkbcommon = "*"
+libxkbcommon-x11 = "*"
+libwayland-client = "*"
+vulkan-loader = "*"
+fontconfig = "*"
+freetype = "*"

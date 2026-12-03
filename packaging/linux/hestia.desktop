@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hestia
+Comment=One control plane for your home lab
+Exec=hestia
+Icon=hestia
+Categories=System;Monitor;Network;
+StartupWMClass=com.buungroup.hestia
+Terminal=false

@@ -1,6 +1,12 @@
-# Builds controllerd and the Hestia window for Linux, macOS (Apple silicon) and Windows when a version tag is pushed,
-# and publishes them as one GitHub release with checksums. To build an existing tag again, run it from Actions with
-# that tag. A platform that fails to build leaves the others published; its job log says why.
+# Builds Hestia for every system when a version tag is pushed, and publishes one GitHub release with checksums and
+# signed provenance. Each package carries the window (hestia) and the daemon (controllerd); the window sets the daemon
+# up as a login service on first launch. To build an existing tag again, run it from Actions with that tag.
+#
+#   Linux x64 and arm64      .deb, .rpm, .AppImage, .tar.gz
+#   macOS Apple silicon, Intel  .dmg, .tar.gz
+#   Windows x64 and arm64    setup .exe (NSIS), .msi (WiX), .zip
+#
+# One platform or format failing leaves the rest published; its job log says why.
 
 name: release
 
@@ -10,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The tag to build, such as v0.1.0
+        description: The tag to build, such as v0.2.0
         required: true
 
 permissions:
@@ -18,6 +24,11 @@ permissions:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  # The packaging tools, at exact versions older than seven days.
+  CARGO_PACKAGER: 0.11.8
+  CARGO_GENERATE_RPM: 0.21.1
+  # linuxdeploy is itself an AppImage; runners have no FUSE.
+  APPIMAGE_EXTRACT_AND_RUN: "1"
 
 jobs:
   build:
@@ -26,54 +37,115 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            archive: tar.gz
-          - target: aarch64-apple-darwin
-            runner: macos-15
-            archive: tar.gz
-          - target: x86_64-pc-windows-msvc
-            runner: windows-2025
-            archive: zip
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04, os: linux }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, os: linux }
+          - { target: aarch64-apple-darwin, runner: macos-15, os: macos }
+          - { target: x86_64-apple-darwin, runner: macos-15, os: macos }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025, os: windows }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm, os: windows }
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
 
+      - name: Check the tag matches the version
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          packaged=$(sed -n 's/^version = "\(.*\)"/\1/p' Packager.toml | head -1)
+          if [ "v$version" != "$TAG" ] || [ "$packaged" != "$version" ]; then
+            echo "::error::$TAG does not match Cargo.toml ($version) and Packager.toml ($packaged). Bump both before tagging."
+            exit 1
+          fi
+
       # GPUI's system libraries (see README, Troubleshooting).
       - name: Install Linux libraries
-        if: runner.os == 'Linux'
+        if: matrix.os == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev libfreetype-dev
 
       # rustup is on the runner; rust-toolchain.toml picks the compiler.
-      - name: Install the pinned toolchain
-        shell: bash
-        run: rustup show active-toolchain || rustup toolchain install
+      - name: Install the toolchain and target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add ${{ matrix.target }}
 
       - name: Build
-        shell: bash
-        run: cargo build --release --locked -p hestia-daemon -p hestia-client-gpui
+        run: cargo build --release --locked --target ${{ matrix.target }} -p hestia-daemon -p hestia-client-gpui
 
-      - name: Package
-        shell: bash
+      - name: Install the packaging tools
+        run: |
+          cargo install --locked cargo-packager --version "$CARGO_PACKAGER"
+          if [ "${{ matrix.os }}" = "linux" ]; then cargo install --locked cargo-generate-rpm --version "$CARGO_GENERATE_RPM"; fi
+
+      # cargo-packager reads the binaries from its out folder.
+      - name: Stage the binaries
+        run: |
+          set -euo pipefail
+          ext=""; if [ "${{ matrix.os }}" = "windows" ]; then ext=".exe"; fi
+          mkdir -p pkg dist
+          cp "target/${{ matrix.target }}/release/hestia$ext" "target/${{ matrix.target }}/release/controllerd$ext" pkg/
+
+      - name: Archive
         run: |
           set -euo pipefail
           name="hestia-${TAG}-${{ matrix.target }}"
-          mkdir -p "dist/$name"
-          ext=""
-          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
-          cp "target/release/controllerd$ext" "target/release/hestia$ext" "dist/$name/"
-          cp config.example.toml LICENSE README.md "dist/$name/"
-          cp -r deploy "dist/$name/"
-          cd dist
-          if [ "${{ matrix.archive }}" = "zip" ]; then
-            7z a -tzip "$name.zip" "$name" > /dev/null
-          else
-            tar -czf "$name.tar.gz" "$name"
-          fi
-          rm -rf "$name"
+          mkdir -p "stage/$name"
+          cp pkg/* config.example.toml LICENSE README.md "stage/$name/"
+          cp -r deploy "stage/$name/"
+          cd stage
+          if [ "${{ matrix.os }}" = "windows" ]; then 7z a -tzip "../dist/$name.zip" "$name" > /dev/null; else tar -czf "../dist/$name.tar.gz" "$name"; fi
+
+      - name: Debian package
+        if: matrix.os == 'linux'
+        run: cargo packager -c Packager.toml --out-dir pkg -f deb && cp pkg/*.deb dist/
+
+      - name: RPM package
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          mkdir -p target/release
+          cp pkg/hestia pkg/controllerd target/release/
+          cargo generate-rpm -p crates/client-gpui -o dist/
+
+      # cargo-packager leaves AppRun without execute for others, which appimagetool refuses: finish the AppDir by hand.
+      - name: AppImage
+        if: matrix.os == 'linux'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cargo packager -c Packager.toml --out-dir pkg -f appimage || true
+          appdir=$(find pkg/.cargo-packager/appimage -maxdepth 1 -name '*.AppDir' | head -1)
+          chmod 0755 "$appdir/AppRun"
+          plugin=$(find "$HOME/.cache/.cargo-packager" -name 'linuxdeploy-plugin-appimage*.AppImage' | head -1)
+          chmod +x "$plugin"
+          arch=$(uname -m)
+          ARCH="$arch" LDAI_OUTPUT="dist/hestia_${TAG#v}_${arch}.AppImage" "$plugin" --appdir "$appdir"
+
+      - name: macOS disk image
+        if: matrix.os == 'macos'
+        run: |
+          set -euo pipefail
+          cargo packager -c Packager.toml --out-dir pkg -f app,dmg
+          arch=${{ matrix.target }}; arch=${arch%%-*}
+          for dmg in pkg/*.dmg; do cp "$dmg" "dist/Hestia_${TAG#v}_${arch}.dmg"; done
+
+      - name: Windows setup (NSIS)
+        if: matrix.os == 'windows'
+        continue-on-error: true
+        run: cargo packager -c Packager.toml --out-dir pkg -f nsis && cp pkg/*-setup.exe dist/
+
+      - name: Windows installer (MSI)
+        if: matrix.os == 'windows'
+        continue-on-error: true
+        run: cargo packager -c Packager.toml --out-dir pkg -f wix && cp pkg/*.msi dist/
+
+      - name: List
+        run: ls -la dist
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -104,7 +176,9 @@ jobs:
       # gh attestation verify <file> --repo buun-group/hestia-controller
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/hestia-*
+          subject-path: |
+            dist/hestia*
+            dist/Hestia*
 
       - name: Publish the release
         env:

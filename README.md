@@ -54,8 +54,8 @@ Download the installer for your system from the [latest release](https://github.
 | Any other Linux | `hestia_<version>_x86_64.AppImage` (or `_aarch64`) | `chmod +x`, then run it |
 | macOS, Apple silicon | `Hestia_<version>_aarch64.dmg` | Unsigned for now: right-click Hestia, then Open |
 | macOS, Intel | `Hestia_<version>_x86_64.dmg` | As above |
-| Windows, x64 | `Hestia_<version>_x64-setup.exe` or `.msi` | Unsigned for now: SmartScreen asks, choose More info, then Run anyway |
-| Windows, ARM | `Hestia_<version>_arm64-setup.exe` | As above |
+| Windows, x64 | `hestia_<version>_x64-setup.exe` or `hestia_<version>_x64_en-US.msi` | Unsigned for now: SmartScreen asks, choose More info, then Run anyway |
+| Windows, ARM | `hestia_<version>_arm64-setup.exe` | As above |
 | Anything, by hand | `hestia-<version>-<target>.tar.gz` or `.zip` | Both binaries, `config.example.toml` and [`deploy/`](deploy/README.md) |
 
 Open Hestia. On first launch it starts the daemon it was installed with, `controllerd`, and sets it to run at every

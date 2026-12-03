@@ -29,6 +29,7 @@ Then ask in plain words, such as "Which VMs are using the most memory?" or "Rest
 | `list_alerts` | What is wrong now, worst first: providers not answering, resources down or degraded, readings near their limit | No |
 | `plan_manifest` | Checks a manifest and answers what each step would do. Changes nothing | No |
 | `apply_manifest` | Applies a manifest: safe actions run, each deploy and destructive action becomes an approval. Cannot add connections | Deploys and destructive actions |
+| `list_compute`, `spawn_agent`, `wait_agent`, `agent_status`, `list_agents`, `cancel_agent` | Claude sub-agents on the machines you lent; see [compute-agents.md](compute-agents.md) | Only over your cap on agents at once |
 
 ## Approvals
 

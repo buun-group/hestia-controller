@@ -18,7 +18,7 @@ use russh::client;
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 
 pub use keys::{KeyPair, new_key, public_key};
-pub use run::{Ran, run};
+pub use run::{Finished, Ran, run, run_with};
 pub use shell::{Output, Reader, Shell, Size, Writer};
 
 /// How long connecting and logging in may take before the machine is reported unreachable.

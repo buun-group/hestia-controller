@@ -88,6 +88,9 @@ pub fn router(state: AppState) -> Router {
         .route(routes::CHANNELS, get(crate::channels::route_list).post(crate::channels::add))
         .route(routes::CHANNEL_TEST, post(crate::channels::test))
         .route(routes::CHANNEL, delete(crate::channels::remove))
+        .route(routes::FLEET, get(crate::fleet::routes::get).put(crate::fleet::routes::put))
+        .route(routes::FLEET_KEYS, put(crate::fleet::routes::put_key))
+        .route(routes::FLEET_CANCEL, post(crate::fleet::routes::cancel))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
     let agents = Router::new()
         .route(routes::MCP, post(mcp::handle).get(mcp::no_stream).delete(mcp::no_stream))

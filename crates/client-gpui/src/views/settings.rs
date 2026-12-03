@@ -40,6 +40,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
         Section::Notifications => super::notify::render(workspace, theme, cx).into_any_element(),
         Section::Updates => updates(workspace, theme, cx).into_any_element(),
         Section::Security => reveal_code(workspace, theme, cx).into_any_element(),
+        Section::Agents => super::fleet::render(workspace, theme, cx).into_any_element(),
     };
     let dialog = div()
         .id("settings")
@@ -296,6 +297,7 @@ fn section_name(section: Section) -> &'static str {
         Section::Notifications => copy::SECTION_NOTIFICATIONS,
         Section::Updates => copy::SECTION_UPDATES,
         Section::Security => copy::SECTION_SECURITY,
+        Section::Agents => copy::SECTION_AGENTS,
     }
 }
 
@@ -305,6 +307,7 @@ fn section_icon(section: Section) -> Icon {
         Section::Notifications => Icon::Bell,
         Section::Updates => Icon::Update,
         Section::Security => Icon::Approval,
+        Section::Agents => Icon::Cpu,
     }
 }
 

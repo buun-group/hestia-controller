@@ -16,6 +16,7 @@ mod chrome;
 mod connections;
 mod copy;
 mod drawer;
+mod fleet;
 mod format;
 mod history;
 mod import;

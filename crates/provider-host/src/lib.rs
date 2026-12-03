@@ -5,6 +5,7 @@
 //!
 //! Over SSH the host key is pinned like a device certificate: its SHA-256, shown and kept as hex.
 
+mod docker;
 mod keyprint;
 mod map;
 mod parse;
@@ -211,5 +212,9 @@ impl Provider for HostProvider {
 
     async fn execute(&self, action: Action) -> Result<ActionResult> {
         Err(ProviderError::UnknownAction { resource: action.resource, action: action.action })
+    }
+
+    fn sandboxes(&self) -> Option<&dyn hestia_core::Sandboxes> {
+        Some(self)
     }
 }

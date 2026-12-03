@@ -6,6 +6,7 @@
 mod agents;
 mod alerts;
 mod connections;
+mod fleet;
 mod history;
 mod manifest;
 mod notifications;
@@ -15,6 +16,7 @@ mod shells;
 pub use agents::{AgentInfo, AgentsResponse, Approval, ApprovalStatus, ApprovalsResponse, DecideRequest, NewAgentRequest, NewAgentResponse};
 pub use alerts::{AckRequest, Alert, AlertsResponse, Severity};
 pub use connections::{AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, TestResponse, TrustRequest};
+pub use fleet::{AgentRun, FleetKey, FleetKeyRequest, FleetResponse, FleetSettings, RunStatus, Worker};
 use hestia_core::{ActionId, ActionResult, ActionSpec, Health, Metric, ProviderInfo, Resource, ResourceId};
 pub use history::{HISTORY_MAX_HOURS, HistoryRequest, HistoryResponse, Series};
 pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
@@ -86,6 +88,12 @@ pub mod routes {
     pub const UPDATES_DOWNLOAD: &str = "/v1/updates/download";
     /// POST: a resource's readings over time.
     pub const HISTORY: &str = "/v1/history";
+    /// `GET`: compute agents, as [`super::FleetResponse`]; `PUT` [`super::FleetSettings`] sets the limits.
+    pub const FLEET: &str = "/v1/fleet";
+    /// `PUT` [`super::FleetKeyRequest`]: keeps the Claude or git token for agents, or forgets it.
+    pub const FLEET_KEYS: &str = "/v1/fleet/keys";
+    /// `POST`: stops an agent run.
+    pub const FLEET_CANCEL: &str = "/v1/fleet/runs/{id}/cancel";
     /// GET: open alerts, then the latest resolved.
     pub const ALERTS: &str = "/v1/alerts";
     /// POST: marks one alert, or every open one, seen.

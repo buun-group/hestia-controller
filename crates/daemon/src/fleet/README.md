@@ -1,0 +1,26 @@
+# fleet
+
+Compute agents: Claude agents the owner's Claude starts over MCP on the machines the owner lent, each in a sandbox
+that clones a repository, works on its own branch, pushes it and reports. See
+[docs/compute-agents.md](../../../../docs/compute-agents.md).
+
+Governed by the [core standards](../../../../.standards/docs/standards/core/index.md) and the Rust rules in
+[CLAUDE.md](../../../../CLAUDE.md).
+
+## Contents
+
+| File | Purpose |
+|---|---|
+| `runs.rs` | The `agent_run` and `fleet_settings` tables |
+| `spawn.rs` | Checking an ask, placing it on the idlest machine that fits, recording it and its audit line, building the image and starting the sandbox in the background; over the cap, an approval; stopping a run |
+| `watch.rs` | Following live runs to their end, reading the report and the `HESTIA_RESULT` line, removing the sandbox; what a running agent said last |
+| `tools.rs` | The MCP tools: `list_compute`, `spawn_agent`, `wait_agent`, `agent_status`, `list_agents`, `cancel_agent` |
+| `routes.rs` | The owner's API: the limits, the Claude and git tokens (in, never out), stopping a run |
+
+## Rules here
+
+- The Claude and git tokens live in `secrets.json` as `fleet:claude` and `fleet:git`. They reach a sandbox only
+  through an env file written from standard input on the machine (`provider-host/src/docker.rs`), never a command line,
+  and no API answer carries them.
+- An agent never goes over the owner's cap by itself: over it, its ask becomes an approval.
+- Every start and stop writes an audit line.

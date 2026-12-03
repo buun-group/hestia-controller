@@ -10,6 +10,7 @@ Parts of `api.rs`, the one module that calls controllerd. Every call blocks, so 
 | `saved.rs` | Set a connection's or login's icon; the reveal code's state, setting it, and revealing a kept secret for it |
 | `history.rs` | A resource's readings over time, for its charts |
 | `alerts.rs` | Alerts with the latest resolved; marking one or all seen |
+| `fleet.rs` | Compute agents: the limits, the keys (sent once, never read back), the runs, stopping one |
 | `channels.rs` | Notification channels: list, test, add (the URL goes once), remove |
 | `updates.rs` | Whether a newer Hestia is out on the person's channel, and the checked installer for it, both fetched by the daemon |
 | `stream.rs` | A terminal's stream: a raw HTTP/1.1 upgrade to `hestia-terminal` (ureq cannot upgrade), then frames each way: data, resize, closed |

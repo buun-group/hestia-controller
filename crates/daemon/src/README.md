@@ -53,3 +53,4 @@ Code here follows:
 | `history.rs` | `POST /v1/history`: a resource's readings over the last hour, day or week, from the kept samples, for the window's charts |
 | `download.rs` | `POST /v1/updates/download`: this machine's installer for a release, checked against its `SHA256SUMS`, saved to `updates/` in the data folder |
 | `error.rs` | `DaemonError` |
+| `fleet.rs` | Compute agents: Claude agents started over MCP on lent machines, in sandboxes; the image tag and helpers. Its parts are in `fleet/` |

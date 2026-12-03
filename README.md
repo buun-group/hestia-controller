@@ -157,6 +157,13 @@ its hash is kept), reads the whole lab, and runs safe actions. A destructive one
 Agents cannot reach the reveal code or any secret. [docs/agents.md](docs/agents.md) has the setup lines, the tools and
 the approval rules.
 
+### Compute agents
+
+Lend your other machines to Claude: your Claude calls `spawn_agent` and Hestia starts a Claude sub-agent in a Docker
+container on the idlest machine with room. It clones the repository, works on its own branch, pushes it and reports,
+so builds and tests run on that hardware instead of this computer. Set it up in Settings, Compute agents; see
+[docs/compute-agents.md](docs/compute-agents.md).
+
 ## Built with
 
 | Technology | Where | What it does here |
@@ -281,6 +288,7 @@ More in [docs/troubleshooting.md](docs/troubleshooting.md).
 | [config.example.toml](config.example.toml) | Every setting, documented |
 | [docs/security.md](docs/security.md) | Tokens, sealed secrets, the reveal code, TLS, the audit log |
 | [docs/agents.md](docs/agents.md) | Connecting Claude over MCP, the tools, approvals, agent tokens |
+| [docs/compute-agents.md](docs/compute-agents.md) | Claude sub-agents on your other machines: setup, tools, limits |
 | [docs/manifests.md](docs/manifests.md) | Setting things up in bulk from YAML |
 | [homelab-controller-brief.md](homelab-controller-brief.md) | The project brief: goals, reference environment, phases |
 | [CLAUDE.md](CLAUDE.md) | Rules for working in this repository |

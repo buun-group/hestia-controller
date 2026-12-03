@@ -118,6 +118,10 @@ fn grain(theme: &Theme, window: &Window, corners: Corners) -> impl IntoElement {
     let (width, height) = (f32::from(size.width - edge).max(1.0), f32::from(size.height - edge).max(1.0));
     let (columns, rows) = (tiles(width), tiles(height));
     let (tile_w, tile_h) = (width / f32::from(columns), height / f32::from(rows));
+    // Each tile edge sits on a whole device pixel, and each tile reaches the next one's edge, so no seam shows at 125%
+    // or 150% display scaling, where a fractional edge left a faint line down the window.
+    let scale = window.scale_factor();
+    let snap = |at: f32| (at * scale).round() / scale;
     let source = if theme.dark { GRAIN.1 } else { GRAIN.0 };
     let mut layer = div().absolute().inset_0();
     for row in 0..rows {
@@ -128,13 +132,9 @@ fn grain(theme: &Theme, window: &Window, corners: Corners) -> impl IntoElement {
                 bottom_left: row + 1 == rows && column == 0,
                 bottom_right: row + 1 == rows && column + 1 == columns,
             };
-            let tile = img(source)
-                .object_fit(ObjectFit::Fill)
-                .absolute()
-                .left(px(f32::from(column) * tile_w))
-                .top(px(f32::from(row) * tile_h))
-                .w(px(tile_w))
-                .h(px(tile_h));
+            let (left, top) = (snap(f32::from(column) * tile_w), snap(f32::from(row) * tile_h));
+            let (right, bottom) = (snap(f32::from(column + 1) * tile_w), snap(f32::from(row + 1) * tile_h));
+            let tile = img(source).object_fit(ObjectFit::Fill).absolute().left(px(left)).top(px(top)).w(px(right - left)).h(px(bottom - top));
             layer = layer.child(corners.round(tile, at));
         }
     }

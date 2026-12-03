@@ -9,6 +9,7 @@ mod confirm;
 mod connections;
 mod detail;
 mod devices;
+mod fleet;
 mod footer;
 mod frame;
 mod glyphs;

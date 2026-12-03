@@ -1,33 +1,34 @@
-# Builds Hestia for every system when a version tag is pushed, and publishes one GitHub release with checksums and
-# signed provenance. Each package carries the window (hestia) and the daemon (controllerd); the window sets the daemon
-# up as a login service on first launch. To build an existing tag again, run it from Actions with that tag.
+# Builds every installer for one release tag and attaches them, with checksums and signed provenance, to that tag's
+# release, which the caller has already drafted. Called by beta.yml (a beta from dev) and release.yml (a stable
+# release from main); run it by hand only through release.yml's Run workflow.
 #
-#   Linux x64 and arm64      .deb, .rpm, .AppImage, .tar.gz
+#   Linux x64 and arm64        .deb, .rpm (stable only), .AppImage, .tar.gz
 #   macOS Apple silicon, Intel  .dmg, .tar.gz
-#   Windows x64 and arm64    setup .exe (NSIS), .msi (WiX), .zip
+#   Windows x64 and arm64      setup .exe (NSIS), .msi (WiX, stable only), .zip
 #
-# One platform or format failing leaves the rest published; its job log says why.
-#
-# Branches: work lands on feat/ branches, merged into dev by pull request. A tag on dev such as v0.2.1-beta.1 makes a
-# beta: a GitHub prerelease, which the window's update check skips. A plain tag such as v0.2.1, on main, makes a
-# stable release. The packages carry the plain version from Cargo.toml either way, since MSI and RPM take no suffix.
+# A beta's version (0.3.0-beta.1) is stamped into Cargo.toml for the build, never committed, so the window and the
+# daemon report it. The packagers get the plain version (0.3.0), since MSI and RPM take no suffix, and the files are
+# renamed to carry the full one. One platform or format failing leaves the rest; its job log says why.
 
-name: release
+name: build
 
 on:
-  push:
-    tags: ["v*"]
-  workflow_dispatch:
+  workflow_call:
     inputs:
       tag:
-        description: The tag to build, such as v0.2.1 or v0.2.1-beta.1
+        description: The release tag, such as v0.3.0 or v0.3.0-beta.1
         required: true
+        type: string
+      beta:
+        description: True for a beta
+        required: true
+        type: boolean
 
 permissions:
   contents: read
 
 env:
-  TAG: ${{ inputs.tag || github.ref_name }}
+  TAG: ${{ inputs.tag }}
   # The packaging tools, at exact versions older than seven days.
   CARGO_PACKAGER: 0.11.8
   CARGO_GENERATE_RPM: 0.21.1
@@ -57,30 +58,36 @@ jobs:
           ref: ${{ env.TAG }}
           persist-credentials: false
 
-      - name: Check the tag matches the version
-        run: |
-          set -euo pipefail
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          packaged=$(sed -n 's/^version = "\(.*\)"/\1/p' Packager.toml | head -1)
-          case "$TAG" in
-            "v$version" | "v$version-beta."[0-9]*) ;;
-            *) echo "::error::$TAG does not match Cargo.toml ($version). Tag v$version, or v$version-beta.N for a beta."; exit 1 ;;
-          esac
-          if [ "$packaged" != "$version" ]; then
-            echo "::error::Packager.toml ($packaged) does not match Cargo.toml ($version). Bump both before tagging."
-            exit 1
-          fi
-
-      # GPUI's system libraries (see README, Troubleshooting).
-      - name: Install Linux libraries
-        if: matrix.os == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev libfreetype-dev
-
       # rustup is on the runner; rust-toolchain.toml picks the compiler.
       - name: Install the toolchain and target
         run: |
           rustup show active-toolchain || rustup toolchain install
           rustup target add ${{ matrix.target }}
+
+      # A beta's version goes into this checkout only. A stable tag must already match: release-please bumped it.
+      - name: Stamp the version
+        run: |
+          set -euo pipefail
+          full=${TAG#v}; plain=${full%%-*}
+          if [ "${{ inputs.beta }}" = "true" ]; then
+            # The first version line of each file only; perl behaves the same on every runner, unlike sed -i.
+            perl -0pi -e "s/^version = \".*?\"/version = \"$full\"/m" Cargo.toml
+            perl -0pi -e "s/^version = \".*?\"/version = \"$plain\"/m" Packager.toml
+            cargo update --workspace
+          fi
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          packaged=$(sed -n 's/^version = "\(.*\)"/\1/p' Packager.toml | head -1)
+          if [ "$version" != "$full" ] || [ "$packaged" != "$plain" ]; then
+            echo "::error::$TAG does not match Cargo.toml ($version) and Packager.toml ($packaged)."
+            exit 1
+          fi
+          echo "PLAIN=$plain" >> "$GITHUB_ENV"
+          echo "FULL=$full" >> "$GITHUB_ENV"
+
+      # GPUI's system libraries (see README, Troubleshooting).
+      - name: Install Linux libraries
+        if: matrix.os == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev libfreetype-dev
 
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }} -p hestia-daemon -p hestia-client-gpui
@@ -113,7 +120,7 @@ jobs:
         run: cargo packager -c Packager.toml --out-dir pkg -f deb && cp pkg/*.deb dist/
 
       - name: RPM package
-        if: matrix.os == 'linux'
+        if: matrix.os == 'linux' && !inputs.beta
         run: |
           set -euo pipefail
           mkdir -p target/release
@@ -148,12 +155,20 @@ jobs:
         run: cargo packager -c Packager.toml --out-dir pkg -f nsis && cp pkg/*-setup.exe dist/
 
       - name: Windows installer (MSI)
-        if: matrix.os == 'windows'
+        if: matrix.os == 'windows' && !inputs.beta
         continue-on-error: true
         run: cargo packager -c Packager.toml --out-dir pkg -f wix && cp pkg/*.msi dist/
 
-      - name: List
-        run: ls -la dist
+      # The packagers name files with the plain version; a beta's carry the full one.
+      - name: Name the files
+        run: |
+          set -euo pipefail
+          if [ "$PLAIN" != "$FULL" ]; then
+            for file in dist/*"$PLAIN"*; do
+              case "$file" in *"$FULL"*) ;; *) mv "$file" "${file//$PLAIN/$FULL}" ;; esac
+            done
+          fi
+          ls -la dist
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -161,9 +176,9 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  publish:
+  attach:
     needs: build
-    # Publishes whatever built, even when one platform failed.
+    # Attaches whatever built, even when one platform failed; the caller publishes only when every build passed.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     permissions:
@@ -188,17 +203,8 @@ jobs:
             dist/hestia*
             dist/Hestia*
 
-      - name: Publish the release
+      - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          # A suffixed tag (v0.2.1-beta.1) is a beta: a prerelease, never marked latest.
-          kind=(--latest)
-          case "$TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* --title "Hestia $TAG" --generate-notes --verify-tag "${kind[@]}"
-          fi
+        run: gh release upload "$TAG" dist/* --clobber

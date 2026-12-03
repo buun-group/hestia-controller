@@ -1,7 +1,7 @@
 {
   "name": "hestia-controller",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.1",
   "license": "Apache-2.0",
   "packageManager": "pnpm@10.34.9",
   "engines": {
@@ -16,7 +16,7 @@
     "build": "node tools/with-rustup.mjs cargo build --workspace --release",
     "format": "node tools/with-rustup.mjs cargo fmt --all",
     "lint": "node tools/with-rustup.mjs cargo clippy --workspace --all-targets -- -D warnings",
-    "test": "node tools/with-rustup.mjs cargo test --workspace",
+    "test": "node --test tools/*.test.mjs && node tools/with-rustup.mjs cargo test --workspace",
     "brand": "node tools/brand/build.mjs",
     "check": "node tools/with-rustup.mjs cargo fmt --all --check && pnpm lint && pnpm test"
   },

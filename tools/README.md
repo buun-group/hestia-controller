@@ -17,6 +17,7 @@ Code here follows:
 | `with-rustup.mjs` | Runs a command with rustup's proxies first on PATH, so `rust-toolchain.toml` picks the compiler; points the dev window at the dev daemon |
 | `preflight.mjs` | Checks Node, rustup and (on Linux) GPUI's system libraries before `pnpm dev` builds |
 | `kill-ports.mjs` | Frees the dev ports a crashed run left held |
+| `next-version.mjs`, `next-version.test.mjs` | The next beta's version for `beta.yml`, from the newest stable tag and the conventional commits since it; its tests run in `pnpm test` |
 | `dev-ports.mjs` | The dev ports and the dev window's `HESTIA_URL`, in one place (controllerd's `api.bind` in `config.dev.toml` and `config.demo.toml`), one above an installed daemon's |
 | `brand/geometry.mjs` | The Split mark on its 32 unit grid, the colours, the app tile, the lockup (the mark as the H) and the window's wordmark |
 | `brand/motion.mjs` | Loading, Refreshing and Updating as animated SVG; the window's `views/mark.rs` plays the same keyframes |

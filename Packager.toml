@@ -1,4 +1,4 @@
-# cargo-packager: the installers the release workflow builds. Run from the repository root after a release build:
+# cargo-packager: the installers the build workflow (.github/workflows/build.yml) builds. Run from the repository root after a release build:
 #   cargo packager -c Packager.toml --binaries-dir target/<triple>/release --out-dir dist -f <formats>
 # Each installer carries the window (hestia) and the daemon (controllerd) side by side; the window starts the daemon
 # as a login service on first launch (crates/client-gpui/src/launch.rs). See packaging/README.md.

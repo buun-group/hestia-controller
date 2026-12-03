@@ -211,14 +211,26 @@ side. The first build takes a few minutes; later ones take seconds.
 
 ## Releases
 
-Work lands on `feat/` branches, merged into `dev` by pull request. A tag on `dev` such as `v0.2.1-beta.1` makes a
-beta (a GitHub prerelease the window's update check skips); a plain tag such as `v0.2.1` on `main` makes a stable
-release. Either runs the [release workflow](.github/workflows/release.yml): it builds `.deb`, `.rpm` and
-`.AppImage` for Linux, `.dmg` for macOS and setup `.exe` and `.msi` for Windows, each on x64 and ARM, on GitHub's
-runners, attests every file's provenance, and publishes them with `SHA256SUMS` as one release. Bump the version in
-`Cargo.toml` and `Packager.toml` together first; the workflow stops on a mismatch.
-To build an existing tag again, run Actions, release, Run workflow with that tag. Commits follow
-[Conventional Commits](https://www.conventionalcommits.org).
+| Branch | What happens there |
+|---|---|
+| `feat/...`, `fix/...` | Your work. Open a pull request into `dev`; CI must pass before it merges. |
+| `dev` | Every merge that carries a `feat`, `fix` or `perf` publishes a **beta** pre-release, such as `v0.3.0-beta.2`, with installers for every system. |
+| `main` | `dev` merges here (with a merge commit). That updates the release pull request; merging it publishes the **stable** release. |
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): a `feat` raises the minor version
+while Hestia is below 1.0, a `fix` the patch. On `main`, [release-please](https://github.com/googleapis/release-please)
+keeps one release pull request with the next version and `CHANGELOG.md`; merging it tags a draft release, the
+[build workflow](.github/workflows/build.yml) builds Linux (`.deb`, `.rpm`, `.AppImage`), macOS (Apple silicon and
+Intel `.dmg`) and Windows (setup `.exe`, `.msi`), each on x64 and ARM, attests every file, and the release is published
+once every build has passed.
+
+Betas are built the same way from `dev` but never committed: the version is stamped in for the build, so `main` only
+ever holds stable versions. They skip `.rpm` and `.msi`, which do not accept a pre-release version, are never marked as
+the latest release, and are never offered by the window's update check. Someone running a beta is told once the stable
+version ships. To build an existing release again, run Actions, release, Run workflow with its tag.
+
+A watchdog workflow re-runs a failed ci, beta or release run on `main` or `dev` once, opens an issue labelled
+`ci-failure` when it fails again, and closes that issue when the workflow passes.
 
 ## Roadmap
 

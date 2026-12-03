@@ -1,0 +1,99 @@
+name: release
+
+# Stable releases happen on their own. Every push to main updates one release pull request, kept by release-please from
+# the conventional commits since the last release: it bumps the version in package.json, Cargo.toml and Packager.toml
+# (and Cargo.lock, below), and writes CHANGELOG.md (feat is a minor version before 1.0, fix a patch). Merging it:
+#
+#   1. tags the release and opens it as a draft with the changelog as its notes
+#   2. builds the installers on every platform and attaches them (build.yml)
+#   3. publishes the release as the latest once every build has passed; a failed build leaves the draft for a look
+#
+# Branches: feat/ branches merge into dev, where every merge with a feat or fix publishes a beta (beta.yml); dev merges
+# into main with a merge commit, which is what this workflow releases.
+#
+# Run it by hand with a tag (Actions, release, Run workflow) to build and attach installers to an existing release again.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing release tag to build again, such as v0.3.0
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release pull request
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      prs-created: ${{ steps.release.outputs.prs_created }}
+      pr: ${{ steps.release.outputs.pr }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+        with:
+          target-branch: main
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # release-please cannot run cargo, so the workspace crates' versions in Cargo.lock are moved on the release branch
+  # here. A push with this workflow's token starts no other workflow, so this never loops.
+  lockfile:
+    name: Cargo.lock on the release pull request
+    needs: release-please
+    if: needs.release-please.outputs.prs-created == 'true' && needs.release-please.outputs.pr != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+      - name: Move the workspace crates to the new version
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo update --workspace
+          if git diff --quiet Cargo.lock; then echo "Cargo.lock already matches."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: Cargo.lock for the release" -- Cargo.lock
+          git push
+
+  build:
+    name: Installers
+    needs: release-please
+    if: always() && (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    with:
+      tag: ${{ needs.release-please.outputs.tag || inputs.tag }}
+      beta: ${{ contains(needs.release-please.outputs.tag || inputs.tag, '-') }}
+
+  publish:
+    name: Publish the release
+    needs: [release-please, build]
+    if: needs.release-please.outputs.created == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Publish the draft as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Hestia $TAG" --draft=false --latest

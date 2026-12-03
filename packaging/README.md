@@ -25,6 +25,9 @@ login, with the config it writes to the platform's config folder. `controllerd -
 | macOS | `.dmg` | cargo-packager | A LaunchAgent, `com.buungroup.hestia.controllerd` |
 | Windows | setup `.exe`, `.msi` | cargo-packager (NSIS, WiX) | A `HestiaControllerd` value in the current user's Run key, running `hestia.exe --start-daemon` so no console opens |
 
+Windows will not overwrite a running program, so the setup `.exe` stops `controllerd.exe` before it copies files
+(`preinstall-section` in `Packager.toml`). The window starts the daemon again on its next launch.
+
 ## Making them by hand
 
 ```sh

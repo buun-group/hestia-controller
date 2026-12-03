@@ -43,3 +43,12 @@ minimum-system-version = "12.0"
 
 [nsis]
 installer-mode = "currentUser"
+# The daemon keeps running after the window closes, and Windows will not overwrite a running .exe: stop it first.
+# The window starts it again on its next launch. taskkill answers an error when it is not running, which is fine.
+preinstall-section = """
+Section StopDaemon
+  nsExec::Exec 'taskkill /F /T /IM controllerd.exe'
+  Pop $0
+  Sleep 1000
+SectionEnd
+"""

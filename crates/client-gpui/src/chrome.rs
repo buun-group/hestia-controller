@@ -35,6 +35,8 @@ pub struct Prefs {
     pub update_channel: Channel,
     /// The version whose update pop-up the person dismissed; the next version asks again.
     pub dismissed_update: Option<String>,
+    /// True to keep alerts out of the desktop's notifications.
+    pub quiet_desktop: bool,
 }
 
 /// The settings dialog's sections, in the order its side list shows them.
@@ -45,13 +47,15 @@ pub enum Section {
     General,
     /// The version, the channel, checking and installing.
     Updates,
+    /// Desktop notifications and the daemon's notification channels.
+    Notifications,
     /// The reveal code.
     Security,
 }
 
 impl Section {
     /// Every section, in order.
-    pub const ALL: [Self; 3] = [Self::General, Self::Updates, Self::Security];
+    pub const ALL: [Self; 4] = [Self::General, Self::Notifications, Self::Updates, Self::Security];
 }
 
 /// The window's own state.
@@ -65,6 +69,8 @@ pub struct Chrome {
     pub settings_open: bool,
     /// The section the settings dialog shows.
     pub section: Section,
+    /// True while the window is in front, so alerts need no desktop notification.
+    pub active: bool,
 }
 
 impl Chrome {
@@ -116,12 +122,18 @@ impl Workspace {
         self.chrome.settings_open = true;
         self.chrome.section = section;
         self.load_reveal(cx);
+        if section == Section::Notifications {
+            self.load_channels(cx);
+        }
         cx.notify();
     }
 
     /// Shows another section of the open dialog.
     pub fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
         self.chrome.section = section;
+        if section == Section::Notifications {
+            self.load_channels(cx);
+        }
         cx.notify();
     }
 
@@ -201,6 +213,7 @@ mod tests {
             reduce_motion: true,
             update_channel: Channel::Beta,
             dismissed_update: Some("0.3.0".to_owned()),
+            quiet_desktop: true,
         };
         let read: Prefs = serde_json::from_slice(&serde_json::to_vec(&prefs)?)?;
         assert_eq!(read, prefs);

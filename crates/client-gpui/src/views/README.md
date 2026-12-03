@@ -47,6 +47,7 @@ Code here follows:
 | `agents.rs` | The AI agents page: connect an agent, its one-time setup, connected agents with Revoke, recent decisions |
 | `frame.rs` | The window's frame where the app decorates itself: rounded corners, shadow, resize grips on every edge and corner (reaching inside the edge, since some compositors crop the shadow); the paper grain over everything |
 | `mark.rs` | The Hestia mark, still, in its moves (Refreshing, Updating) and the startup intro (arrives, then breathes), and the logo: the mark as the H, then "estia"; still when Reduce motion is on |
+| `notify.rs` | Settings, Notifications: the desktop switch, the channels with their last result, Send test and Remove, the add form |
 | `shells.rs` | SSH logins: the card on the connections page (Open terminal, Forget), the form (New key, Key file, Password; test, the host key, Trust and save), and the Open terminal or Set up SSH row on a machine's page |
 | `terminal.rs` | An open terminal: header (title, state, Reconnect, full screen, close) over the grid, which takes every key; drag to select, Ctrl+Shift+C and V, wheel scrolls back. Full screen hides the title bar and sidebar. `terminal/grid.rs` reads alacritty's cells into runs and paints each at its own column |
 | `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, motion durations |

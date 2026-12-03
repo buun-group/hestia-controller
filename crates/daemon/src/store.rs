@@ -95,6 +95,17 @@ CREATE TABLE IF NOT EXISTS alert (
     acknowledged INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS alert_open ON alert (resolved_at, subject);
+CREATE TABLE IF NOT EXISTS notify_channel (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    label TEXT NOT NULL,
+    host TEXT NOT NULL,
+    level TEXT NOT NULL,
+    resolved INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_sent_at INTEGER,
+    last_error TEXT
+);
 ";
 
 /// One audit line to write.

@@ -9,6 +9,7 @@ use hestia_proto::{ProviderSnapshot, Snapshot};
 use tokio::sync::{Notify, RwLock};
 
 use crate::registry::{Providers, Registry};
+use crate::secrets::Secrets;
 use crate::store::Store;
 
 /// How long one provider's poll may take before it is reported as down.
@@ -18,14 +19,25 @@ const POLL_TIMEOUT: Duration = Duration::from_secs(10);
 pub type Shared = Arc<RwLock<Snapshot>>;
 
 /// Runs forever: poll, publish, keep the readings, wait for the interval or a nudge.
-pub async fn run(registry: Registry, store: Store, snapshot: Shared, interval: Duration, nudge: Arc<Notify>) {
+pub async fn run(registry: Registry, store: Store, secrets: Secrets, snapshot: Shared, interval: Duration, nudge: Arc<Notify>) {
     loop {
         let mut polled = poll_all(&registry.current()).await;
         let metrics: Vec<_> = polled.providers.iter().flat_map(|provider| provider.metrics.clone()).collect();
         let at = polled.polled_at;
         let (alert_store, judged) = (store.clone(), polled.clone());
         match tokio::task::spawn_blocking(move || crate::alerts::evaluate(&alert_store, &judged, at)).await {
-            Ok(Ok(open)) => polled.alerts = open,
+            Ok(Ok(evaluated)) => {
+                polled.alerts = evaluated.open;
+                if !evaluated.events.is_empty() {
+                    // Sending can take seconds per channel; the poll never waits for it.
+                    let (store, secrets) = (store.clone(), secrets.clone());
+                    tokio::task::spawn_blocking(move || {
+                        if let Err(error) = crate::notify::deliver(&store, &secrets, &evaluated.events, at) {
+                            tracing::warn!(%error, "notifications not sent");
+                        }
+                    });
+                }
+            }
             Ok(Err(error)) => tracing::warn!(%error, "alerts not updated"),
             Err(error) => tracing::warn!(%error, "alert task failed"),
         }

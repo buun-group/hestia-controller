@@ -5,7 +5,6 @@
 
 use axum::Json;
 use axum::extract::{Query, State};
-use hestia_core::{Health, Metric, Unit};
 use hestia_proto::{AckRequest, Alert, AlertsResponse, Severity, Snapshot};
 use rusqlite::{Row, params};
 use serde::Deserialize;
@@ -14,105 +13,16 @@ use crate::api::{ApiError, AppState, blocking};
 use crate::error::DaemonError;
 use crate::store::{Store, from_sql_ms, serde_resource, to_sql_ms};
 
-/// A share of a reading's most at which it warns, and at which it is critical.
-const WARN_SHARE: f64 = 0.90;
-const CRITICAL_SHARE: f64 = 0.95;
-/// Temperatures, in degrees Celsius, at which a reading warns and is critical.
-const WARN_CELSIUS: f64 = 80.0;
-const CRITICAL_CELSIUS: f64 = 90.0;
+mod rules;
+
+use rules::problems;
+
 /// How long a resolved alert is kept, in milliseconds (30 days).
 const KEEP_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 /// How many resolved alerts the list answers by default, and the most it answers.
 const DEFAULT_RESOLVED: u32 = 50;
 const MAX_RESOLVED: u32 = 500;
-/// A percent's whole.
-const PERCENT: f64 = 100.0;
-
 const COLUMNS: &str = "id, subject, resource, severity, title, detail, opened_at, resolved_at, acknowledged";
-
-/// A problem the latest poll shows.
-#[derive(Debug, Clone, PartialEq)]
-struct Problem {
-    subject: String,
-    resource: Option<hestia_core::ResourceId>,
-    severity: Severity,
-    title: String,
-    detail: String,
-}
-
-/// Every problem in `snapshot`.
-fn problems(snapshot: &Snapshot) -> Vec<Problem> {
-    let mut found = Vec::new();
-    for provider in &snapshot.providers {
-        if let Some(error) = &provider.error {
-            found.push(Problem {
-                subject: format!("provider:{}", provider.info.id),
-                resource: None,
-                severity: Severity::Critical,
-                title: format!("{} is not answering", provider.info.label),
-                detail: error.clone(),
-            });
-            continue;
-        }
-        for resource in &provider.resources {
-            let (severity, words) = match resource.health {
-                Health::Down => (Severity::Critical, "is down"),
-                Health::Degraded => (Severity::Warning, "needs a look"),
-                Health::Healthy | Health::Stopped | Health::Unknown => continue,
-            };
-            found.push(Problem {
-                subject: format!("health:{}", resource.id),
-                resource: Some(resource.id.clone()),
-                severity,
-                title: format!("{} {words}", resource.name),
-                detail: provider.info.label.clone(),
-            });
-        }
-        for metric in &provider.metrics {
-            let Some(severity) = reading_severity(metric) else { continue };
-            let name = provider
-                .resources
-                .iter()
-                .find(|resource| resource.id == metric.resource)
-                .map_or_else(|| metric.resource.to_string(), |resource| resource.name.clone());
-            found.push(Problem {
-                subject: format!("metric:{}:{}", metric.resource, metric.key.0),
-                resource: Some(metric.resource.clone()),
-                severity,
-                title: format!("{name}: {} is high", metric.label),
-                detail: reading_words(metric),
-            });
-        }
-    }
-    found
-}
-
-/// How bad a reading is, when it is near its limit.
-fn reading_severity(metric: &Metric) -> Option<Severity> {
-    let (value, warn, critical) = match (metric.unit, metric.max) {
-        (Unit::Celsius, _) => (metric.value, WARN_CELSIUS, CRITICAL_CELSIUS),
-        (Unit::Percent, _) => (metric.value / PERCENT, WARN_SHARE, CRITICAL_SHARE),
-        (Unit::Bytes | Unit::BytesPerSecond, Some(max)) if max > 0.0 => (metric.value / max, WARN_SHARE, CRITICAL_SHARE),
-        _ => return None,
-    };
-    if value >= critical {
-        Some(Severity::Critical)
-    } else if value >= warn {
-        Some(Severity::Warning)
-    } else {
-        None
-    }
-}
-
-/// The reading, as the alert's detail.
-fn reading_words(metric: &Metric) -> String {
-    match (metric.unit, metric.max) {
-        (Unit::Celsius, _) => format!("{:.0} °C", metric.value),
-        (Unit::Percent, _) => format!("{:.0}%", metric.value),
-        (_, Some(max)) => format!("{:.0}% of its limit", metric.value / max * PERCENT),
-        _ => format!("{}", metric.value),
-    }
-}
 
 fn severity_text(severity: Severity) -> &'static str {
     match severity {
@@ -136,12 +46,42 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Alert> {
     })
 }
 
-/// Brings the alert table in line with `snapshot` at `at`, and answers the open alerts, worst and newest first.
+/// What changed about an alert at this poll, for the notification channels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// It opened.
+    Opened,
+    /// It turned critical.
+    Worse,
+    /// It resolved.
+    Resolved,
+}
+
+/// One alert and what just happened to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    /// The alert, as it stands after the change.
+    pub alert: Alert,
+    /// What happened.
+    pub change: Change,
+}
+
+/// The open alerts after a poll, and what changed.
+#[derive(Debug, Default)]
+pub struct Evaluated {
+    /// The open alerts, worst and newest first.
+    pub open: Vec<Alert>,
+    /// Alerts that opened, turned critical or resolved at this poll.
+    pub events: Vec<Event>,
+}
+
+/// Brings the alert table in line with `snapshot` at `at`: answers the open alerts and what changed.
 ///
 /// # Errors
 /// When the database cannot be read or written.
-pub fn evaluate(store: &Store, snapshot: &Snapshot, at: u64) -> Result<Vec<Alert>, DaemonError> {
+pub fn evaluate(store: &Store, snapshot: &Snapshot, at: u64) -> Result<Evaluated, DaemonError> {
     let now = problems(snapshot);
+    let mut events = Vec::new();
     let mut connection = store.lock();
     let transaction = connection.transaction()?;
     let open: Vec<Alert> = {
@@ -157,6 +97,16 @@ pub fn evaluate(store: &Store, snapshot: &Snapshot, at: u64) -> Result<Vec<Alert
                     "UPDATE alert SET severity = ?1, title = ?2, detail = ?3, acknowledged = ?4 WHERE id = ?5",
                     params![severity_text(problem.severity), problem.title, problem.detail, seen, alert.id],
                 )?;
+                if problem.severity > alert.severity {
+                    let alert = Alert {
+                        severity: problem.severity,
+                        title: problem.title.clone(),
+                        detail: problem.detail.clone(),
+                        acknowledged: false,
+                        ..alert.clone()
+                    };
+                    events.push(Event { alert, change: Change::Worse });
+                }
             }
             Some(_) => {}
             None => {
@@ -172,12 +122,25 @@ pub fn evaluate(store: &Store, snapshot: &Snapshot, at: u64) -> Result<Vec<Alert
                     ],
                 )?;
                 tracing::warn!(alert = %problem.title, "alert opened");
+                let alert = Alert {
+                    id: transaction.last_insert_rowid(),
+                    subject: problem.subject.clone(),
+                    resource: problem.resource.clone(),
+                    severity: problem.severity,
+                    title: problem.title.clone(),
+                    detail: problem.detail.clone(),
+                    opened_at: at,
+                    resolved_at: None,
+                    acknowledged: false,
+                };
+                events.push(Event { alert, change: Change::Opened });
             }
         }
     }
     for alert in open.iter().filter(|alert| !now.iter().any(|problem| problem.subject == alert.subject)) {
         transaction.execute("UPDATE alert SET resolved_at = ?1 WHERE id = ?2", params![to_sql_ms(at), alert.id])?;
         tracing::info!(alert = %alert.title, "alert resolved");
+        events.push(Event { alert: Alert { resolved_at: Some(at), ..alert.clone() }, change: Change::Resolved });
     }
     transaction.execute("DELETE FROM alert WHERE resolved_at IS NOT NULL AND resolved_at < ?1", [to_sql_ms(at.saturating_sub(KEEP_MS))])?;
     let alerts = {
@@ -186,7 +149,7 @@ pub fn evaluate(store: &Store, snapshot: &Snapshot, at: u64) -> Result<Vec<Alert
         statement.query_map([], from_row)?.collect::<Result<Vec<_>, _>>()?
     };
     transaction.commit()?;
-    Ok(alerts)
+    Ok(Evaluated { open: alerts, events })
 }
 
 #[derive(Deserialize)]
@@ -229,46 +192,37 @@ pub async fn ack(State(state): State<AppState>, Json(request): Json<AckRequest>)
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use hestia_core::Health;
 
-    use hestia_core::{MetricKey, ProviderInfo, ProviderKind, Resource, ResourceId, ResourceKind};
-    use hestia_proto::ProviderSnapshot;
-
+    use super::rules::lab;
     use super::*;
 
-    fn lab(health: Health, cpu: f64) -> Snapshot {
-        let id = ResourceId::new("pve", "vm/101");
-        let info = ProviderInfo { id: "pve".to_owned(), kind: ProviderKind::Compute, label: "Proxmox".to_owned(), adapter: "mock".to_owned(), brand: None };
-        let resource = Resource { id: id.clone(), parent: None, kind: ResourceKind::Vm, name: "k3s-01".to_owned(), health, properties: BTreeMap::new() };
-        let metric = Metric { resource: id, key: MetricKey("cpu".to_owned()), label: "CPU".to_owned(), value: cpu, unit: Unit::Percent, max: None };
-        let provider = ProviderSnapshot { info, health: Health::Healthy, error: None, resources: vec![resource], metrics: vec![metric] };
-        Snapshot { providers: vec![provider], ..Snapshot::default() }
+    fn changes(evaluated: &Evaluated) -> Vec<Change> {
+        evaluated.events.iter().map(|event| event.change).collect()
     }
 
     #[test]
     fn a_problem_opens_once_and_resolves_when_it_ends() -> Result<(), DaemonError> {
         let store = Store::in_memory()?;
-        let open = evaluate(&store, &lab(Health::Down, 20.0), 1)?;
-        assert_eq!(open.len(), 1);
-        assert_eq!(open[0].title, "k3s-01 is down");
-        assert_eq!(evaluate(&store, &lab(Health::Down, 20.0), 2)?, open);
-        assert_eq!(evaluate(&store, &lab(Health::Healthy, 20.0), 3)?.len(), 0);
+        let first = evaluate(&store, &lab(Health::Down, 20.0), 1)?;
+        assert_eq!(first.open.len(), 1);
+        assert_eq!(first.open[0].title, "k3s-01 is down");
+        assert_eq!(changes(&first), [Change::Opened]);
+        let again = evaluate(&store, &lab(Health::Down, 20.0), 2)?;
+        assert_eq!((&again.open, again.events.len()), (&first.open, 0));
+        let fixed = evaluate(&store, &lab(Health::Healthy, 20.0), 3)?;
+        assert_eq!((fixed.open.len(), changes(&fixed)), (0, vec![Change::Resolved]));
         Ok(())
     }
 
     #[test]
-    fn a_reading_warns_then_turns_critical_and_asks_again() -> Result<(), DaemonError> {
+    fn a_reading_turning_critical_asks_again() -> Result<(), DaemonError> {
         let store = Store::in_memory()?;
-        let warned = evaluate(&store, &lab(Health::Healthy, 91.0), 1)?;
-        assert_eq!(warned[0].severity, Severity::Warning);
+        evaluate(&store, &lab(Health::Healthy, 91.0), 1)?;
         store.lock().execute("UPDATE alert SET acknowledged = 1", [])?;
         let worse = evaluate(&store, &lab(Health::Healthy, 97.0), 2)?;
-        assert_eq!((worse[0].severity, worse[0].acknowledged), (Severity::Critical, false));
+        assert_eq!((worse.open[0].severity, worse.open[0].acknowledged), (Severity::Critical, false));
+        assert_eq!(changes(&worse), [Change::Worse]);
         Ok(())
-    }
-
-    #[test]
-    fn calm_readings_raise_nothing() {
-        assert_eq!(problems(&lab(Health::Stopped, 50.0)).len(), 0);
     }
 }

@@ -7,6 +7,7 @@ mod agents;
 mod alerts;
 mod api;
 mod approvals;
+mod channels;
 mod config;
 mod connections;
 mod download;
@@ -17,6 +18,7 @@ mod icons;
 mod import;
 mod manifest;
 mod mcp;
+mod notify;
 mod paths;
 mod poller;
 mod registry;
@@ -123,7 +125,7 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
     let nudge = Arc::new(Notify::new());
     let interval = Duration::from_secs(config.poll.interval_seconds);
 
-    tokio::spawn(poller::run(registry.clone(), store.clone(), Arc::clone(&snapshot), interval, Arc::clone(&nudge)));
+    tokio::spawn(poller::run(registry.clone(), store.clone(), secrets.clone(), Arc::clone(&snapshot), interval, Arc::clone(&nudge)));
 
     let latest = updates::Latest::default();
     if config.updates.check {

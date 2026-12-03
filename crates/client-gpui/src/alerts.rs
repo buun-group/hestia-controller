@@ -19,6 +19,8 @@ pub struct Alerts {
     pub problem: Option<String>,
     /// The open alerts already known, so only a new one shows a toast.
     known: BTreeSet<i64>,
+    /// The open alerts at the last snapshot, to tell which resolved.
+    last: Vec<Alert>,
     /// False until the first snapshot, so alerts open before the window started do not each pop up.
     primed: bool,
 }
@@ -80,11 +82,16 @@ impl Workspace {
     /// is open and something changed.
     pub fn notice_alerts(&mut self, cx: &mut Context<Self>) {
         let now: BTreeSet<i64> = self.snapshot.alerts.iter().map(|alert| alert.id).collect();
-        if self.alerts.primed
-            && let Some(fresh) = self.snapshot.alerts.iter().find(|alert| !alert.acknowledged && !self.alerts.known.contains(&alert.id))
-        {
-            let toast = Toast { text: fresh.title.clone(), detail: Some(fresh.detail.clone()), ok: false };
-            self.toast(toast, cx);
+        let last = std::mem::replace(&mut self.alerts.last, self.snapshot.alerts.clone());
+        if self.alerts.primed {
+            let opened: Vec<Alert> =
+                self.snapshot.alerts.iter().filter(|alert| !alert.acknowledged && !self.alerts.known.contains(&alert.id)).cloned().collect();
+            let resolved: Vec<Alert> = last.into_iter().filter(|alert| !now.contains(&alert.id)).collect();
+            if let Some(fresh) = opened.first() {
+                let toast = Toast { text: fresh.title.clone(), detail: Some(fresh.detail.clone()), ok: false };
+                self.toast(toast, cx);
+            }
+            self.notify_desktop(&opened, &resolved, cx);
         }
         let changed = now != self.alerts.known;
         self.alerts.known = now;

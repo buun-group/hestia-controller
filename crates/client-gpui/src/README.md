@@ -34,6 +34,7 @@ Code here follows:
 | `shells.rs` | SSH logins: the saved ones, the form (new key, key file read once, or password), test, trust the host key, save then open a terminal, forget (two presses). `shells/submit.rs` builds the request and handles test and save |
 | `terminal.rs` | Open terminals: an alacritty grid per session fed by the daemon's stream, sized to its view, reconnect, close, full screen. `terminal/link.rs` opens and reads the stream on the background executor; `terminal/input.rs` keys, paste, copy, scroll, select |
 | `marks.rs` | The icons an owner may choose for a connection or SSH login (brand logos and Phosphor glyphs), by the name the daemon keeps; setting one |
+| `notifications.rs` | Desktop notifications for new alerts while the window is behind others (notify-rust), and the daemon's notification channels: load, test, add, remove |
 | `reveal.rs` | The reveal code: the eye's prompt, the secret on screen for 30 seconds then dropped, Copy, and setting or changing the code in Settings |
 | `history.rs` | The open resource's readings over time: loaded when its page opens or the range (1h, 24h, 7d) changes, and every 30 seconds while open |
 | `palette.rs` | The command palette (Ctrl+K, Cmd+K): every page, resource and command, and the open resource's actions; fuzzy match that favours word starts; arrow keys and Enter |

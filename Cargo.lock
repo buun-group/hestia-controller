@@ -2984,6 +2984,7 @@ dependencies = [
  "gpui-pre-platform",
  "hestia-core",
  "hestia-proto",
+ "notify-rust",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

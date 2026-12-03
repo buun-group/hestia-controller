@@ -86,3 +86,22 @@ fn detached(daemon: &std::path::Path) -> bool {
     }
     command.spawn().is_ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_installed_token_sits_in_the_daemon_data_folder() {
+        // Every test machine has a home folder (or LOCALAPPDATA), so there is always an answer.
+        let path = installed_token_file();
+        assert!(path.is_some_and(|path| path.ends_with("hestia/data/api-token")));
+    }
+
+    #[test]
+    fn a_debug_build_never_starts_a_daemon() {
+        // Tests are debug builds, as `pnpm dev` is: the window must leave the dev daemon to pnpm.
+        assert!(daemon().is_none());
+        assert!(!start_daemon());
+    }
+}

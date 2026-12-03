@@ -1,7 +1,7 @@
 # packaging
 
-What turns a release build into installers. The [release workflow](../.github/workflows/release.yml) runs it for
-every system when a version tag is pushed; this folder and [`Packager.toml`](../Packager.toml) hold its inputs.
+What turns a release build into installers. The [build workflow](../.github/workflows/build.yml) runs it for
+every system for each beta and stable release; this folder and [`Packager.toml`](../Packager.toml) hold its inputs.
 
 ## Contents
 
@@ -36,6 +36,6 @@ cargo install --locked cargo-generate-rpm --version 0.21.1
 cargo generate-rpm -p crates/client-gpui -o pkg/
 ```
 
-A release needs the same version in `Cargo.toml` (`[workspace.package]`) and `Packager.toml`, and a tag of that
-version with a `v` in front; the workflow stops otherwise. The builds are unsigned for now: macOS asks you to
+Releases are automatic (see the README's Releases section): release-please keeps `Cargo.toml` and `Packager.toml` in
+step for stable releases, and a beta's version is stamped in for its build only. The builds are unsigned for now: macOS asks you to
 right-click and Open, Windows SmartScreen to choose More info, then Run anyway.

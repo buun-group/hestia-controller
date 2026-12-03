@@ -81,9 +81,14 @@ fn parts(version: &str) -> Option<(u64, u64, u64)> {
     Some((numbers.next()?.ok()?, numbers.next().unwrap_or(Ok(0)).ok()?, numbers.next().unwrap_or(Ok(0)).ok()?))
 }
 
-/// True when `candidate` is a later version than `current`.
+/// True when `candidate` is a later version than `current`. A stable release is later than a beta of the same
+/// version (`0.3.0` after `0.3.0-beta.2`), so someone on a beta is told once it ships.
 fn newer(candidate: &str, current: &str) -> bool {
-    matches!((parts(candidate), parts(current)), (Some(candidate), Some(current)) if candidate > current)
+    let beta = |version: &str| version.contains('-');
+    match (parts(candidate), parts(current)) {
+        (Some(later), Some(now)) => later > now || (later == now && beta(current) && !beta(candidate)),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -98,5 +103,8 @@ mod tests {
         assert!(!newer("0.1.0", "0.1.0"));
         assert!(!newer("0.0.9", "0.1.0"));
         assert!(!newer("nightly", "0.1.0"));
+        assert!(newer("0.3.0", "0.3.0-beta.2"));
+        assert!(!newer("0.3.0-beta.3", "0.3.0-beta.2"));
+        assert!(!newer("0.2.9", "0.3.0-beta.1"));
     }
 }

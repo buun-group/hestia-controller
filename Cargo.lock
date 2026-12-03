@@ -3006,6 +3006,7 @@ dependencies = [
 name = "hestia-daemon"
 version = "0.2.1"
 dependencies = [
+ "async-trait",
  "axum",
  "clap",
  "getrandom 0.4.3",

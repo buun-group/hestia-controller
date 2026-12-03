@@ -13,9 +13,17 @@ impl Workspace {
         let Some(api) = self.api.clone() else { return };
         let Some(session) = self.terminal_mut(id) else { return };
         session.stage = Stage::Opening;
-        let (shell, grid) = (session.shell.id.clone(), session.grid);
+        let (shell, run, grid) = (session.shell.id.clone(), session.run, session.grid);
         cx.spawn(async move |this, cx| {
-            let opened = cx.background_executor().spawn(async move { api.open_terminal(&shell, grid.cols, grid.rows) }).await;
+            let opened = cx
+                .background_executor()
+                .spawn(async move {
+                    match run {
+                        Some(run) => api.open_run_terminal(run, grid.cols, grid.rows),
+                        None => api.open_terminal(&shell, grid.cols, grid.rows),
+                    }
+                })
+                .await;
             let mut reader = match opened {
                 Ok((reader, writer)) => {
                     let kept = this.update(cx, |this, cx| {

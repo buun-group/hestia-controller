@@ -168,7 +168,16 @@ pub async fn probe(target: &Target) -> Result<String, SshError> {
 /// As [`probe`], or when the machine will not open a shell.
 pub async fn open(target: &Target, size: Size) -> Result<Shell, SshError> {
     let connected = login(target).await?;
-    Shell::start(connected.handle, size).await
+    Shell::start(connected.handle, size, None).await
+}
+
+/// Connects, logs in and runs `command` on a terminal of `size`, such as attaching to a session in a container.
+///
+/// # Errors
+/// As [`probe`], or when the machine will not run it.
+pub async fn open_command(target: &Target, size: Size, command: &str) -> Result<Shell, SshError> {
+    let connected = login(target).await?;
+    Shell::start(connected.handle, size, Some(command)).await
 }
 
 #[cfg(test)]

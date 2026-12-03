@@ -16,7 +16,10 @@ mod shells;
 pub use agents::{AgentInfo, AgentsResponse, Approval, ApprovalStatus, ApprovalsResponse, DecideRequest, NewAgentRequest, NewAgentResponse};
 pub use alerts::{AckRequest, Alert, AlertsResponse, Severity};
 pub use connections::{AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, TestResponse, TrustRequest};
-pub use fleet::{AgentRun, DeviceCode, FleetKey, FleetKeyRequest, FleetResponse, FleetSettings, GithubAccount, GithubLink, RunStatus, Worker};
+pub use fleet::{
+    AgentRun, DeviceCode, EnvironmentRequest, FleetEnvironment, FleetKey, FleetKeyRequest, FleetResponse, FleetSettings, GithubAccount, GithubLink, RunStatus,
+    SessionRequest, Worker,
+};
 use hestia_core::{ActionId, ActionResult, ActionSpec, Health, Metric, ProviderInfo, Resource, ResourceId};
 pub use history::{HISTORY_MAX_HOURS, HistoryRequest, HistoryResponse, Series};
 pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
@@ -96,6 +99,12 @@ pub mod routes {
     pub const FLEET_CANCEL: &str = "/v1/fleet/runs/{id}/cancel";
     /// GitHub sign-in for agents: GET where it stands, POST to start it, DELETE to sign out.
     pub const FLEET_GITHUB: &str = "/v1/fleet/github";
+    /// `POST`: the owner starts an interactive session on a lent machine.
+    pub const FLEET_SESSIONS: &str = "/v1/fleet/sessions";
+    /// `GET` with `Upgrade: hestia-terminal`: attaches to a running session. Query `cols` and `rows`.
+    pub const FLEET_TERMINAL: &str = "/v1/fleet/runs/{id}/terminal";
+    /// `PUT`: keeps or removes a repository's environment.
+    pub const FLEET_ENVIRONMENTS: &str = "/v1/fleet/environments";
     /// GET: open alerts, then the latest resolved.
     pub const ALERTS: &str = "/v1/alerts";
     /// POST: marks one alert, or every open one, seen.

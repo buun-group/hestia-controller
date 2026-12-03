@@ -31,6 +31,10 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<FleetResponse>, A
         git_key: state.secrets.get(super::GIT_SECRET).is_some(),
         runs,
         github: Some(super::github::link(&state).await?),
+        environments: {
+            let store = state.store.clone();
+            blocking(move || super::environments::list(&store)).await?
+        },
     }))
 }
 

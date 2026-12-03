@@ -1,6 +1,7 @@
 # Compute agents
 
-Your Claude can start Claude sub-agents on your other machines through Hestia. Each one runs in a fresh Docker
+Your Claude can start Claude sub-agents on your other machines through Hestia, and you can start your own sessions
+there (see [Sessions](#sessions)). Each one runs in a fresh Docker
 container on a machine you lent, clones a repository, works on its own branch, pushes it and reports back. The thinking
 happens in Anthropic's cloud either way; what moves off your computer is the work the agent does: builds, tests, Docker
 builds, benchmarks. For a Rust workspace that is most of the CPU.
@@ -47,6 +48,34 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
 | `agent_status` | One run now, without waiting |
 | `list_agents` | The latest runs |
 | `cancel_agent` | Stops a run and removes its sandbox; anything it pushed stays |
+
+## Sessions
+
+A session is the same sandbox with you in it: Claude Code runs interactively, and you watch it and talk to it from
+Hestia's window, like a Claude Code cloud session but on your own machines. It works on any Claude plan, with the same
+`claude setup-token` token as agents.
+
+1. Open **Sessions** in the sidebar. Give the repository, optionally a branch to start from and a first message, and
+   pick a machine or leave **Idlest**. Press **Start session**.
+2. The sandbox clones the repository onto `hestia/agent-<id>`, runs the repository's setup, and starts Claude Code in
+   a tmux session. Once it runs, the window opens it in a terminal tab.
+3. Type to Claude as you would locally. Close the tab whenever you like: the session keeps working in its sandbox, and
+   **Open** on the Sessions page attaches again, on this computer or another one with the window.
+4. Type `/exit` in Claude when you are done. The sandbox commits anything left, pushes the branch and ends. **Stop**
+   ends it without pushing. It also ends at the longest run.
+
+The window attaches through the daemon: over SSH (`docker exec`) for a machine you lent, or the Docker socket for this
+one. The window never holds a key, and every open and leave is in the audit log.
+
+## Environments
+
+An environment is what a sandbox gets for one repository, for agents and sessions alike. Keep one at the bottom of the
+Sessions page:
+
+- **Setup command**, such as `pnpm install`, runs in the clone before Claude starts. A repository's own
+  `.hestia/setup.sh` runs after it, so setup can also live in the repository.
+- **Variables** as `KEY=VALUE`, separated by spaces. Their values are sealed in the daemon's `secrets.json` and only the
+  names come back. Leave the field blank to keep the saved values while you change the setup command.
 
 ## Limits and safety
 

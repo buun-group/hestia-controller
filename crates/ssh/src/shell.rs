@@ -51,10 +51,13 @@ fn failed(error: &russh::Error) -> SshError {
 
 impl Shell {
     /// Opens a session channel on `handle`, asks for a terminal of `size`, and starts the login shell.
-    pub(crate) async fn start(handle: client::Handle<Checker>, size: Size) -> Result<Self, SshError> {
+    pub(crate) async fn start(handle: client::Handle<Checker>, size: Size, command: Option<&str>) -> Result<Self, SshError> {
         let channel = handle.channel_open_session().await.map_err(|error| failed(&error))?;
         channel.request_pty(false, TERM, u32::from(size.cols), u32::from(size.rows), 0, 0, &[]).await.map_err(|error| failed(&error))?;
-        channel.request_shell(false).await.map_err(|error| failed(&error))?;
+        match command {
+            Some(command) => channel.exec(false, command).await.map_err(|error| failed(&error))?,
+            None => channel.request_shell(false).await.map_err(|error| failed(&error))?,
+        }
         let (reader, writer) = channel.split();
         Ok(Self { handle, reader, writer })
     }

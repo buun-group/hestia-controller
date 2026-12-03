@@ -47,6 +47,8 @@ pub enum Selection {
     Alerts,
     /// Every resource doing work now, such as a busy CI runner.
     Jobs,
+    /// Interactive Claude sessions on lent machines, and agents working alone.
+    Sessions,
     /// An open terminal, by its id.
     Terminal(u64),
 }
@@ -101,6 +103,8 @@ pub struct Workspace {
     pub notifications: crate::notifications::Notifications,
     /// Compute agents: the settings section's state.
     pub fleet: crate::fleet::Fleet,
+    /// The Sessions page.
+    pub sessions: crate::sessions::Sessions,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
@@ -169,6 +173,7 @@ impl Workspace {
             alerts: crate::alerts::Alerts::default(),
             notifications: crate::notifications::Notifications::default(),
             fleet: crate::fleet::Fleet::default(),
+            sessions: crate::sessions::Sessions::default(),
             focus,
             _refresh: refresh,
             _activation: activation,

@@ -13,7 +13,7 @@ const LISTED: u32 = 50;
 /// The longest report kept.
 const MAX_REPORT: usize = 8000;
 
-const COLUMNS: &str = "id, provider, repo, branch, task, requested_by, status, started_at, finished_at, exit_code, pushed, commits, report";
+const COLUMNS: &str = "id, provider, repo, branch, task, requested_by, status, started_at, finished_at, exit_code, pushed, commits, report, interactive";
 
 fn status_text(status: RunStatus) -> &'static str {
     match status {
@@ -50,6 +50,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<AgentRun> {
         pushed: row.get(10)?,
         commits: row.get(11)?,
         report: row.get(12)?,
+        interactive: row.get(13)?,
     })
 }
 
@@ -82,6 +83,8 @@ pub struct NewRun<'a> {
     pub task: &'a str,
     /// Who asked.
     pub requested_by: &'a str,
+    /// True for an interactive session.
+    pub interactive: bool,
 }
 
 /// Records a run as preparing, names its branch after its id, and answers it.
@@ -92,8 +95,8 @@ pub fn insert(store: &Store, run: &NewRun<'_>) -> Result<AgentRun, DaemonError> 
     let id = {
         let connection = store.lock();
         connection.execute(
-            "INSERT INTO agent_run (provider, repo, branch, task, requested_by, status, started_at) VALUES (?1, ?2, '', ?3, ?4, 'preparing', ?5)",
-            params![run.provider, run.repo, run.task, run.requested_by, to_sql_ms(poller::now_ms())],
+            "INSERT INTO agent_run (provider, repo, branch, task, requested_by, status, started_at, interactive) VALUES (?1, ?2, '', ?3, ?4, 'preparing', ?5, ?6)",
+            params![run.provider, run.repo, run.task, run.requested_by, to_sql_ms(poller::now_ms()), run.interactive],
         )?;
         let id = connection.last_insert_rowid();
         connection.execute("UPDATE agent_run SET branch = ?1 WHERE id = ?2", params![super::branch(id), id])?;
@@ -176,7 +179,8 @@ mod tests {
     #[test]
     fn a_run_is_named_kept_and_ended_once() -> Result<(), DaemonError> {
         let store = Store::in_memory()?;
-        let run = insert(&store, &NewRun { provider: "box", repo: "https://github.com/me/app", task: "Fix the tests", requested_by: "Claude" })?;
+        let run =
+            insert(&store, &NewRun { provider: "box", repo: "https://github.com/me/app", task: "Fix the tests", requested_by: "Claude", interactive: false })?;
         assert_eq!(run.status, RunStatus::Preparing);
         assert_eq!(run.branch, format!("hestia/agent-{}", run.id));
         assert!(set_status(&store, run.id, RunStatus::Running)?);

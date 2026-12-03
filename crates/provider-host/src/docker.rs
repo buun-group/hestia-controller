@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use hestia_core::{ProviderError, Result, Room, SANDBOX_PREFIX, SandboxSpec, SandboxState, Sandboxes};
+use hestia_core::{ProviderError, Result, Room, SANDBOX_PREFIX, SandboxSpec, SandboxState, Sandboxes, TermReader, TermWriter};
 
 use crate::{HostProvider, Source, keyprint, map};
 
@@ -150,6 +150,10 @@ impl Sandboxes for HostProvider {
         }
         self.script(format!("docker rm -f {name} >/dev/null 2>&1 || true\n"), QUICK).await.map(drop)
     }
+
+    async fn attach(&self, name: &str, cols: u16, rows: u16) -> Result<(Box<dyn TermReader>, Box<dyn TermWriter>)> {
+        self.open_session(name, cols, rows).await
+    }
 }
 
 /// Runs `script` with `sh -s` on this machine.
@@ -174,7 +178,7 @@ fn read_state(text: &str) -> SandboxState {
 }
 
 /// A sandbox name Hestia made: the prefix, then lowercase letters, digits and dashes.
-fn safe_name(name: &str) -> bool {
+pub(crate) fn safe_name(name: &str) -> bool {
     name.strip_prefix(SANDBOX_PREFIX).is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
 }
 

@@ -12,6 +12,7 @@ name = "controllerd"
 path = "src/main.rs"
 
 [dependencies]
+async-trait.workspace = true
 axum.workspace = true
 clap.workspace = true
 getrandom.workspace = true

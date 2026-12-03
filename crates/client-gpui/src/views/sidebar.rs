@@ -170,6 +170,7 @@ fn list(workspace: &Workspace, theme: &Theme, rail: bool, cx: &mut Context<Works
             })
             .on_click(cx.listener(|this, _, _, cx| this.select_jobs(cx))),
     );
+    list = sessions(workspace, theme, rail, list, cx);
     list = terminals(workspace, theme, rail, list, cx);
 
     for family in FAMILIES {
@@ -194,6 +195,27 @@ fn list(workspace: &Workspace, theme: &Theme, rail: bool, cx: &mut Context<Works
         }
     }
     list
+}
+
+/// The Sessions row, with how many are running.
+fn sessions(workspace: &Workspace, theme: &Theme, rail: bool, list: Stateful<Div>, cx: &mut Context<Workspace>) -> Stateful<Div> {
+    let sessions_selected = workspace.selection == Selection::Sessions;
+    let live = workspace.sessions_running();
+    list.child(
+        row(theme, "sessions", sessions_selected, rail)
+            .relative()
+            .when(rail, |row| row.tooltip(tip(copy::SESSIONS)))
+            .child(icon(Icon::Terminal, ICON_SM, if sessions_selected { theme.text_primary } else { theme.text_muted }))
+            .when(!rail, |row| row.child(div().flex_1().child(copy::SESSIONS)))
+            .when(live > 0, |row| {
+                if rail {
+                    row.child(dot(theme.success).absolute().top(px(6.0)).right(px(8.0)))
+                } else {
+                    row.child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme.success).child(live.to_string()))
+                }
+            })
+            .on_click(cx.listener(|this, _, window, cx| this.select_sessions(window, cx))),
+    )
 }
 
 /// The open terminals, under their own heading, when there are any.

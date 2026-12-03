@@ -9,6 +9,7 @@ mod confirm;
 mod connections;
 mod detail;
 mod devices;
+mod environments;
 mod fleet;
 mod footer;
 mod frame;
@@ -22,6 +23,7 @@ mod offline;
 mod overview;
 pub mod palette;
 mod saved;
+mod sessions;
 mod settings;
 mod shells;
 pub(crate) mod sidebar;
@@ -172,6 +174,7 @@ impl Workspace {
             Selection::Connections => connections::render(self, theme, cx).into_any_element(),
             Selection::Alerts => alerts::render(self, theme, cx).into_any_element(),
             Selection::Jobs => jobs::render(self, theme, cx).into_any_element(),
+            Selection::Sessions => sessions::render(self, theme, cx).into_any_element(),
         }
     }
 

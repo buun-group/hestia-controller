@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use hestia_core::{ActionId, ActionSpec, Candidate, Need, Provider, ResourceId, SandboxSpec, place};
+use hestia_core::{ActionId, ActionSpec, Need, Provider, ResourceId, SandboxSpec, place};
 use hestia_proto::{AgentRun, Approval, FleetSettings, RunStatus};
 use serde::{Deserialize, Serialize};
 
@@ -29,8 +29,8 @@ const MAX_TASK: usize = 20_000;
 const MAX_REPO: usize = 300;
 /// Seconds in a minute.
 const MINUTE: u64 = 60;
-/// MiB in a GiB, for the words an agent reads.
-const MIB_PER_GIB: f64 = 1024.0;
+/// The sandbox mode for an interactive session.
+const SESSION_MODE: &str = "session";
 
 /// What went wrong, in words for the agent or the owner.
 #[derive(Debug, thiserror::Error)]
@@ -68,6 +68,9 @@ pub struct Ask {
     /// Why, for the audit log and an approval.
     #[serde(default)]
     pub reason: String,
+    /// True for an interactive session the owner attaches to; only the owner's API sets it.
+    #[serde(skip)]
+    pub interactive: bool,
 }
 
 /// What came of an ask.
@@ -101,10 +104,10 @@ pub async fn spawn(state: &AppState, ask: &Ask, who: &str, may_file: bool) -> Re
         return file(state, ask, who, &settings).await.map(Spawned::Filed);
     }
 
-    let candidates = candidates(state, &settings, &live).await;
+    let candidates = super::place::candidates(state, &settings, &live).await;
     let need = Need { cpus: settings.cpus, memory_mib: settings.memory_mib };
     let Some(chosen) = place(&candidates, need, ask.machine.as_deref()) else {
-        return Err(FleetError::NoRoom(no_room(&candidates, need, ask.machine.as_deref())));
+        return Err(FleetError::NoRoom(super::place::no_room(&candidates, need, ask.machine.as_deref())));
     };
     let provider_id = chosen.provider.clone();
     let Some(provider) = state.providers.owner(&provider_id) else {
@@ -112,10 +115,13 @@ pub async fn spawn(state: &AppState, ask: &Ask, who: &str, may_file: bool) -> Re
     };
 
     let store = state.store.clone();
-    let (repo, task, by, at) = (ask.repo.clone(), ask.task.clone(), who.to_owned(), provider_id.clone());
-    let run = blocking(move || runs::insert(&store, &NewRun { provider: &at, repo: &repo, task: &task, requested_by: &by })).await?;
-    audit(state, who, &provider_id, SPAWN_ACTION, &format!("Started agent run {} on {}: {}", run.id, run.branch, first_line(&ask.task))).await;
+    let (repo, task, by, at, interactive) = (ask.repo.clone(), ask.task.clone(), who.to_owned(), provider_id.clone(), ask.interactive);
+    let run = blocking(move || runs::insert(&store, &NewRun { provider: &at, repo: &repo, task: &task, requested_by: &by, interactive })).await?;
+    let kind = if ask.interactive { "session" } else { "agent run" };
+    audit(state, who, &provider_id, SPAWN_ACTION, &format!("Started {kind} {} on {}: {}", run.id, run.branch, first_line(&ask.task))).await;
 
+    let (store, secrets, repo) = (state.store.clone(), state.secrets.clone(), ask.repo.clone());
+    let (setup, vars) = blocking(move || super::environments::for_repo(&store, &secrets, &repo)).await?;
     let mut env = vec![
         ("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), claude),
         ("GH_TOKEN".to_owned(), git),
@@ -126,6 +132,13 @@ pub async fn spawn(state: &AppState, ask: &Ask, who: &str, may_file: bool) -> Re
     if let Some(base) = &ask.base {
         env.push(("HESTIA_BASE".to_owned(), base.clone()));
     }
+    if ask.interactive {
+        env.push(("HESTIA_MODE".to_owned(), SESSION_MODE.to_owned()));
+    }
+    if !setup.is_empty() {
+        env.push(("HESTIA_SETUP_B64".to_owned(), super::base64(&setup)));
+    }
+    env.extend(vars);
     let spec = SandboxSpec {
         name: super::sandbox(run.id),
         image: super::image(),
@@ -190,44 +203,6 @@ pub async fn cancel(state: &AppState, id: i64, who: &str) -> Result<AgentRun, Fl
     blocking(move || runs::get(&store, id)).await?.ok_or_else(|| FleetError::Internal(format!("agent run {id} vanished")))
 }
 
-/// Every machine lent to agents, with its room now and the runs Hestia has on it.
-async fn candidates(state: &AppState, settings: &FleetSettings, live: &[AgentRun]) -> Vec<Candidate> {
-    let mut out = Vec::with_capacity(settings.workers.len());
-    for worker in &settings.workers {
-        let running = u32::try_from(live.iter().filter(|run| run.provider == worker.provider).count()).unwrap_or(u32::MAX);
-        let provider = state.providers.owner(&worker.provider);
-        let room = match provider.as_ref().and_then(|provider| provider.sandboxes()) {
-            Some(sandboxes) => sandboxes.room().await.ok(),
-            None => None,
-        };
-        out.push(Candidate { provider: worker.provider.clone(), room, running, max: worker.max });
-    }
-    out
-}
-
-/// Why no machine took the ask, machine by machine.
-fn no_room(candidates: &[Candidate], need: Need, asked: Option<&str>) -> String {
-    let lines: Vec<String> = candidates
-        .iter()
-        .filter(|candidate| asked.is_none_or(|asked| candidate.provider == asked))
-        .map(|candidate| match candidate.room {
-            None => format!("{} did not answer or cannot start sandboxes", candidate.provider),
-            Some(_) if candidate.running >= candidate.max => format!("{} already runs {} of its {}", candidate.provider, candidate.running, candidate.max),
-            Some(room) => format!(
-                "{} has {:.1} free cores and {:.1} GiB free",
-                candidate.provider,
-                f64::from(room.cores) * (100.0 - room.cpu_used).max(0.0) / 100.0,
-                f64::from(u32::try_from(room.memory_free_mib).unwrap_or(u32::MAX)) / MIB_PER_GIB
-            ),
-        })
-        .collect();
-    let want = format!("Each agent needs {} cores and {:.1} GiB.", need.cpus, f64::from(need.memory_mib) / MIB_PER_GIB);
-    if lines.is_empty() {
-        return format!("No machine called {:?} is lent to agents. Call list_compute for the machines.", asked.unwrap_or_default());
-    }
-    format!("No machine has room now. {want} {}. Try again later, or ask for a smaller task.", lines.join("; "))
-}
-
 /// Files the ask as an approval the owner answers in the app.
 async fn file(state: &AppState, ask: &Ask, who: &str, settings: &FleetSettings) -> Result<Approval, FleetError> {
     let payload = serde_json::json!({ PAYLOAD_KEY: ask }).to_string();
@@ -252,7 +227,7 @@ async fn file(state: &AppState, ask: &Ask, who: &str, settings: &FleetSettings) 
 /// Refuses an ask that cannot work.
 fn check(ask: &Ask) -> Result<(), FleetError> {
     let invalid = |reason: &str| Err(FleetError::Invalid(reason.to_owned()));
-    if ask.task.trim().is_empty() {
+    if ask.task.trim().is_empty() && !ask.interactive {
         return invalid("task is required: a full brief, since the agent knows nothing else.");
     }
     if ask.task.chars().count() > MAX_TASK {
@@ -285,7 +260,7 @@ async fn end(state: &AppState, id: i64, status: RunStatus, report: &str) {
 }
 
 /// Writes an audit line for `who` on `provider`'s machine.
-async fn audit(state: &AppState, who: &str, provider: &str, action: &str, message: &str) {
+pub(super) async fn audit(state: &AppState, who: &str, provider: &str, action: &str, message: &str) {
     let store = state.store.clone();
     let (who, resource, action, message) = (who.to_owned(), ResourceId::new(provider, "host"), ActionId(action.to_owned()), message.to_owned());
     let written = blocking(move || {
@@ -313,7 +288,7 @@ mod tests {
     use super::*;
 
     fn ask(repo: &str) -> Ask {
-        Ask { task: "Fix the failing tests.".to_owned(), repo: repo.to_owned(), base: None, machine: None, reason: String::new() }
+        Ask { task: "Fix the failing tests.".to_owned(), repo: repo.to_owned(), base: None, machine: None, reason: String::new(), interactive: false }
     }
 
     #[test]

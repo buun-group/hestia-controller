@@ -18,4 +18,4 @@ pub use job::{Job, JobKind, rfc3339_ms};
 pub use metric::{Metric, MetricKey, Unit};
 pub use provider::{Provider, ProviderId, ProviderInfo, ProviderKind};
 pub use resource::{Health, Inventory, Resource, ResourceId, ResourceKind};
-pub use sandbox::{Candidate, Need, Room, SANDBOX_PREFIX, SandboxSpec, SandboxState, Sandboxes, place};
+pub use sandbox::{Candidate, Need, Room, SANDBOX_PREFIX, SandboxSpec, SandboxState, Sandboxes, TermOutput, TermReader, TermWriter, place};

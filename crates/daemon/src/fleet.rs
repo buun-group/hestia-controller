@@ -8,10 +8,16 @@
 //! - `tools.rs`: the MCP tools.
 //! - `routes.rs`: the owner's API for the limits and the keys.
 //! - `github.rs`: signing in to GitHub (device flow) for the git token.
+//! - `place.rs`: which machines may take a run.
+//! - `attach.rs`: the owner's interactive sessions and their terminal stream.
+//! - `environments.rs`: each repository's setup command and variables.
 
 pub mod account;
+pub mod attach;
+pub mod environments;
 pub mod github;
 mod oauth;
+mod place;
 pub mod routes;
 pub mod runs;
 pub mod spawn;

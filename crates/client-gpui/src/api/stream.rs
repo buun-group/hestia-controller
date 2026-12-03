@@ -90,12 +90,23 @@ impl ApiClient {
     /// # Errors
     /// When the daemon cannot be reached, is not on plain HTTP, or the machine refuses.
     pub fn open_terminal(&self, id: &str, cols: u16, rows: u16) -> Result<(TerminalReader, TerminalWriter), ClientError> {
+        self.open_stream(&routes::TERMINAL.replace("{id}", id), cols, rows)
+    }
+
+    /// Attaches to running session `id`, `cols` by `rows`.
+    ///
+    /// # Errors
+    /// When the daemon cannot be reached, is not on plain HTTP, or the session is not running.
+    pub fn open_run_terminal(&self, id: i64, cols: u16, rows: u16) -> Result<(TerminalReader, TerminalWriter), ClientError> {
+        self.open_stream(&routes::FLEET_TERMINAL.replace("{id}", &id.to_string()), cols, rows)
+    }
+
+    fn open_stream(&self, path: &str, cols: u16, rows: u16) -> Result<(TerminalReader, TerminalWriter), ClientError> {
         let authority = self.base.strip_prefix(PLAIN).ok_or_else(|| ClientError::Refused(crate::copy::TERMINAL_NEEDS_HTTP.to_owned()))?;
         let address = authority.to_socket_addrs().ok().and_then(|mut found| found.next()).ok_or_else(|| self.unreachable())?;
         let mut stream = TcpStream::connect_timeout(&address, TIMEOUT).map_err(|_| self.unreachable())?;
         let _ = stream.set_nodelay(true);
         stream.set_read_timeout(Some(DEVICE_TIMEOUT)).map_err(|_| self.unreachable())?;
-        let path = routes::TERMINAL.replace("{id}", id);
         let request = format!(
             "GET {path}?cols={cols}&rows={rows} HTTP/1.1\r\nHost: {authority}\r\nAuthorization: {}\r\n{ACTOR}: {ACTOR_NAME}\r\nConnection: upgrade\r\nUpgrade: {}\r\n\r\n",
             self.bearer(),

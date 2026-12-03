@@ -41,6 +41,7 @@ Code here follows:
 | `reveal.rs` | The reveal code: the eye's prompt, the secret on screen for 30 seconds then dropped, Copy, and setting or changing the code in Settings |
 | `history.rs` | The open resource's readings over time: loaded when its page opens or the range (1h, 24h, 7d) changes, and every 30 seconds while open |
 | `palette.rs` | The command palette (Ctrl+K, Cmd+K): every page, resource and command, and the open resource's actions; fuzzy match that favours word starts; arrow keys and Enter |
+| `sessions.rs` | Sessions: starting one, watching where they stand while the page shows, opening a running one in a terminal tab, keeping environments; the sidebar's count |
 | `jobs.rs` | Active jobs: every resource whose `job` is set, with its machine and its CPU and memory readings, longest running first; the sidebar's count |
 | `alerts.rs` | Alerts: the open ones from each snapshot (the sidebar's count), a toast for a new one, the alerts page's list, Mark seen |
 | `updater.rs` | Updates: checks the chosen channel (Stable, or Beta too) on connecting and every 12 hours or on Check now; Install has the daemon download and verify the installer, then opens it; the pop-up's dismissal per version; toasts |

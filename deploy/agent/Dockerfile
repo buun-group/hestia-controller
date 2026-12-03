@@ -4,7 +4,7 @@
 FROM node:22.23.5-bookworm-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config libssl-dev python3 \
+ && apt-get install -y --no-install-recommends ca-certificates curl git tmux build-essential pkg-config libssl-dev python3 \
  && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g --no-fund --no-audit @anthropic-ai/claude-code@2.1.332

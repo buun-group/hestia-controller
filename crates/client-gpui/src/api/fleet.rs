@@ -1,7 +1,9 @@
 //! Compute agents: read the limits, the runs and whether the keys are set; change the limits; send a key once; stop a
 //! run. A key goes to the daemon and no answer carries it back.
 
-use hestia_proto::{AUTHORIZATION, AgentRun, FleetKeyRequest, FleetResponse, FleetSettings, GithubLink, routes};
+use hestia_proto::{
+    AUTHORIZATION, AgentRun, EnvironmentRequest, FleetEnvironment, FleetKeyRequest, FleetResponse, FleetSettings, GithubLink, SessionRequest, routes,
+};
 
 use super::{ApiClient, ClientError, read, read_empty};
 
@@ -37,6 +39,22 @@ impl ApiClient {
     pub fn cancel_run(&self, id: i64) -> Result<AgentRun, ClientError> {
         let route = routes::FLEET_CANCEL.replace("{id}", &id.to_string());
         read(self.agent.post(self.url(&route)).header(AUTHORIZATION, self.bearer()).send_empty().map_err(|_| self.unreachable())?)
+    }
+
+    /// Starts an interactive session.
+    ///
+    /// # Errors
+    /// When the daemon cannot be reached, or no machine has room, saying why.
+    pub fn start_session(&self, request: &SessionRequest) -> Result<AgentRun, ClientError> {
+        read(self.agent.post(self.url(routes::FLEET_SESSIONS)).header(AUTHORIZATION, self.bearer()).send_json(request).map_err(|_| self.unreachable())?)
+    }
+
+    /// Keeps or removes a repository's environment; answers them all.
+    ///
+    /// # Errors
+    /// When the daemon cannot be reached or refuses it, saying why.
+    pub fn set_environment(&self, request: &EnvironmentRequest) -> Result<Vec<FleetEnvironment>, ClientError> {
+        read(self.agent.put(self.url(routes::FLEET_ENVIRONMENTS)).header(AUTHORIZATION, self.bearer()).send_json(request).map_err(|_| self.unreachable())?)
     }
 
     /// Where GitHub sign-in stands.

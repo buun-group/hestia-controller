@@ -15,6 +15,9 @@ Governed by the [core standards](../../../../.standards/docs/standards/core/inde
 | `spawn.rs` | Checking an ask, placing it on the idlest machine that fits, recording it and its audit line, building the image and starting the sandbox in the background; over the cap, an approval; stopping a run |
 | `watch.rs` | Following live runs to their end, reading the report and the `HESTIA_RESULT` line, removing the sandbox; what a running agent said last |
 | `tools.rs` | The MCP tools: `list_compute`, `spawn_agent`, `wait_agent`, `agent_status`, `list_agents`, `cancel_agent` |
+| `place.rs` | Which lent machines may take a run, idlest first, and why none can |
+| `attach.rs` | Sessions: starting an interactive one for the owner, and the terminal stream that attaches the window to it, audited on open and leave |
+| `environments.rs` | Each repository's environment: a setup command and variables, values sealed in `secrets.json` as `fleet:env:<repo>`, handed to its sandboxes |
 | `github.rs` | Sign in with GitHub (device flow): asks GitHub for a code, waits for the owner to enter it, keeps the token as the git token and the account (login, organisations) in `github_account`; signing out forgets both |
 | `oauth.rs` | GitHub's side of the device flow: ask for a code, poll for the token, read the login and organisations |
 | `account.rs` | The `github_account` table: who the git token belongs to, when it came from signing in |

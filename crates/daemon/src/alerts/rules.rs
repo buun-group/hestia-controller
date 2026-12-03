@@ -111,7 +111,16 @@ pub fn lab(health: Health, cpu: f64) -> Snapshot {
 
     let id = ResourceId::new("pve", "vm/101");
     let info = ProviderInfo { id: "pve".to_owned(), kind: ProviderKind::Compute, label: "Proxmox".to_owned(), adapter: "mock".to_owned(), brand: None };
-    let resource = Resource { id: id.clone(), parent: None, kind: ResourceKind::Vm, name: "k3s-01".to_owned(), health, properties: BTreeMap::new() };
+    let resource = Resource {
+        id: id.clone(),
+        parent: None,
+        kind: ResourceKind::Vm,
+        name: "k3s-01".to_owned(),
+        health,
+        brand: None,
+        job: None,
+        properties: BTreeMap::new(),
+    };
     let metric = Metric { resource: id, key: MetricKey("cpu".to_owned()), label: "CPU".to_owned(), value: cpu, unit: Unit::Percent, max: None };
     let provider = ProviderSnapshot { info, health: Health::Healthy, error: None, resources: vec![resource], metrics: vec![metric] };
     Snapshot { providers: vec![provider], ..Snapshot::default() }

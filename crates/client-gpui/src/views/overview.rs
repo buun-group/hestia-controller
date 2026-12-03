@@ -9,7 +9,7 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::format;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, button_primary, card, card_heading, gauge, gauge_ink, health_pill, icon, mono};
+use crate::views::kit::{ICON_SM, button_primary, card, card_heading, gauge, gauge_ink, health_pill, icon, metric_label, mono};
 use crate::views::sidebar::family_rank;
 use crate::workspace::Workspace;
 
@@ -122,14 +122,11 @@ fn provider_card(theme: &Theme, provider: &ProviderSnapshot, cx: &mut Context<Wo
 /// One reading: label and value, with a gauge when it has a most.
 pub fn reading(theme: &Theme, metric: &Metric) -> Div {
     let value = metric.max.map_or_else(|| format::metric(metric.value, metric.unit), |max| format::of(metric.value, max, metric.unit));
-    let mut block = div().flex().flex_col().gap(px(6.0)).child(
-        div()
-            .flex()
-            .justify_between()
-            .text_sm()
-            .child(div().text_color(theme.text_muted).child(metric.label.clone()))
-            .child(mono(value).text_color(theme.text_primary)),
-    );
+    let mut block = div()
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .child(div().flex().justify_between().text_sm().child(metric_label(theme, metric)).child(mono(value).text_color(theme.text_primary)));
     if let Some(max) = metric.max {
         let fraction = format::fraction(metric.value, max);
         // A count of a whole, such as pods ready or runners online, is not usage: full is good, not a warning.

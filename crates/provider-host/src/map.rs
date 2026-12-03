@@ -4,16 +4,23 @@
 
 use std::collections::BTreeMap;
 
-use hestia_core::{Health, Metric, MetricKey, Resource, ResourceId, ResourceKind, Unit};
+use hestia_core::{Health, Job, JobKind, Metric, MetricKey, Resource, ResourceId, ResourceKind, Unit, rfc3339_ms};
 
 use crate::parse::Reading;
 
 /// The machine's own id.
 pub const HOST: &str = "host";
+/// The logo of a machine whose distribution Hestia has no logo for.
+pub const LINUX_BRAND: &str = "linux";
 /// A percent's whole.
 const PERCENT: f64 = 100.0;
 /// Container names that mark a CI runner.
 const RUNNER_MARKS: [&str; 2] = ["runner", "actions"];
+/// The logos of a container and of a runner container.
+const DOCKER_BRAND: &str = "docker";
+const GITHUB_BRAND: &str = "github";
+/// The CPU, as a percent of one thread, above which a runner container counts as running a job.
+const BUSY_CPU: f64 = 5.0;
 
 fn count(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
@@ -48,6 +55,8 @@ fn resource(provider: &str, local: &str, parent: Option<&str>, kind: ResourceKin
         name: name.to_owned(),
         health,
         properties: facts.into_iter().filter(|(_, value)| !value.is_empty()).map(|(key, value)| (key.to_owned(), value)).collect::<BTreeMap<_, _>>(),
+        brand: None,
+        job: None,
     }
 }
 
@@ -81,7 +90,9 @@ pub fn resources(provider: &str, reading: &Reading) -> Vec<Resource> {
         ("Load", format!("{:.2} {:.2} {:.2}", reading.load.0, reading.load.1, reading.load.2)),
         ("Containers", if reading.containers.is_empty() { String::new() } else { reading.containers.len().to_string() }),
     ];
-    let mut out = vec![resource(provider, HOST, None, ResourceKind::Host, name, Health::Healthy, facts)];
+    let mut machine = resource(provider, HOST, None, ResourceKind::Host, name, Health::Healthy, facts);
+    machine.brand = Some(distro_brand(&reading.distro).to_owned());
+    let mut out = vec![machine];
     for disk in &reading.disks {
         out.push(resource(
             provider,
@@ -95,18 +106,37 @@ pub fn resources(provider: &str, reading: &Reading) -> Vec<Resource> {
     }
     for container in &reading.containers {
         let lower = container.name.to_ascii_lowercase();
-        let role = if RUNNER_MARKS.iter().any(|mark| lower.contains(mark)) { "CI runner".to_owned() } else { String::new() };
-        out.push(resource(
+        let runner = RUNNER_MARKS.iter().any(|mark| lower.contains(mark));
+        let role = if runner { "CI runner".to_owned() } else { String::new() };
+        let mut row = resource(
             provider,
             &container_local(&container.name),
             Some(HOST),
             ResourceKind::Container,
             &container.name,
             Health::Healthy,
-            vec![("State", "Running".to_owned()), ("Role", role)],
-        ));
+            vec![("State", "Running".to_owned()), ("Role", role), ("Started", container.started.clone())],
+        );
+        row.brand = Some(if runner { GITHUB_BRAND } else { DOCKER_BRAND }.to_owned());
+        // An idle runner waits at almost no CPU; one at work is busy, so that is when it counts as a job.
+        if runner && container.cpu >= BUSY_CPU {
+            row.job = Some(Job { kind: JobKind::Ci, started_ms: rfc3339_ms(&container.started), machine: None });
+        }
+        out.push(row);
     }
     out
+}
+
+/// The logo for a distribution's os-release id: its own when Hestia has it, Tux otherwise.
+#[must_use]
+pub fn distro_brand(distro: &str) -> &'static str {
+    match distro {
+        "ubuntu" => "ubuntu",
+        "arch" | "archarm" => "archlinux",
+        "alpine" => "alpinelinux",
+        "raspbian" => "raspberrypi",
+        _ => LINUX_BRAND,
+    }
 }
 
 fn reading(provider: &str, local: &str, key: &str, label: &str, value: f64, unit: Unit, max: Option<f64>) -> Metric {
@@ -189,6 +219,11 @@ mod tests {
         assert_eq!(tree.first().map(|resource| resource.kind), Some(ResourceKind::Host));
         let runner = tree.iter().find(|resource| resource.name == "buun-runner-1");
         assert_eq!(runner.and_then(|resource| resource.properties.get("Role")).map(String::as_str), Some("CI runner"));
+        assert_eq!(runner.and_then(|resource| resource.brand.as_deref()), Some("github"));
+        assert_eq!(runner.and_then(|resource| resource.job.as_ref()).and_then(|job| job.started_ms), Some(1_796_292_000_123));
+        let idle = tree.iter().find(|resource| resource.name == "buun-runner-2");
+        assert_eq!(idle.map(|resource| resource.job.is_none()), Some(true));
+        assert_eq!(tree.first().and_then(|resource| resource.brand.as_deref()), Some("ubuntu"));
     }
 
     #[test]

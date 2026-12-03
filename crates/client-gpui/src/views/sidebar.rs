@@ -127,6 +127,23 @@ fn list(workspace: &Workspace, theme: &Theme, rail: bool, cx: &mut Context<Works
             })
             .on_click(cx.listener(|this, _, _, cx| this.select_alerts(cx))),
     );
+    let jobs_selected = workspace.selection == Selection::Jobs;
+    let running = workspace.jobs_running();
+    list = list.child(
+        row(theme, "jobs", jobs_selected, rail)
+            .relative()
+            .when(rail, |row| row.tooltip(tip(copy::JOBS)))
+            .child(icon(Icon::Runner, ICON_SM, if jobs_selected { theme.text_primary } else { theme.text_muted }))
+            .when(!rail, |row| row.child(div().flex_1().child(copy::JOBS)))
+            .when(running > 0, |row| {
+                if rail {
+                    row.child(dot(theme.success).absolute().top(px(6.0)).right(px(8.0)))
+                } else {
+                    row.child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme.success).child(running.to_string()))
+                }
+            })
+            .on_click(cx.listener(|this, _, _, cx| this.select_jobs(cx))),
+    );
     list = terminals(workspace, theme, rail, list, cx);
 
     for family in FAMILIES {
@@ -245,7 +262,7 @@ fn resource_row(workspace: &Workspace, theme: &Theme, tree_row: &Row<'_>, cx: &m
     row(theme, group_name.clone(), selected, false)
         .group(group_name.clone())
         .pl(px(ROW_INSET + f32::from(tree_row.depth) * INDENT))
-        .child(icon(kind_icon(resource.kind), ICON_SM, if selected { theme.text_primary } else { theme.text_muted }))
+        .child(brand_mark(theme, resource.brand.as_deref(), kind_icon(resource.kind), ICON_SM, if selected { theme.text_primary } else { theme.text_muted }))
         .child(div().flex_1().truncate().child(resource.name.clone()))
         .children(attention(theme, resource.health))
         .when(tree_row.has_children, |row| {

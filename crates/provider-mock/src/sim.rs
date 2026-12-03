@@ -43,6 +43,8 @@ impl<'a> Node<'a> {
             name: self.name.to_owned(),
             health: self.health,
             properties: properties.iter().map(|&(key, value)| (key.to_owned(), value.to_owned())).collect::<BTreeMap<_, _>>(),
+            brand: None,
+            job: None,
         }
     }
 }

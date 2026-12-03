@@ -6,12 +6,14 @@
 
 mod action;
 mod error;
+mod job;
 mod metric;
 mod provider;
 mod resource;
 
 pub use action::{Action, ActionId, ActionResult, ActionSpec};
 pub use error::{ProviderError, Result};
+pub use job::{Job, JobKind, rfc3339_ms};
 pub use metric::{Metric, MetricKey, Unit};
 pub use provider::{Provider, ProviderId, ProviderInfo, ProviderKind};
 pub use resource::{Health, Inventory, Resource, ResourceId, ResourceKind};

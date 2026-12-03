@@ -75,6 +75,15 @@ fn duration(seconds: f64) -> String {
     }
 }
 
+/// How long since a Unix-millisecond start, from `now_ms`, such as `12m` or `1h 4m`.
+#[must_use]
+pub fn running_for(start_ms: i64, now_ms: u64) -> String {
+    let start = u64::try_from(start_ms).unwrap_or(0);
+    #[expect(clippy::cast_precision_loss, reason = "a span in seconds needs no more precision")]
+    let seconds = now_ms.saturating_sub(start) as f64 / 1000.0;
+    duration(seconds)
+}
+
 /// How long ago a Unix-millisecond time was, from `now_ms`, such as `3s ago`.
 #[must_use]
 pub fn ago(then_ms: u64, now_ms: u64) -> String {

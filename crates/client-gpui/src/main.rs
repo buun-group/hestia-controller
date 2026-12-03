@@ -19,6 +19,7 @@ mod format;
 mod history;
 mod import;
 mod input;
+mod jobs;
 mod keys;
 mod launch;
 mod line;

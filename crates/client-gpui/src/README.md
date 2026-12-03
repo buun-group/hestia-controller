@@ -38,6 +38,7 @@ Code here follows:
 | `reveal.rs` | The reveal code: the eye's prompt, the secret on screen for 30 seconds then dropped, Copy, and setting or changing the code in Settings |
 | `history.rs` | The open resource's readings over time: loaded when its page opens or the range (1h, 24h, 7d) changes, and every 30 seconds while open |
 | `palette.rs` | The command palette (Ctrl+K, Cmd+K): every page, resource and command, and the open resource's actions; fuzzy match that favours word starts; arrow keys and Enter |
+| `jobs.rs` | Active jobs: every resource whose `job` is set, with its machine and its CPU and memory readings, longest running first; the sidebar's count |
 | `alerts.rs` | Alerts: the open ones from each snapshot (the sidebar's count), a toast for a new one, the alerts page's list, Mark seen |
 | `updater.rs` | Updates: checks the chosen channel (Stable, or Beta too) on connecting and every 12 hours or on Check now; Install has the daemon download and verify the installer, then opens it; the pop-up's dismissal per version; toasts |
 | `launch.rs` | An installed window starts its own daemon: when none answers, it runs the `controllerd` beside it with `--install-service` (never in a debug build, with `HESTIA_URL` set or with `HESTIA_NO_AUTOSTART`); the installed daemon's token file; `hestia --start-daemon`, which the Windows Run key uses to start controllerd with no console |

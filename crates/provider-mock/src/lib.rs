@@ -68,7 +68,7 @@ impl MockProvider {
         match self.profile {
             Profile::Network => network::resources(&self.id, &state, now),
             Profile::Storage => storage::resources(&self.id, &state),
-            Profile::Compute => compute::resources(&self.id, &state),
+            Profile::Compute => compute::resources(&self.id, &state, now),
         }
     }
 }

@@ -138,7 +138,16 @@ fn resource(provider: &str, entry: &Entry) -> Option<Resource> {
             fact("Storage type", entry.plugintype.clone());
         }
     }
-    Some(Resource { id: ResourceId::new(provider, &entry.id), parent, kind, name: entry.display_name(), health: health(entry), properties })
+    Some(Resource {
+        id: ResourceId::new(provider, &entry.id),
+        parent,
+        kind,
+        name: entry.display_name(),
+        health: health(entry),
+        properties,
+        brand: None,
+        job: None,
+    })
 }
 
 /// The current readings: CPU, memory and uptime for nodes and running guests, space used for storage.

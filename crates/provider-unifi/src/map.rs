@@ -121,6 +121,8 @@ pub fn resources(provider: &str, lab: &Lab) -> Vec<Resource> {
             name: device.name.clone().or_else(|| device.model.clone()).unwrap_or_else(|| device.id.clone()),
             health: health(device),
             properties,
+            brand: None,
+            job: None,
         });
         if is_top {
             out.extend(networks(provider, lab, &device.id));
@@ -152,6 +154,8 @@ fn network_resource(provider: &str, network: &crate::shapes::Network, parent: Op
         name: network.name.clone().unwrap_or_else(|| network.id.clone()),
         health: if on { Health::Healthy } else { Health::Stopped },
         properties,
+        brand: None,
+        job: None,
     }
 }
 
@@ -185,6 +189,8 @@ fn port_resource(provider: &str, device: &Device, port: &Port) -> Resource {
         name: format!("Port {}", port.idx),
         health,
         properties,
+        brand: None,
+        job: None,
     }
 }
 

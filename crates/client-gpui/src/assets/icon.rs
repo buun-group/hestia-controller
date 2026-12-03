@@ -119,6 +119,14 @@ pub enum Icon {
     Slack,
     /// A webhook, for a notification channel.
     Webhook,
+    /// A graphics card, for GPU readings.
+    Gpu,
+    /// A thermometer, for temperature readings.
+    Temperature,
+    /// A timer, for how long a job has run.
+    Timer,
+    /// A memory stick, for memory readings.
+    Memory,
 }
 
 impl Icon {
@@ -184,6 +192,10 @@ impl Icon {
             Self::Enter => "icons/arrow-elbow-down-left.svg",
             Self::Slack => "icons/slack-logo.svg",
             Self::Webhook => "icons/webhooks-logo.svg",
+            Self::Gpu => "icons/graphics-card.svg",
+            Self::Temperature => "icons/thermometer-simple.svg",
+            Self::Timer => "icons/timer.svg",
+            Self::Memory => "icons/memory.svg",
         }
     }
 }

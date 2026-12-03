@@ -1,7 +1,7 @@
 //! GitHub's runner list turned into Hestia's model. Pure: tested against a recorded answer. The tree is one pool, the
 //! organisation or repository, with its self-hosted runners under it.
 
-use hestia_core::{ActionId, ActionSpec, Health, Metric, MetricKey, Resource, ResourceId, ResourceKind, Unit};
+use hestia_core::{ActionId, ActionSpec, Health, Job, JobKind, Metric, MetricKey, Resource, ResourceId, ResourceKind, Unit};
 use serde::Deserialize;
 
 /// The pool's own id.
@@ -76,6 +76,8 @@ pub fn resources(provider: &str, scope: &str, runners: &[Runner]) -> Vec<Resourc
         name: scope.to_owned(),
         health,
         properties: [("Runners".to_owned(), runners.len().to_string()), ("Online".to_owned(), online.to_string())].into_iter().collect(),
+        brand: None,
+        job: None,
     }];
     for runner in runners {
         let labels: Vec<&str> = runner.labels.iter().map(|label| label.name.as_str()).collect();
@@ -93,6 +95,8 @@ pub fn resources(provider: &str, scope: &str, runners: &[Runner]) -> Vec<Resourc
             properties: [("State".to_owned(), state.to_owned()), ("OS".to_owned(), runner.os.clone()), ("Labels".to_owned(), labels.join(", "))]
                 .into_iter()
                 .collect(),
+            brand: None,
+            job: (runner.online() && runner.busy).then_some(Job { kind: JobKind::Ci, started_ms: None, machine: None }),
         });
     }
     out

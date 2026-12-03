@@ -4,34 +4,30 @@
 //! nothing here.
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Stateful, Styled, Window, deferred, div,
-    ease_out_quint, prelude::*, px,
+    Animation, AnimationExt, AnyElement, Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, ParentElement, SharedString, Stateful, Styled,
+    Window, deferred, div, ease_out_quint, prelude::*, px,
 };
-use hestia_core::{Health, ProviderKind};
+use hestia_core::ProviderKind;
 use hestia_proto::ProviderSnapshot;
 
 use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
+use crate::views::devices::provider_rows;
 use crate::views::footer;
 use crate::views::frame::Corners;
-use crate::views::kit::{DURATION_FAST, DURATION_NORMAL, ICON_SM, brand_mark, caret, dot, health_colors, icon, kind_icon, tip};
+use crate::views::kit::{DURATION_NORMAL, ICON_SM, dot, icon, tip};
 use crate::views::saved::chosen_mark;
-use crate::views::tree::{Row, rows};
 use crate::workspace::{Selection, Workspace};
 
-/// The open sidebar's width, as `--sidebar-width`.
-pub const SIDEBAR_WIDTH: f32 = 256.0;
 /// The rail's width: one icon row.
 pub const RAIL_WIDTH: f32 = 52.0;
 /// Families in the order the sidebar shows them.
 const FAMILIES: [ProviderKind; 5] = [ProviderKind::Services, ProviderKind::Network, ProviderKind::Storage, ProviderKind::Compute, ProviderKind::Provisioning];
-/// How far each level of the tree steps in.
-const INDENT: f32 = 14.0;
-/// Where a resource row's icon starts, before indenting.
-const ROW_INSET: f32 = 12.0;
 /// Paints the peeking sidebar over the main pane, under dialogs and popovers.
 const PEEK_PRIORITY: usize = 1;
+/// The grab strip on the open sidebar's edge.
+const EDGE_WIDTH: f32 = 6.0;
 
 /// The sidebar. Open, it takes its place in the row; collapsed, it keeps a rail-wide slot and draws over the main pane
 /// when it peeks, so nothing beside it moves.
@@ -39,12 +35,14 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
     let collapsed = workspace.chrome.collapsed(window);
     let rail = workspace.chrome.rail(window);
     let peek = workspace.chrome.peek;
-    let (from, to) = if rail { (SIDEBAR_WIDTH, RAIL_WIDTH) } else { (RAIL_WIDTH, SIDEBAR_WIDTH) };
+    let width = workspace.sidebar_width();
+    let (from, to) = if rail { (width, RAIL_WIDTH) } else { (RAIL_WIDTH, width) };
     let animation_id = SharedString::from(format!("sidebar-{collapsed}-{peek}"));
 
     let panel = Corners::of(window)
         .round(div(), Corners::BOTTOM_LEFT)
         .id("sidebar")
+        .relative()
         .flex()
         .flex_col()
         .h_full()
@@ -55,7 +53,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
         .when(collapsed && peek, |panel| panel.shadow(theme.shadow_dialog()))
         .when(collapsed, |panel| panel.on_hover(cx.listener(|this, hovered: &bool, _, cx| this.set_peek(*hovered, cx))))
         .child(list(workspace, theme, rail, cx))
-        .child(footer::render(theme, rail))
+        .child(footer::render(theme, rail, (!rail).then(|| footer::tools(workspace, theme, window, cx))))
+        .when(!collapsed, |panel| panel.child(edge(workspace, theme, cx)))
         .with_animation(animation_id, Animation::new(DURATION_NORMAL).with_easing(ease_out_quint()), move |panel, delta| {
             panel.w(px(from + (to - from) * delta))
         });
@@ -71,6 +70,33 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
     } else {
         div().flex_none().h_full().child(panel).into_any_element()
     }
+}
+
+/// The open sidebar's edge: drag it to resize, double click it for the default width.
+fn edge(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let grab = theme.alpha_8;
+    div()
+        .id("sidebar-edge")
+        .absolute()
+        .top_0()
+        .right_0()
+        .h_full()
+        .w(px(EDGE_WIDTH))
+        .cursor_col_resize()
+        .when(workspace.chrome.resizing.is_some(), |strip| strip.bg(grab))
+        .hover(move |style| style.bg(grab))
+        .tooltip(tip(copy::RESIZE_SIDEBAR))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                if event.click_count > 1 {
+                    this.reset_sidebar_width(cx);
+                } else {
+                    this.start_resize(f32::from(event.position.x), cx);
+                }
+            }),
+        )
 }
 
 /// The overview, then each family's providers.
@@ -212,98 +238,8 @@ fn terminals(workspace: &Workspace, theme: &Theme, rail: bool, mut list: Statefu
     list
 }
 
-/// One provider: its header, then its resources unless folded. On the rail, the header alone.
-fn provider_rows(workspace: &Workspace, theme: &Theme, provider: &ProviderSnapshot, rail: bool, cx: &mut Context<Workspace>) -> Div {
-    let id = provider.info.id.clone();
-    let folded = workspace.is_folded(&id);
-    let group_name = SharedString::from(format!("provider-{id}"));
-    let header = row(theme, group_name.clone(), false, rail)
-        .group(group_name.clone())
-        .relative()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.text_primary)
-        .child(brand_mark(theme, provider.info.brand.as_deref(), family_icon(provider.info.kind), ICON_SM, theme.text_secondary))
-        .children(attention(theme, provider.health).map(|mark| if rail { mark.absolute().top(px(6.0)).right(px(8.0)) } else { mark }));
-
-    let header = if rail {
-        let target = provider.resources.first().map(|resource| resource.id.clone());
-        header.tooltip(tip(provider.info.label.clone())).on_click(cx.listener(move |this, _, _, cx| match &target {
-            Some(target) => this.select(target.clone(), cx),
-            None => this.select_overview(cx),
-        }))
-    } else {
-        let fold_id = id.clone();
-        header
-            .child(div().flex_1().truncate().child(provider.info.label.clone()))
-            .child(fold_mark(theme, &group_name, &id, folded))
-            .on_click(cx.listener(move |this, _, _, cx| this.toggle_fold(&fold_id, cx)))
-    };
-
-    let group = div().flex().flex_col().gap(px(1.0)).child(header);
-    if rail || folded {
-        return group;
-    }
-    let mut resources = div().flex().flex_col().gap(px(1.0));
-    for tree_row in rows(&provider.resources, |resource| workspace.is_folded(resource.as_str())) {
-        resources = resources.child(resource_row(workspace, theme, &tree_row, cx));
-    }
-    group.child(resources.with_animation(
-        SharedString::from(format!("unfold-{id}")),
-        Animation::new(DURATION_FAST).with_easing(ease_out_quint()),
-        |rows, delta| rows.opacity(delta).mt(px(-4.0 * (1.0 - delta))),
-    ))
-}
-
-fn resource_row(workspace: &Workspace, theme: &Theme, tree_row: &Row<'_>, cx: &mut Context<Workspace>) -> impl IntoElement {
-    let resource = tree_row.resource;
-    let selected = workspace.selection == Selection::Resource(resource.id.clone());
-    let group_name = SharedString::from(format!("row-{}", resource.id));
-    let target = resource.id.clone();
-    row(theme, group_name.clone(), selected, false)
-        .group(group_name.clone())
-        .pl(px(ROW_INSET + f32::from(tree_row.depth) * INDENT))
-        .child(brand_mark(theme, resource.brand.as_deref(), kind_icon(resource.kind), ICON_SM, if selected { theme.text_primary } else { theme.text_muted }))
-        .child(div().flex_1().truncate().child(resource.name.clone()))
-        .children(attention(theme, resource.health))
-        .when(tree_row.has_children, |row| {
-            let id = resource.id.to_string();
-            let fold_id = id.clone();
-            let fold_hover = theme.alpha_8;
-            row.child(
-                div()
-                    .id(SharedString::from(format!("fold-{id}")))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(18.0))
-                    .rounded(px(4.0))
-                    .hover(move |style| style.bg(fold_hover))
-                    .child(fold_mark(theme, &group_name, &id, workspace.is_folded(&id)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.toggle_fold(&fold_id, cx);
-                    })),
-            )
-        })
-        .on_click(cx.listener(move |this, _, _, cx| this.select(target.clone(), cx)))
-}
-
-/// The fold caret: hidden until the row is hovered, and always shown while folded, as buun-mail's.
-fn fold_mark(theme: &Theme, group_name: &SharedString, id: &str, folded: bool) -> impl IntoElement {
-    div().flex().when(!folded, |mark| mark.opacity(0.0).group_hover(group_name.clone(), |style| style.opacity(1.0))).child(caret(
-        SharedString::from(format!("caret-{id}-{folded}")),
-        folded,
-        theme.text_muted,
-    ))
-}
-
-/// A dot for anything that needs a look. Healthy rows carry none, so the ones that do stand out.
-fn attention(theme: &Theme, health: Health) -> Option<Div> {
-    (health != Health::Healthy).then(|| dot(health_colors(theme, health).0))
-}
-
 /// A sidebar row: 30px tall, rounded, washed when selected or hovered. On the rail its icon sits centred.
-fn row(theme: &Theme, id: impl Into<gpui::ElementId>, selected: bool, rail: bool) -> Stateful<Div> {
+pub(super) fn row(theme: &Theme, id: impl Into<gpui::ElementId>, selected: bool, rail: bool) -> Stateful<Div> {
     let hover = theme.alpha_4;
     div()
         .id(id)
@@ -319,17 +255,6 @@ fn row(theme: &Theme, id: impl Into<gpui::ElementId>, selected: bool, rail: bool
         .when(rail, |row| row.justify_center().px_0())
         .when(selected, |row| row.bg(theme.alpha_8))
         .when(!selected, |row| row.hover(move |style| style.bg(hover)))
-}
-
-/// The icon for a family of providers.
-fn family_icon(kind: ProviderKind) -> Icon {
-    match kind {
-        ProviderKind::Network => Icon::Gateway,
-        ProviderKind::Storage => Icon::Nas,
-        ProviderKind::Compute => Icon::Host,
-        ProviderKind::Provisioning => Icon::Template,
-        ProviderKind::Services => Icon::Cluster,
-    }
 }
 
 /// Where a family sits in the sidebar's order, for anything listing providers.

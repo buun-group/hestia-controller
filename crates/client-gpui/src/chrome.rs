@@ -13,7 +13,7 @@ use crate::updater::Channel;
 use crate::workspace::Workspace;
 
 /// Narrower than this, the sidebar folds to its rail whatever the person chose.
-const NARROW_WIDTH: f32 = 1040.0;
+const NARROW_WIDTH: f32 = 960.0;
 /// The folder under the platform's config folder.
 const APP_FOLDER: &str = "hestia";
 /// The preferences file.
@@ -37,6 +37,8 @@ pub struct Prefs {
     pub dismissed_update: Option<String>,
     /// True to keep alerts out of the desktop's notifications.
     pub quiet_desktop: bool,
+    /// The open sidebar's width in pixels, when the person dragged it; none for the default.
+    pub sidebar_width: Option<u16>,
 }
 
 /// The settings dialog's sections, in the order its side list shows them.
@@ -71,6 +73,8 @@ pub struct Chrome {
     pub section: Section,
     /// True while the window is in front, so alerts need no desktop notification.
     pub active: bool,
+    /// While the sidebar's edge is dragged: where the pointer and the width were when the drag began.
+    pub resizing: Option<(f32, f32)>,
 }
 
 impl Chrome {
@@ -87,8 +91,13 @@ impl Chrome {
 
     /// True when the sidebar is collapsed, by choice or by a narrow window.
     pub fn collapsed(&self, window: &Window) -> bool {
-        self.prefs.sidebar_collapsed || window.viewport_size().width < px(NARROW_WIDTH)
+        self.prefs.sidebar_collapsed || forced_shut(window)
     }
+}
+
+/// True when the window is too narrow for the open sidebar, whatever the person chose.
+pub fn forced_shut(window: &Window) -> bool {
+    window.viewport_size().width < px(NARROW_WIDTH)
 }
 
 impl Workspace {
@@ -214,6 +223,7 @@ mod tests {
             update_channel: Channel::Beta,
             dismissed_update: Some("0.3.0".to_owned()),
             quiet_desktop: true,
+            sidebar_width: Some(300),
         };
         let read: Prefs = serde_json::from_slice(&serde_json::to_vec(&prefs)?)?;
         assert_eq!(read, prefs);

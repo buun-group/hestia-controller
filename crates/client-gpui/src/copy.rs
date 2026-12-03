@@ -61,6 +61,22 @@ pub const CONFIRM_WARNING: &str = "This is recorded in the audit log.";
 pub const CONNECTING: &str = "Connecting to controllerd";
 /// The offline state's heading.
 pub const OFFLINE_TITLE: &str = "controllerd is not answering";
+/// The refused state's heading: something answered, but not to this window's key.
+pub const REFUSED_TITLE: &str = "controllerd turned this window away";
+/// The refused state's first line.
+pub const REFUSED_LEAD: &str = "Something answered at this address but did not accept this window's key. Usually another controllerd holds the port.";
+/// What to do when refused, in order.
+pub const REFUSED_STEPS: [&str; 3] = [
+    "Stop any other controllerd on this machine, such as pnpm dev or one running inside WSL.",
+    "Close and reopen Hestia. It starts its own daemon once the port is free.",
+    "Set HESTIA_API_TOKEN yourself? Check it matches the daemon's api-token file.",
+];
+/// Under the steps: the window keeps asking.
+pub const REFUSED_RETRYING: &str = "This page checks again every few seconds.";
+/// Ask the daemon again now.
+pub const TRY_AGAIN: &str = "Try again";
+/// Copy the daemon's address.
+pub const COPY_ADDRESS: &str = "Copy address";
 /// The banner when the daemon stops answering after it had answered.
 pub const STALE: &str = "controllerd stopped answering. This is its last snapshot; it updates again once the daemon is back.";
 /// The settings button and dialog.
@@ -88,6 +104,16 @@ pub const HELP: &str = "Help and documentation";
 pub const COLLAPSE_SIDEBAR: &str = "Collapse sidebar";
 /// Open the sidebar from its rail.
 pub const EXPAND_SIDEBAR: &str = "Expand sidebar";
+/// The pin on the peeking sidebar: it stays open.
+pub const PIN_SIDEBAR: &str = "Keep sidebar open";
+/// The pin on the open sidebar: it folds to icons.
+pub const UNPIN_SIDEBAR: &str = "Fold sidebar to icons";
+/// Fold every device in the sidebar shut.
+pub const FOLD_ALL: &str = "Fold all";
+/// Open every device in the sidebar.
+pub const UNFOLD_ALL: &str = "Unfold all";
+/// The sidebar's edge.
+pub const RESIZE_SIDEBAR: &str = "Drag to resize. Double click to reset.";
 /// Window controls.
 pub const MINIMISE: &str = "Minimise";
 /// Window controls.

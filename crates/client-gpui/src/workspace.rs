@@ -209,8 +209,8 @@ impl Workspace {
     }
 
     /// The daemon's address, for the offline state.
-    pub fn daemon_url(&self) -> &str {
-        self.api.as_deref().map_or(crate::api::DEFAULT_URL, ApiClient::base)
+    pub fn daemon_url(&self) -> String {
+        self.api.as_deref().map_or_else(crate::api::configured_url, |api| api.base().to_owned())
     }
 
     /// The client to poll with. Without one (no token yet, or the last was refused) it looks again, so a daemon started

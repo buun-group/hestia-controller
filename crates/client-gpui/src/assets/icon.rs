@@ -127,6 +127,12 @@ pub enum Icon {
     Timer,
     /// A memory stick, for memory readings.
     Memory,
+    /// A pin, to keep the sidebar open.
+    Pin,
+    /// Arrows meeting, to fold every group shut.
+    FoldAll,
+    /// Arrows parting, to unfold every group.
+    UnfoldAll,
 }
 
 impl Icon {
@@ -196,6 +202,9 @@ impl Icon {
             Self::Temperature => "icons/thermometer-simple.svg",
             Self::Timer => "icons/timer.svg",
             Self::Memory => "icons/memory.svg",
+            Self::Pin => "icons/push-pin.svg",
+            Self::FoldAll => "icons/arrows-in-line-vertical.svg",
+            Self::UnfoldAll => "icons/arrows-out-line-vertical.svg",
         }
     }
 }

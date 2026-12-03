@@ -6,7 +6,7 @@
 name = "hestia"
 product-name = "Hestia"
 identifier = "com.buungroup.hestia"
-version = "0.2.0"
+version = "0.2.1"
 description = "One control plane for your home lab"
 long-description = "Hestia runs the gear in your lab from one window: UniFi networks, Proxmox hosts and their VMs, k3s clusters, GitHub runners, and a terminal on any machine in one click. The controllerd daemon polls every device over pinned connections, keeps the keys sealed and audits every action."
 homepage = "https://github.com/buun-group/hestia-controller"

@@ -3,7 +3,7 @@
 # lab instead.
 
 [api]
-bind = "127.0.0.1:7420"
+bind = "127.0.0.1:7421"
 
 [storage]
 dir = ".hestia"

@@ -189,7 +189,7 @@ pnpm demo       # the daemon and the window against a simulated lab
 | `pnpm build` | Release builds of both |
 | `pnpm brand` | Draws the brand kit again (PNGs need Inkscape) |
 
-`pnpm dev` frees port 7420, checks your machine, then runs `controllerd` with `config.dev.toml` and the window side by
+`pnpm dev` frees port 7421 (one above an installed daemon's 7420, so the two never meet), checks your machine, then runs `controllerd` with `config.dev.toml` and the window side by
 side. The first build takes a few minutes; later ones take seconds.
 
 ### Layout

@@ -47,7 +47,9 @@ pub enum ClientError {
         url: String,
     },
     /// The daemon refused the token.
-    #[error("controllerd refused the API token. Check HESTIA_API_TOKEN matches the daemon's.")]
+    #[error(
+        "controllerd refused the API token. Another controllerd may hold this port, such as pnpm dev or one inside WSL: stop it, or check HESTIA_API_TOKEN matches the daemon's."
+    )]
     Unauthorized,
     /// The daemon answered with an error of its own.
     #[error("{0}")]

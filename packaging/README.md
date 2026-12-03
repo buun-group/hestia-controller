@@ -23,7 +23,7 @@ login, with the config it writes to the platform's config folder. `controllerd -
 | Linux | `.rpm` | cargo-generate-rpm, from `[package.metadata.generate-rpm]` in `crates/client-gpui/Cargo.toml` | As above |
 | Linux | `.AppImage` | cargo-packager, finished by hand (it leaves `AppRun` without execute for others) | A user unit pointing at a copy in `~/.local/share/hestia/bin`, since the AppImage's mount goes away |
 | macOS | `.dmg` | cargo-packager | A LaunchAgent, `com.buungroup.hestia.controllerd` |
-| Windows | setup `.exe`, `.msi` | cargo-packager (NSIS, WiX) | A `HestiaControllerd` value in the current user's Run key |
+| Windows | setup `.exe`, `.msi` | cargo-packager (NSIS, WiX) | A `HestiaControllerd` value in the current user's Run key, running `hestia.exe --start-daemon` so no console opens |
 
 ## Making them by hand
 

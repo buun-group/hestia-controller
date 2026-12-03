@@ -27,7 +27,7 @@ The window needs a Wayland or X11 session. Over SSH, run only `pnpm dev:daemon` 
 
 ## Port in use
 
-Another `controllerd` holds port 7420. `pnpm dev` frees it first; if you started the daemon another way, stop it, or change `api.bind` in your config (and `tools/dev-ports.mjs` for `pnpm dev`).
+Another `controllerd` holds the port: 7420 for an installed daemon, 7421 for `pnpm dev`. `pnpm dev` frees 7421 first; if you started the daemon another way, stop it, or change `api.bind` in your config (and `tools/dev-ports.mjs` for `pnpm dev`).
 
 ## Token mismatch
 

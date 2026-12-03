@@ -22,6 +22,12 @@ const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 /// The Run value's name.
 #[cfg(target_os = "windows")]
 const RUN_VALUE: &str = "HestiaControllerd";
+/// The window installed beside controllerd, which can start it with no console.
+#[cfg(target_os = "windows")]
+const WINDOW: &str = "hestia.exe";
+/// The window's flag for that, as `launch.rs` in the client names it.
+#[cfg(target_os = "windows")]
+const START_FLAG: &str = "--start-daemon";
 
 /// Registers and starts the service.
 ///
@@ -165,7 +171,9 @@ fn register(exe: &Path) -> Result<(), DaemonError> {
     use std::os::windows::process::CommandExt;
     /// Starts the daemon with no console window, apart from the caller.
     const DETACHED: u32 = 0x0000_0008 | 0x0800_0000;
-    let quoted = format!("\"{}\"", exe.display());
+    // The window beside controllerd starts it with no console (`hestia --start-daemon`); controllerd alone opens one.
+    let window = exe.with_file_name(WINDOW);
+    let quoted = if window.is_file() { format!("\"{}\" {START_FLAG}", window.display()) } else { format!("\"{}\"", exe.display()) };
     run("reg", &["add", RUN_KEY, "/v", RUN_VALUE, "/t", "REG_SZ", "/d", &quoted, "/f"])?;
     Command::new(exe).creation_flags(DETACHED).spawn().map(drop).map_err(|source| DaemonError::Storage { path: exe.to_owned(), source })
 }

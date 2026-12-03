@@ -2977,7 +2977,7 @@ checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
 name = "hestia-client-gpui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "alacritty_terminal",
  "gpui-pre",
@@ -2992,7 +2992,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "serde",
@@ -3002,7 +3002,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-daemon"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "clap",
@@ -3033,7 +3033,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-net"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ring",
  "rustls",
@@ -3045,7 +3045,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-proto"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "hestia-core",
  "serde",
@@ -3054,7 +3054,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-provider-github"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "hestia-core",
@@ -3066,7 +3066,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-provider-kubernetes"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "hestia-core",
@@ -3078,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-provider-mock"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "hestia-core",
@@ -3087,7 +3087,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-provider-proxmox"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "hestia-core",
@@ -3099,7 +3099,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-provider-unifi"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "hestia-core",
@@ -3111,7 +3111,7 @@ dependencies = [
 
 [[package]]
 name = "hestia-ssh"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom 0.4.3",
  "russh",

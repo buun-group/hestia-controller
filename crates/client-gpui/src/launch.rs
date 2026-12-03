@@ -1,13 +1,19 @@
 //! An installed window starts its own daemon. When no controllerd answers on this machine, the window runs the
 //! `controllerd` installed beside it with `--install-service`, so it runs now and at every login; if the platform has
 //! no service tool it starts the daemon directly. Never in a debug build, never when `HESTIA_URL` points elsewhere,
-//! and never with `HESTIA_NO_AUTOSTART` set, so `pnpm dev` keeps running its own.
+//! and never with `HESTIA_NO_AUTOSTART` set, so `pnpm dev` keeps running its own. On Windows the Run key starts
+//! `hestia --start-daemon`, which starts controllerd with no console and exits, since controllerd is a console program.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 /// The daemon's file name beside the window's.
 const DAEMON: &str = if cfg!(target_os = "windows") { "controllerd.exe" } else { "controllerd" };
+/// The flag the Windows Run key passes: start the daemon beside this program and exit. Matches `service.rs`.
+pub const START_FLAG: &str = "--start-daemon";
+/// Windows: no console window, apart from the caller (`DETACHED_PROCESS | CREATE_NO_WINDOW`).
+#[cfg(windows)]
+const NO_CONSOLE: u32 = 0x0000_0008 | 0x0800_0000;
 /// Set to anything to keep the window from starting a daemon.
 const OPT_OUT: &str = "HESTIA_NO_AUTOSTART";
 /// The folder under the platform's data folder, as controllerd's `paths.rs` names it.
@@ -33,16 +39,36 @@ fn daemon() -> Option<PathBuf> {
     if cfg!(debug_assertions) || std::env::var_os("HESTIA_URL").is_some() || std::env::var_os(OPT_OUT).is_some() {
         return None;
     }
+    beside()
+}
+
+/// The `controllerd` installed beside this program.
+fn beside() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let daemon = exe.parent()?.join(DAEMON);
     daemon.is_file().then_some(daemon)
+}
+
+/// Starts the daemon beside this program, detached: `hestia --start-daemon`.
+pub fn start_detached() -> bool {
+    beside().is_some_and(|daemon| detached(&daemon))
+}
+
+/// Keeps a child from opening a console window on Windows.
+fn quiet(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(NO_CONSOLE);
+    }
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
 }
 
 /// Starts the daemon as a login service, or directly when that fails. Blocks briefly; call it off the window's
 /// thread. Answers whether a daemon was started.
 pub fn start_daemon() -> bool {
     let Some(daemon) = daemon() else { return false };
-    let installed = Command::new(&daemon).arg("--install-service").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let installed = quiet(Command::new(&daemon).arg("--install-service")).status();
     if installed.is_ok_and(|status| status.success()) {
         return true;
     }
@@ -52,18 +78,11 @@ pub fn start_daemon() -> bool {
 /// Starts `daemon` in its own process group (on Windows with no console), so it outlives the window.
 fn detached(daemon: &std::path::Path) -> bool {
     let mut command = Command::new(daemon);
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    quiet(&mut command);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        /// No console window, apart from the caller.
-        const DETACHED: u32 = 0x0000_0008 | 0x0800_0000;
-        command.creation_flags(DETACHED);
     }
     command.spawn().is_ok()
 }

@@ -1,9 +1,10 @@
 //! The bar along the top of the window: the mark and the sidebar toggle on the left; refresh, settings, help and (when a
 //! newer release is out) a green update button on the right, then the window's own minimise, maximise and close where
 //! the app draws its decorations. The bar drags the window; a double
-//! click maximises. Every icon button names itself in a tooltip. While a refresh runs, the mark plays its Refreshing move.
+//! click maximises. Windows does both itself from the hit areas the bar marks (`WindowControlArea`), so there every
+//! button occludes the drag area under it. Every icon button names itself in a tooltip. While a refresh runs, the mark plays its Refreshing move.
 
-use gpui::{ClickEvent, Context, Decorations, IntoElement, MouseButton, ParentElement, Styled, Window, div, prelude::*, px};
+use gpui::{ClickEvent, Context, Decorations, IntoElement, MouseButton, ParentElement, Styled, Window, WindowControlArea, div, prelude::*, px};
 
 use crate::assets::Icon;
 use crate::copy;
@@ -26,7 +27,8 @@ const MARK_SIZE: f32 = 24.0;
 
 /// The title bar.
 pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Context<Workspace>) -> impl IntoElement {
-    let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
+    // Windows draws no frame for a client-decorated window but still answers `Server` here.
+    let client_decorated = cfg!(target_os = "windows") || matches!(window.window_decorations(), Decorations::Client { .. });
     let sidebar_tip = if workspace.chrome.collapsed(window) { copy::EXPAND_SIDEBAR } else { copy::COLLAPSE_SIDEBAR };
     let settings_open = workspace.chrome.settings_open;
 
@@ -42,6 +44,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
         .bg(theme.surface_sunken)
         .border_b_1()
         .border_color(theme.border_faint)
+        .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
         .on_click(|event: &ClickEvent, window, _| {
             if event.click_count() == 2 {
@@ -95,10 +98,12 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
 /// Minimise, maximise and close, for windows the app decorates itself (Linux, Windows).
 fn window_controls(theme: &Theme, window: &Window) -> impl IntoElement {
     let maximised = window.is_maximized();
-    let control = |id: &'static str, glyph: Icon, words: &'static str, hover| {
+    let control = |id: &'static str, glyph: Icon, words: &'static str, hover, area| {
         let ink = theme.text_primary;
         div()
             .id(id)
+            .occlude()
+            .window_control_area(area)
             .flex()
             .items_center()
             .justify_center()
@@ -116,12 +121,12 @@ fn window_controls(theme: &Theme, window: &Window) -> impl IntoElement {
         .h_full()
         .border_l_1()
         .border_color(theme.border_faint)
-        .child(control("minimise", Icon::Minimise, copy::MINIMISE, theme.alpha_8).on_click(|_, window, _| window.minimize_window()))
-        .child(control("maximise", zoom_icon, zoom_words, theme.alpha_8).on_click(|_, window, _| window.zoom_window()))
-        .child(control("close", Icon::Close, copy::CLOSE, theme.window_close_hover).on_click(|_, _, cx| cx.quit()))
+        .child(control("minimise", Icon::Minimise, copy::MINIMISE, theme.alpha_8, WindowControlArea::Min).on_click(|_, window, _| window.minimize_window()))
+        .child(control("maximise", zoom_icon, zoom_words, theme.alpha_8, WindowControlArea::Max).on_click(|_, window, _| window.zoom_window()))
+        .child(control("close", Icon::Close, copy::CLOSE, theme.window_close_hover, WindowControlArea::Close).on_click(|_, _, cx| cx.quit()))
 }
 
-/// Keeps a press on a button from starting a window drag.
+/// Keeps a press on a button from starting a window drag, and on Windows from landing in the drag area.
 fn stop_drag<E: InteractiveElement>(element: E) -> E {
-    element.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    element.occlude().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }

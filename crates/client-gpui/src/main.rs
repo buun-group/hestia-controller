@@ -1,3 +1,5 @@
+// A window app on Windows: no console opens beside it.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 //! Hestia, the desktop client: a thin GPUI window over the controllerd API. It holds no credentials for any device and
 //! does no polling of hardware itself; it shows what the daemon reports and asks the daemon to act.
 //!
@@ -51,6 +53,10 @@ const APP_ID: &str = "com.buungroup.hestia";
 const OUTSIDE_TERMINAL: &str = "!Terminal";
 
 fn main() -> ExitCode {
+    // `hestia --start-daemon`, from the Windows Run key: start controllerd with no console, then exit.
+    if std::env::args().any(|arg| arg == launch::START_FLAG) {
+        return if launch::start_detached() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     gpui_platform::application().with_assets(Assets).run(|cx: &mut App| {
         if let Err(error) = assets::load_fonts(cx) {
             eprintln!("hestia: cannot load the bundled fonts: {error}");

@@ -67,6 +67,16 @@ async fn a_shell_starts_at_its_size_takes_keys_resizes_and_ends() -> Result<(), 
     Ok(())
 }
 
+#[tokio::test]
+async fn a_command_runs_and_its_output_is_cut_at_the_limit() -> Result<(), Box<dyn std::error::Error>> {
+    let fake = fake::start(None).await?;
+    let password = Login::Password(fake::PASSWORD.to_owned());
+    let ran = run(&target(&fake, password.clone(), Some(fake.fingerprint.clone())), "uptime", 1024).await?;
+    assert_eq!((ran.output.as_str(), ran.fingerprint.as_str()), ("ran uptime\n", fake.fingerprint.as_str()));
+    assert_eq!(run(&target(&fake, password, None), "uptime", 3).await?.output, "ran");
+    Ok(())
+}
+
 #[test]
 fn fingerprints_compare_with_or_without_their_prefix() {
     assert!(same_fingerprint("SHA256:abc", " abc "));

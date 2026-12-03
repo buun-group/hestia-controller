@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+pub use crate::pod::{Pod, PodUsage};
+
 /// The metadata every object has.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Meta {
@@ -18,6 +20,17 @@ pub struct Meta {
     /// Its annotations.
     #[serde(default)]
     pub annotations: BTreeMap<String, String>,
+    /// What owns it, such as the Job or the runner set that made a pod.
+    #[serde(default, rename = "ownerReferences")]
+    pub owners: Vec<Owner>,
+}
+
+/// An object's owner.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Owner {
+    /// Such as `Job` or `EphemeralRunner`.
+    #[serde(default)]
+    pub kind: String,
 }
 
 /// A list answer: `{ "items": [...] }`.
@@ -170,69 +183,6 @@ fn short(kind: &str) -> &'static str {
     }
 }
 
-/// A pod.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Pod {
-    /// Its metadata.
-    pub metadata: Meta,
-    /// What it is.
-    #[serde(default)]
-    pub status: PodStatus,
-}
-
-/// A pod's status.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PodStatus {
-    /// `Pending`, `Running`, `Succeeded`, `Failed`.
-    #[serde(default)]
-    pub phase: String,
-    /// Its containers.
-    #[serde(default)]
-    pub container_statuses: Vec<ContainerStatus>,
-}
-
-/// One container of a pod.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ContainerStatus {
-    /// True when ready.
-    #[serde(default)]
-    pub ready: bool,
-    /// Restarts so far.
-    #[serde(default)]
-    pub restart_count: u32,
-    /// Its state; a waiting one says why, such as `CrashLoopBackOff`.
-    #[serde(default)]
-    pub state: BTreeMap<String, serde_json::Value>,
-}
-
-impl Pod {
-    /// Why it is in trouble, or none when it is fine.
-    #[must_use]
-    pub fn trouble(&self) -> Option<String> {
-        let waiting = self.status.container_statuses.iter().find_map(|container| {
-            container.state.get("waiting").and_then(|waiting| waiting.get("reason")).and_then(serde_json::Value::as_str).map(str::to_owned)
-        });
-        match self.status.phase.as_str() {
-            "Succeeded" => None,
-            "Running" if self.status.container_statuses.iter().all(|container| container.ready) => None,
-            "Failed" | "Pending" | "Unknown" => Some(waiting.unwrap_or_else(|| self.status.phase.clone())),
-            _ => Some(waiting.unwrap_or_else(|| "NotReady".to_owned())),
-        }
-    }
-
-    /// Its own id: `pod/ns/name`.
-    #[must_use]
-    pub fn local(&self) -> String {
-        format!("pod/{}/{}", self.metadata.namespace, self.metadata.name)
-    }
-
-    pub(crate) fn restarts(&self) -> u32 {
-        self.status.container_statuses.iter().map(|container| container.restart_count).sum()
-    }
-}
-
 /// A node's usage, from metrics-server.
 #[derive(Debug, Clone, Deserialize)]
 pub struct NodeUsage {
@@ -256,6 +206,8 @@ pub struct Cluster {
     pub pods: Vec<Pod>,
     /// Node usage, when metrics-server answers.
     pub usage: Vec<NodeUsage>,
+    /// Pod usage, when metrics-server answers.
+    pub pod_usage: Vec<PodUsage>,
 }
 
 impl Node {

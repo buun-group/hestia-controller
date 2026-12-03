@@ -45,7 +45,9 @@ pub struct Connection {
     /// The account, when the adapter takes one.
     #[serde(default)]
     pub account: Option<String>,
-    /// The environment variable on the daemon's machine that holds its key.
+    /// The environment variable on the daemon's machine that holds its key; left out only for the machine the daemon
+    /// runs on (`adapter: host`, `url: local`).
+    #[serde(default)]
     pub secret_env: String,
     /// The certificate's SHA-256, for an adapter that pins one.
     #[serde(default)]

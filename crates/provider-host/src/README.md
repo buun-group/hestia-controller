@@ -1,0 +1,31 @@
+# hestia-provider-host
+
+One Linux machine behind Hestia's `Provider` trait: the one the daemon runs on (`local`), or one reached over SSH (`ssh://runner.lan`). CPU, memory, swap, load, temperature, network, each file system, each NVIDIA GPU and each running Docker container, so a CI machine shows its runners busy and what they cost.
+
+## Standards
+
+Code here follows:
+
+| Standard | What it governs |
+|---|---|
+| [Code organisation](../../../.standards/docs/standards/core/code-organisation.md) | Pure parsing in `parse.rs` and mapping in `map.rs`, I/O in `lib.rs` |
+| [Security](../../../.standards/docs/standards/core/security.md) | The SSH host key pinned like a device certificate; the script only reads |
+
+## Local rules
+
+| Rule | Departs from | Why |
+|---|---|---|
+| Talks to its machine through `hestia_ssh::run`, or a local `sh`, not `hestia_net::Client` | Every other adapter uses `hestia_net` | A machine has no HTTPS API to read; SSH is how its owner already reaches it, and its host key is pinned the same way |
+| The host key is kept as hex, not OpenSSH's `SHA256:` base64 | OpenSSH's own spelling | Both are the same 32 bytes; hex goes through the test, trust and pin steps every connection uses (`keyprint.rs`) |
+| A container's CPU is a share of the whole machine | `docker stats`, which counts one thread as 100% | A busy runner then reads like the machine it is using, and alerts stay meaningful |
+| No actions | - | Read only, for now |
+
+## Contents
+
+| Path | Purpose |
+|---|---|
+| `lib.rs` | The provider: runs the script locally or over SSH, keeps the last two readings, records the host key shown |
+| `probe.rs` | The script: one shell run that prints each source under a `@@name` line |
+| `parse.rs` | The script's output into a `Reading`. Pure, tested against a recorded run |
+| `map.rs` | A reading, and the one before it, into resources and metrics. Pure |
+| `keyprint.rs` | Host key fingerprints between OpenSSH's `SHA256:` base64 and Hestia's hex |

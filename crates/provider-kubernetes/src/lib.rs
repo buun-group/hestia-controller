@@ -6,7 +6,9 @@
 mod apply;
 mod clock;
 mod map;
+mod metrics;
 mod objects;
+mod pod;
 mod quantity;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,7 +20,7 @@ use hestia_net::{Client, NetError, Trust};
 use serde::de::DeserializeOwned;
 
 use map::{Act, REPLICAS_ANNOTATION};
-use objects::{Cluster, List, NodeUsage};
+use objects::{Cluster, List, NodeUsage, PodUsage};
 
 /// The adapter's name in `config.toml` and the API.
 pub const ADAPTER: &str = "kubernetes";
@@ -106,7 +108,8 @@ impl KubernetesProvider {
                 let pods = list(&client, "/api/v1/pods")?;
                 // metrics-server is optional: without it the cluster still shows, just without node CPU and memory.
                 let usage = list::<NodeUsage>(&client, "/apis/metrics.k8s.io/v1beta1/nodes").unwrap_or_default();
-                Ok(Cluster { label, nodes, workloads, pods, usage })
+                let pod_usage = list::<PodUsage>(&client, "/apis/metrics.k8s.io/v1beta1/pods").unwrap_or_default();
+                Ok(Cluster { label, nodes, workloads, pods, usage, pod_usage })
             })
             .await?;
         let cluster = Arc::new(polled);
@@ -148,7 +151,7 @@ impl Provider for KubernetesProvider {
     }
 
     async fn metrics(&self) -> Result<Vec<Metric>> {
-        Ok(map::metrics(&self.info.id, &*self.recent().await?))
+        Ok(metrics::metrics(&self.info.id, &*self.recent().await?))
     }
 
     async fn actions(&self, resource: &ResourceId) -> Result<Vec<ActionSpec>> {

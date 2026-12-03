@@ -7,6 +7,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use hestia_core::Provider;
 use hestia_net::{Pin, Trust};
 use hestia_provider_github::GithubProvider;
+use hestia_provider_host::HostProvider;
 use hestia_provider_kubernetes::KubernetesProvider;
 use hestia_provider_mock::{MockProvider, Profile};
 use hestia_provider_proxmox::ProxmoxProvider;
@@ -20,8 +21,14 @@ mod specs;
 pub use specs::specs;
 
 /// The adapters this build has.
-const ADAPTERS: [&str; 5] =
-    ["mock", hestia_provider_unifi::ADAPTER, hestia_provider_proxmox::ADAPTER, hestia_provider_kubernetes::ADAPTER, hestia_provider_github::ADAPTER];
+const ADAPTERS: [&str; 6] = [
+    "mock",
+    hestia_provider_unifi::ADAPTER,
+    hestia_provider_proxmox::ADAPTER,
+    hestia_provider_kubernetes::ADAPTER,
+    hestia_provider_github::ADAPTER,
+    hestia_provider_host::ADAPTER,
+];
 /// Adapters that talk to a public cloud API, whose certificate a public authority vouches for, so none is pinned.
 const PUBLIC: [&str; 1] = [hestia_provider_github::ADAPTER];
 
@@ -43,6 +50,24 @@ pub fn default_url(adapter: &str) -> Option<String> {
 /// True when `adapter` pins its device's certificate, so adding it needs a trusted fingerprint.
 pub fn pins(adapter: &str) -> bool {
     !PUBLIC.contains(&adapter)
+}
+
+/// True when adding a connection to `url` with `adapter` needs a trusted fingerprint first: a pinned adapter over
+/// HTTPS (its certificate) or SSH (its host key), but not the machine the daemon runs on.
+pub fn needs_pin(adapter: &str, url: &str) -> bool {
+    let url = url.trim();
+    pins(adapter) && (url.starts_with("https") || url.starts_with("ssh://"))
+}
+
+/// A fingerprint as written in config or a manifest, in Hestia's hex: a certificate's in any hex spelling, or an SSH
+/// host key as `ssh-keygen -lf` prints it (`SHA256:...`).
+pub fn read_fingerprint(text: &str) -> Option<String> {
+    hestia_net::normalise(text).or_else(|| hestia_provider_host::host_key_hex(text))
+}
+
+/// True when a connection needs a key or password: every one but the machine the daemon runs on.
+pub fn needs_secret(adapter: &str, url: &str) -> bool {
+    !(adapter == hestia_provider_host::ADAPTER && hestia_provider_host::is_local(url))
 }
 
 /// Every provider at one moment, in order.
@@ -163,6 +188,17 @@ pub fn connect(device: Device<'_>) -> Result<Arc<dyn Provider>, DaemonError> {
             };
             Ok(Arc::new(GithubProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
         }
+        hestia_provider_host::ADAPTER => {
+            let settings = hestia_provider_host::Settings {
+                id: device.id.to_owned(),
+                label: device.label.to_owned(),
+                url: device.url.to_owned(),
+                user: device.account.map(str::to_owned),
+                secret: device.secret.to_owned(),
+                trust: device.trust,
+            };
+            Ok(Arc::new(HostProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
+        }
         other => Err(DaemonError::UnknownAdapter { id: device.id.to_owned(), adapter: other.to_owned(), available: ADAPTERS.join(", ") }),
     }
 }
@@ -180,14 +216,18 @@ pub fn from_config(id: &str, config: &ProviderConfig) -> Result<Arc<dyn Provider
     }
     let missing = |key: &str| DaemonError::Unsafe(format!("providers.{id}.{key} is needed for the {} adapter (config.example.toml shows it).", config.adapter));
     let url = config.url.as_deref().ok_or_else(|| missing("url"))?;
-    let env = config.secret_env.as_deref().ok_or_else(|| missing("secret_env"))?;
-    let secret = std::env::var(env)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| DaemonError::Unsafe(format!("providers.{id}.secret_env names {env}, which is not set. Set it before starting controllerd.")))?;
-    let pin = if url.starts_with("https") && pins(&config.adapter) {
+    let secret = if needs_secret(&config.adapter, url) {
+        let env = config.secret_env.as_deref().ok_or_else(|| missing("secret_env"))?;
+        std::env::var(env)
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| DaemonError::Unsafe(format!("providers.{id}.secret_env names {env}, which is not set. Set it before starting controllerd.")))?
+    } else {
+        String::new()
+    };
+    let pin = if needs_pin(&config.adapter, url) {
         let text = config.fingerprint.as_deref().ok_or_else(|| missing("fingerprint"))?;
-        Pin::Exactly(hestia_net::normalise(text).ok_or_else(|| DaemonError::Unsafe(format!("providers.{id}.fingerprint is not a SHA-256 fingerprint.")))?)
+        Pin::Exactly(read_fingerprint(text).ok_or_else(|| DaemonError::Unsafe(format!("providers.{id}.fingerprint is not a SHA-256 fingerprint.")))?)
     } else {
         Pin::Learn
     };

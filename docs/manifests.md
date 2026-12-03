@@ -52,12 +52,12 @@ actions:
 | Part | Field | What it is |
 |---|---|---|
 | `version` | | Always `1` |
-| `connections` | `adapter` | `unifi`, `proxmox`, `kubernetes` or `github` |
+| `connections` | `adapter` | `unifi`, `proxmox`, `kubernetes`, `github` or `host` |
 | | `label` | The name the app shows. A connection with the same adapter and label, or the same address, is skipped as already there |
 | | `url` | The device's address. GitHub's may be left out |
 | | `account` | UniFi: the site, first when left out. Proxmox: the API token ID. GitHub: the organisation or `owner/repo` |
-| | `secret_env` | The environment variable, on the daemon's machine, that holds the key |
-| | `fingerprint` | The certificate's SHA-256, for UniFi, Proxmox and Kubernetes |
+| | `secret_env` | The environment variable, on the daemon's machine, that holds the key. Left out for `host` with `url: local` |
+| | `fingerprint` | The certificate's SHA-256, for UniFi, Proxmox and Kubernetes; for `host` over SSH, the host key as `ssh-keygen -lf` prints it |
 | `deploy` | `connection` | The connection's id or label, including one this manifest adds |
 | | `objects` | Kubernetes objects: Namespace, ConfigMap, Service, ServiceAccount, PersistentVolumeClaim, Deployment, StatefulSet, DaemonSet, Job, CronJob, Ingress, HorizontalPodAutoscaler |
 | `actions` | `resource` | A resource id, as the app's details or an agent's `list_resources` show it |

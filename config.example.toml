@@ -53,6 +53,11 @@ check = true
 #            token) and `fingerprint`.
 #   github   GitHub Actions self-hosted runners. Needs `account` (an organisation, or owner/repo) and `secret_env` (a
 #            fine-grained token). `url` defaults to https://api.github.com; no fingerprint, its certificate is public.
+#   host     One Linux machine: CPU, memory, disks, temperature, NVIDIA GPUs and Docker containers (a CI runner's busy
+#            containers show here). Read only. `url = "local"` reads the machine the daemon runs on and needs nothing
+#            else. `url = "ssh://runner.lan"` reads another over SSH: needs `account` (the user), `secret_env` (a private
+#            key or password) and `fingerprint` (the host key, as `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+#            prints it on that machine).
 #
 # To set up many at once, with deployments and actions, import a manifest instead: docs/manifests.md.
 #

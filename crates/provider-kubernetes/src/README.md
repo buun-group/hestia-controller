@@ -15,7 +15,8 @@ Code here follows:
 
 | Rule | Departs from | Why |
 |---|---|---|
-| A pod shows only while it is in trouble | - | A healthy cluster stays short; workloads carry the count |
+| A pod shows only while it is in trouble or running a job (a GitHub Actions runner pod, a Job's pod) | - | A healthy cluster stays short; a busy one shows its work. Workloads carry the count |
+| A job pod's CPU is a share of its node's cores | metrics-server, which gives cores | A busy runner reads like what it takes from the machine |
 | Stop keeps the replica count in an annotation | - | Start brings back as many pods as there were |
 | Manifests never carry a Secret | - | A key in a manifest file ends up in git |
 
@@ -24,12 +25,14 @@ Code here follows:
 | Path | Purpose |
 |---|---|
 | `lib.rs` | The provider: polls nodes, workloads, pods and metrics-server; runs patches and deletes |
-| `map.rs` | API answers into resources, metrics and actions. Pure, tested against recorded JSON |
+| `map.rs` | API answers into resources and actions. Pure, tested against recorded JSON |
+| `metrics.rs` | API answers into readings: nodes, workloads, and each job pod's CPU and memory. Pure |
 | `objects.rs` | The parts of API answers the adapter reads |
+| `pod.rs` | Pods: when one is in trouble, when it runs a job, and its usage |
 | `quantity.rs` | Quantities such as `250m` and `16Gi` as numbers |
 | `apply.rs` | Where a manifest object goes: kind and version to the path server-side apply patches. Refuses a Secret |
 | `clock.rs` | The time now as RFC 3339, for the restart annotation |
 
 ## The account
 
-Give Hestia a service account with a ClusterRole that can `get`, `list` nodes, pods and `apps` workloads, `patch` deployments, stateful sets, daemon sets and nodes, `delete` pods, and `patch` (server-side apply) the kinds you deploy from manifests. Read-only (`view` plus nodes) works too: actions then fail with HTTP 403.
+Give Hestia a service account with a ClusterRole that can `get`, `list` nodes, pods and `apps` workloads (and `metrics.k8s.io` nodes and pods, for CPU and memory), `patch` deployments, stateful sets, daemon sets and nodes, `delete` pods, and `patch` (server-side apply) the kinds you deploy from manifests. Read-only (`view` plus nodes) works too: actions then fail with HTTP 403.

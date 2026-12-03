@@ -73,6 +73,37 @@ pub trait Sandboxes: Send + Sync {
 
     /// Stops and removes the sandbox. Removing one already gone is not an error.
     async fn remove(&self, name: &str) -> Result<()>;
+
+    /// Opens a terminal of `cols` by `rows` on the interactive session inside sandbox `name`, for the owner to watch
+    /// and type to. Answers the two halves: one reads what the session draws, one sends keys and sizes.
+    async fn attach(&self, name: &str, cols: u16, rows: u16) -> Result<(Box<dyn TermReader>, Box<dyn TermWriter>)>;
+}
+
+/// What a terminal sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TermOutput {
+    /// Bytes to draw: text and escape sequences.
+    Data(Vec<u8>),
+    /// It ended, and why, in words.
+    Closed(String),
+}
+
+/// The half of a terminal that reads.
+#[async_trait]
+pub trait TermReader: Send {
+    /// The next thing it sends; [`TermOutput::Closed`] once it has ended.
+    async fn next(&mut self) -> TermOutput;
+}
+
+/// The half of a terminal that writes.
+#[async_trait]
+pub trait TermWriter: Send + Sync {
+    /// Sends keys.
+    async fn send(&self, bytes: &[u8]) -> Result<()>;
+    /// Tells it its new size.
+    async fn resize(&self, cols: u16, rows: u16) -> Result<()>;
+    /// Hangs up.
+    async fn close(self: Box<Self>);
 }
 
 /// A machine the daemon may place a sandbox on.

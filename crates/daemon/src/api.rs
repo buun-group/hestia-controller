@@ -93,6 +93,9 @@ pub fn router(state: AppState) -> Router {
         .route(routes::FLEET, get(crate::fleet::routes::get).put(crate::fleet::routes::put))
         .route(routes::FLEET_KEYS, put(crate::fleet::routes::put_key))
         .route(routes::FLEET_CANCEL, post(crate::fleet::routes::cancel))
+        .route(routes::FLEET_SESSIONS, post(crate::fleet::attach::start))
+        .route(routes::FLEET_TERMINAL, get(crate::fleet::attach::open))
+        .route(routes::FLEET_ENVIRONMENTS, put(crate::fleet::environments::put))
         .route(routes::FLEET_GITHUB, get(crate::fleet::github::get).post(crate::fleet::github::start).delete(crate::fleet::github::sign_out))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
     let agents = Router::new()

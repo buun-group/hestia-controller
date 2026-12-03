@@ -9,7 +9,7 @@ folder is for the `.tar.gz` and `.zip`, or a daemon on a machine without the win
 | Path | Purpose |
 |---|---|
 | `controllerd.service` | A systemd user unit: the daemon starts at login and keeps polling while the window is closed |
-| `agent/` | The sandbox a Claude agent runs in on a connected machine: `Dockerfile` and `hestia-agent.sh` (clone, branch, run Claude Code headless, push, report). controllerd builds it on the machine the first time; see [docs/compute-agents.md](../docs/compute-agents.md) |
+| `agent/` | The sandbox a Claude agent runs in on a connected machine: `Dockerfile` and `hestia-agent.sh` (clone, branch, setup, run Claude Code headless or in tmux for a session, push, report). controllerd builds it on the machine the first time; see [docs/compute-agents.md](../docs/compute-agents.md) |
 
 ## Linux, as a user service
 

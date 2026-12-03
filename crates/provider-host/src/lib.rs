@@ -5,6 +5,7 @@
 //!
 //! Over SSH the host key is pinned like a device certificate: its SHA-256, shown and kept as hex.
 
+mod attach;
 mod docker;
 mod keyprint;
 mod map;

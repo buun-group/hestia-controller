@@ -87,8 +87,10 @@ pub enum Stage {
 pub struct Session {
     /// Its id in this window.
     pub id: u64,
-    /// The login it opened.
+    /// The login it opened; for a session, one made up to name it.
     pub shell: ShellInfo,
+    /// The session it attaches to, when it is one rather than a login.
+    pub run: Option<i64>,
     /// The grid: screen, scrollback, cursor, modes.
     pub term: Term<Listener>,
     parser: Processor<StdSyncHandler>,
@@ -122,7 +124,7 @@ impl Session {
         let grid = Grid { cols: 80, rows: 24 };
         let config = Config { scrolling_history: SCROLLBACK, ..Config::default() };
         let term = Term::new(config, &grid, listener.clone());
-        Self { id, shell, term, parser: Processor::new(), listener, writer: None, stage: Stage::Waiting, grid, title: None, layout: None, focus }
+        Self { id, shell, run: None, term, parser: Processor::new(), listener, writer: None, stage: Stage::Waiting, grid, title: None, layout: None, focus }
     }
 
     pub(crate) fn send(&mut self, bytes: &[u8]) {
@@ -151,13 +153,24 @@ impl Session {
 impl Workspace {
     /// Opens a terminal on `shell`, or shows the one already open on it.
     pub fn open_terminal(&mut self, shell: ShellInfo, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_tab(shell, None, window, cx);
+    }
+
+    /// Opens a terminal attached to session `run`, named by `shell`, or shows the one already open on it.
+    pub fn open_run_terminal(&mut self, shell: ShellInfo, run: i64, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_tab(shell, Some(run), window, cx);
+    }
+
+    fn open_tab(&mut self, shell: ShellInfo, run: Option<i64>, window: &mut Window, cx: &mut Context<Self>) {
         let live = self.terminals.sessions.iter().find(|session| session.shell.id == shell.id && !matches!(session.stage, Stage::Ended(_)));
         let id = if let Some(session) = live {
             session.id
         } else {
             self.terminals.next += 1;
             let id = self.terminals.next;
-            self.terminals.sessions.push(Session::new(id, shell, cx.focus_handle()));
+            let mut session = Session::new(id, shell, cx.focus_handle());
+            session.run = run;
+            self.terminals.sessions.push(session);
             id
         };
         self.show_terminal(id, window, cx);

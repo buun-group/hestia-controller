@@ -81,6 +81,52 @@ pub struct AgentRun {
     pub commits: u32,
     /// Its final report, or why it failed.
     pub report: Option<String>,
+    /// True for an interactive session the owner attaches to, rather than an agent working alone.
+    #[serde(default)]
+    pub interactive: bool,
+}
+
+/// `POST /v1/fleet/sessions`: an interactive session for the owner.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionRequest {
+    /// The repository to clone, as an https address.
+    pub repo: String,
+    /// The branch to start from; the default branch when none.
+    #[serde(default)]
+    pub base: Option<String>,
+    /// The machine, by provider id; the idlest one when none.
+    #[serde(default)]
+    pub machine: Option<String>,
+    /// The first message to Claude; none to start at an empty prompt.
+    #[serde(default)]
+    pub task: String,
+}
+
+/// What a sandbox gets for one repository: a setup command run after the clone, and environment variables.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetEnvironment {
+    /// The repository, as an https address.
+    pub repo: String,
+    /// The setup command, such as `pnpm install`; empty for none.
+    pub setup: String,
+    /// The variables' names. Their values stay sealed on the daemon.
+    pub env_keys: Vec<String>,
+}
+
+/// `PUT /v1/fleet/environments`: keeps a repository's environment, or removes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnvironmentRequest {
+    /// The repository, as an https address.
+    pub repo: String,
+    /// The setup command; empty for none.
+    #[serde(default)]
+    pub setup: String,
+    /// Variables as `KEY=VALUE`, separated by spaces or lines. None keeps the ones kept; empty clears them.
+    #[serde(default)]
+    pub env: Option<String>,
+    /// True to remove the environment.
+    #[serde(default)]
+    pub remove: bool,
 }
 
 /// `GET /v1/fleet`: the limits, whether the keys are set, and the latest runs.
@@ -97,6 +143,9 @@ pub struct FleetResponse {
     /// GitHub sign-in, from a daemon that offers it.
     #[serde(default)]
     pub github: Option<GithubLink>,
+    /// Each repository's environment.
+    #[serde(default)]
+    pub environments: Vec<FleetEnvironment>,
 }
 
 /// GitHub sign-in for agents: one OAuth token, from the device flow, that clones and pushes for every organisation the

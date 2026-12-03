@@ -4,12 +4,14 @@
 
 use std::time::Instant;
 
+use async_trait::async_trait;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use hestia_core::{ActionId, ResourceId};
+use hestia_core::{TermOutput, TermReader, TermWriter};
 use hestia_proto::{ACTOR, ShellInfo, frame};
-use hestia_ssh::{Output, Reader, Size, Writer};
+use hestia_ssh::{Output, Size};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -32,11 +34,13 @@ const HEADER: usize = frame::HEADER;
 /// The terminal's size when it opens.
 #[derive(Deserialize)]
 pub struct SizeQuery {
-    cols: u16,
-    rows: u16,
+    /// Columns.
+    pub cols: u16,
+    /// Rows.
+    pub rows: u16,
 }
 
-fn clamp(cols: u16, rows: u16) -> Size {
+pub(crate) fn clamp(cols: u16, rows: u16) -> Size {
     Size { cols: cols.clamp(1, MAX_CELLS), rows: rows.clamp(1, MAX_CELLS) }
 }
 
@@ -67,7 +71,7 @@ pub async fn open(
         let ended = match upgraded.await {
             Ok(upgraded) => {
                 let (reader, writer) = shell.split();
-                carry(reader, writer, TokioIo::new(upgraded)).await
+                carry(Box::new(SshReader(reader)), Box::new(SshWriter(writer)), TokioIo::new(upgraded)).await
             }
             Err(error) => format!("the client left before the terminal opened ({error})"),
         };
@@ -81,22 +85,21 @@ pub async fn open(
 }
 
 /// Carries frames until either side ends; answers why it ended.
-async fn carry(mut reader: Reader, writer: Writer, io: impl AsyncRead + AsyncWrite + Send + 'static) -> String {
+pub async fn carry(mut reader: Box<dyn TermReader>, writer: Box<dyn TermWriter>, io: impl AsyncRead + AsyncWrite + Send + 'static) -> String {
     let (mut from_client, mut to_client) = tokio::io::split(io);
     let keys = async move {
-        let ended = keys(&mut from_client, &writer).await;
+        let ended = keys(&mut from_client, writer.as_ref()).await;
         (writer, ended)
     };
     let output = async move {
         loop {
             match reader.next().await {
-                Output::Data(bytes) => {
+                TermOutput::Data(bytes) => {
                     if to_client.write_all(&frame::encode(frame::DATA, &bytes)).await.is_err() {
                         return "the window closed".to_owned();
                     }
                 }
-                Output::Closed(status) => {
-                    let why = status.map_or_else(|| "the machine hung up".to_owned(), |code| format!("the shell exited with {code}"));
+                TermOutput::Closed(why) => {
                     let _ = to_client.write_all(&frame::encode(frame::CLOSED, why.as_bytes())).await;
                     let _ = to_client.shutdown().await;
                     return why;
@@ -114,7 +117,7 @@ async fn carry(mut reader: Reader, writer: Writer, io: impl AsyncRead + AsyncWri
 }
 
 /// Reads the client's frames and hands them to the shell, until the client goes or sends something unreadable.
-async fn keys(from_client: &mut (impl AsyncRead + Unpin), writer: &Writer) -> String {
+async fn keys(from_client: &mut (impl AsyncRead + Unpin), writer: &dyn TermWriter) -> String {
     let mut head = [0u8; HEADER];
     loop {
         if from_client.read_exact(&mut head).await.is_err() {
@@ -130,7 +133,10 @@ async fn keys(from_client: &mut (impl AsyncRead + Unpin), writer: &Writer) -> St
         let sent = match kind {
             frame::DATA => writer.send(&payload).await,
             frame::RESIZE => match frame::size(&payload) {
-                Some((cols, rows)) => writer.resize(clamp(cols, rows)).await,
+                Some((cols, rows)) => {
+                    let size = clamp(cols, rows);
+                    writer.resize(size.cols, size.rows).await
+                }
                 None => Ok(()),
             },
             _ => Ok(()),
@@ -138,6 +144,42 @@ async fn keys(from_client: &mut (impl AsyncRead + Unpin), writer: &Writer) -> St
         if let Err(error) = sent {
             return error.to_string();
         }
+    }
+}
+
+/// An SSH login's shell, as a terminal [`carry`] reads.
+struct SshReader(hestia_ssh::Reader);
+
+#[async_trait]
+impl TermReader for SshReader {
+    async fn next(&mut self) -> TermOutput {
+        match self.0.next().await {
+            Output::Data(bytes) => TermOutput::Data(bytes),
+            Output::Closed(status) => {
+                TermOutput::Closed(status.map_or_else(|| "the machine hung up".to_owned(), |code| format!("the shell exited with {code}")))
+            }
+        }
+    }
+}
+
+/// An SSH login's shell, as a terminal [`carry`] writes to.
+struct SshWriter(hestia_ssh::Writer);
+
+#[async_trait]
+impl TermWriter for SshWriter {
+    async fn send(&self, bytes: &[u8]) -> hestia_core::Result<()> {
+        self.0.send(bytes).await.map_err(|error| hestia_core::ProviderError::Protocol { provider: SSH_PROVIDER.to_owned(), reason: error.to_string() })
+    }
+
+    async fn resize(&self, cols: u16, rows: u16) -> hestia_core::Result<()> {
+        self.0
+            .resize(Size { cols, rows })
+            .await
+            .map_err(|error| hestia_core::ProviderError::Protocol { provider: SSH_PROVIDER.to_owned(), reason: error.to_string() })
+    }
+
+    async fn close(self: Box<Self>) {
+        self.0.close().await;
     }
 }
 

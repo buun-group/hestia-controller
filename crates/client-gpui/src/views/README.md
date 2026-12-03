@@ -55,5 +55,7 @@ Code here follows:
 | `shells.rs` | SSH logins: the card on the connections page (Open terminal, Forget), the form (New key, Key file, Password; test, the host key, Trust and save), and the Open terminal or Set up SSH row on a machine's page |
 | `terminal.rs` | An open terminal: header (title, state, Reconnect, full screen, close) over the grid, which takes every key; drag to select, Ctrl+Shift+C and V, wheel scrolls back. Full screen hides the title bar and sidebar. `terminal/grid.rs` reads alacritty's cells into runs and paints each at its own column |
 | `glyphs.rs` | A resource's logo (its `brand`, from the adapters' logos or the picker's Simple Icons) or its kind's glyph; the glyph on a reading's label (GPU, CPU, temperature) |
+| `sessions.rs` | The Sessions page: New session (repository, branch, first message, machine), the sessions with Open and Stop, agents working alone |
+| `environments.rs` | The Sessions page's environments card: each repository's setup command and variable names with Remove, and the fields to keep one |
 | `jobs.rs` | The Active jobs page: each resource at work, its logo, where it runs, its kind, how long, its CPU and memory; a click opens it |
 | `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, motion durations |

@@ -116,6 +116,11 @@ CREATE TABLE IF NOT EXISTS github_account (
     orgs TEXT NOT NULL,
     linked_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS fleet_environment (
+    repo TEXT PRIMARY KEY,
+    setup TEXT NOT NULL,
+    env_keys TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS agent_run (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     provider TEXT NOT NULL,
@@ -129,7 +134,8 @@ CREATE TABLE IF NOT EXISTS agent_run (
     exit_code INTEGER,
     pushed INTEGER NOT NULL DEFAULT 0,
     commits INTEGER NOT NULL DEFAULT 0,
-    report TEXT
+    report TEXT,
+    interactive INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS agent_run_status ON agent_run (status);
 ";
@@ -151,7 +157,7 @@ pub struct NewAudit<'a> {
 }
 
 /// Columns added after a table first shipped: table, column, type. Each is added to a database that lacks it.
-const ADDED_COLUMNS: [(&str, &str, &str); 1] = [("approval", "payload", "TEXT")];
+const ADDED_COLUMNS: [(&str, &str, &str); 2] = [("approval", "payload", "TEXT"), ("agent_run", "interactive", "INTEGER NOT NULL DEFAULT 0")];
 
 /// Brings an older database up to the current schema.
 fn migrate(connection: &Connection) -> Result<(), DaemonError> {

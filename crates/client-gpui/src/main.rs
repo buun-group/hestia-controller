@@ -30,6 +30,7 @@ mod marks;
 mod notifications;
 mod palette;
 mod reveal;
+mod sessions;
 mod shells;
 mod terminal;
 mod theme;

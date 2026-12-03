@@ -8,6 +8,7 @@ mod api;
 mod approvals;
 mod config;
 mod connections;
+mod download;
 mod error;
 mod hosts;
 mod icons;

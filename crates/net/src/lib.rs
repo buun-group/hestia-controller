@@ -173,6 +173,27 @@ impl Client {
         self.read(request.call())
     }
 
+    /// GETs `path` and answers its bytes, following redirects, for a file larger or slower than a JSON answer: at most
+    /// `max` bytes within `timeout`.
+    ///
+    /// # Errors
+    /// See [`NetError`]; a body over `max` is [`NetError::Unreachable`].
+    pub fn download(&self, path: &str, max: u64, timeout: Duration) -> Result<Vec<u8>, NetError> {
+        let mut request = self.agent.get(format!("{}{path}", self.base)).config().timeout_global(Some(timeout)).build();
+        for (name, value) in &self.headers {
+            request = request.header(name, value);
+        }
+        let mut response = request.call().map_err(|error| self.failed(&error))?;
+        let code = response.status().as_u16();
+        if REFUSED.contains(&code) {
+            return Err(NetError::Unauthorized(code));
+        }
+        if code >= FIRST_ERROR {
+            return Err(NetError::Status { code, body: String::new() });
+        }
+        response.body_mut().with_config().limit(max).read_to_vec().map_err(|error| self.failed(&error))
+    }
+
     fn read(&self, sent: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, NetError> {
         let mut response = sent.map_err(|error| self.failed(&error))?;
         let code = response.status().as_u16();

@@ -80,6 +80,8 @@ pub fn router(state: AppState) -> Router {
         .route(routes::ICONS, put(icons::put))
         .route(routes::REVEAL, get(reveal::status).put(reveal::set_code))
         .route(routes::REVEAL_SECRET, post(reveal::secret))
+        .route(routes::UPDATES_CHECK, post(crate::updates::check))
+        .route(routes::UPDATES_DOWNLOAD, post(crate::download::route))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
     let agents = Router::new()
         .route(routes::MCP, post(mcp::handle).get(mcp::no_stream).delete(mcp::no_stream))

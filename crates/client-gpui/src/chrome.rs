@@ -1,21 +1,19 @@
 //! The window's own state, apart from the lab: the sidebar (open, collapsed to its rail, peeking out), the settings
-//! popover, the theme, reduced motion, and the groups folded shut. The person's choices are kept in `prefs.json` in the platform's
+//! dialog and its section, the theme, the update channel and the update dismissed, reduced motion, and the groups folded shut. The person's choices are kept in `prefs.json` in the platform's
 //! config folder, so the window opens the way they left it.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
 
 use gpui::{Context, Window, px};
 use serde::{Deserialize, Serialize};
 
 use crate::theme::{Theme, ThemePreference};
+use crate::updater::Channel;
 use crate::workspace::Workspace;
 
 /// Narrower than this, the sidebar folds to its rail whatever the person chose.
 const NARROW_WIDTH: f32 = 1040.0;
-/// A click on the settings button this soon after a click outside closed the popover only closes it.
-const REOPEN_GUARD: Duration = Duration::from_millis(250);
 /// The folder under the platform's config folder.
 const APP_FOLDER: &str = "hestia";
 /// The preferences file.
@@ -25,7 +23,7 @@ const PREFS_FILE: &str = "prefs.json";
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
-    /// System, light or dark.
+    /// Light or dark.
     pub theme: ThemePreference,
     /// True when the sidebar is collapsed to its rail.
     pub sidebar_collapsed: bool,
@@ -33,6 +31,27 @@ pub struct Prefs {
     pub folded: BTreeSet<String>,
     /// True to hold the mark still instead of animating it.
     pub reduce_motion: bool,
+    /// Stable releases only, or betas too.
+    pub update_channel: Channel,
+    /// The version whose update pop-up the person dismissed; the next version asks again.
+    pub dismissed_update: Option<String>,
+}
+
+/// The settings dialog's sections, in the order its side list shows them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Section {
+    /// Theme and motion.
+    #[default]
+    General,
+    /// The version, the channel, checking and installing.
+    Updates,
+    /// The reveal code.
+    Security,
+}
+
+impl Section {
+    /// Every section, in order.
+    pub const ALL: [Self; 3] = [Self::General, Self::Updates, Self::Security];
 }
 
 /// The window's own state.
@@ -42,9 +61,10 @@ pub struct Chrome {
     pub prefs: Prefs,
     /// True while the pointer is over the collapsed sidebar, which then slides open over the main pane.
     pub peek: bool,
-    /// True while the settings popover is open.
+    /// True while the settings dialog is open.
     pub settings_open: bool,
-    settings_dismissed: Option<Instant>,
+    /// The section the settings dialog shows.
+    pub section: Section,
 }
 
 impl Chrome {
@@ -82,22 +102,33 @@ impl Workspace {
         }
     }
 
-    /// Opens or closes the settings popover.
+    /// Opens or closes the settings dialog.
     pub fn toggle_settings(&mut self, cx: &mut Context<Self>) {
-        let just_dismissed = self.chrome.settings_dismissed.is_some_and(|at| at.elapsed() < REOPEN_GUARD);
-        self.chrome.settings_open = !self.chrome.settings_open && !just_dismissed;
-        self.chrome.settings_dismissed = None;
         if self.chrome.settings_open {
-            self.load_reveal(cx);
+            self.dismiss_settings(cx);
+        } else {
+            self.open_settings(self.chrome.section, cx);
         }
+    }
+
+    /// Opens the settings dialog at `section`.
+    pub fn open_settings(&mut self, section: Section, cx: &mut Context<Self>) {
+        self.chrome.settings_open = true;
+        self.chrome.section = section;
+        self.load_reveal(cx);
         cx.notify();
     }
 
-    /// Closes the settings popover, as a click outside it or Escape does.
+    /// Shows another section of the open dialog.
+    pub fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
+        self.chrome.section = section;
+        cx.notify();
+    }
+
+    /// Closes the settings dialog, as its close button, a click outside it or Escape does.
     pub fn dismiss_settings(&mut self, cx: &mut Context<Self>) {
         if self.chrome.settings_open {
             self.chrome.settings_open = false;
-            self.chrome.settings_dismissed = Some(Instant::now());
             cx.notify();
         }
     }
@@ -122,21 +153,15 @@ impl Workspace {
     }
 
     /// Chooses a theme and applies it at once.
-    pub fn set_theme(&mut self, preference: ThemePreference, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_theme(&mut self, preference: ThemePreference, cx: &mut Context<Self>) {
         self.chrome.prefs.theme = preference;
-        self.apply_theme(window, cx);
+        cx.set_global(Theme::resolve(preference));
         self.save_prefs(cx);
-    }
-
-    /// Applies the theme preference against the system's appearance now.
-    pub fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.set_global(Theme::resolve(self.chrome.prefs.theme, window.appearance()));
-        cx.notify();
     }
 
     /// Redraws, and writes the preferences on the background executor. A failed write is only logged: the window
     /// keeps working with the choice in memory.
-    fn save_prefs(&self, cx: &mut Context<Self>) {
+    pub(crate) fn save_prefs(&self, cx: &mut Context<Self>) {
         cx.notify();
         let (Some(path), Ok(bytes)) = (prefs_path(), serde_json::to_vec_pretty(&self.chrome.prefs)) else { return };
         cx.background_executor()
@@ -169,7 +194,14 @@ mod tests {
 
     #[test]
     fn prefs_survive_a_round_trip() -> Result<(), serde_json::Error> {
-        let prefs = Prefs { theme: ThemePreference::Dark, sidebar_collapsed: true, folded: BTreeSet::from(["network".to_owned()]), reduce_motion: true };
+        let prefs = Prefs {
+            theme: ThemePreference::Dark,
+            sidebar_collapsed: true,
+            folded: BTreeSet::from(["network".to_owned()]),
+            reduce_motion: true,
+            update_channel: Channel::Beta,
+            dismissed_update: Some("0.3.0".to_owned()),
+        };
         let read: Prefs = serde_json::from_slice(&serde_json::to_vec(&prefs)?)?;
         assert_eq!(read, prefs);
         Ok(())
@@ -179,6 +211,13 @@ mod tests {
     fn missing_fields_take_their_defaults() -> Result<(), serde_json::Error> {
         let read: Prefs = serde_json::from_str(r#"{"theme":"light"}"#)?;
         assert_eq!(read, Prefs { theme: ThemePreference::Light, ..Prefs::default() });
+        Ok(())
+    }
+
+    #[test]
+    fn an_old_system_theme_reads_as_light() -> Result<(), serde_json::Error> {
+        let read: Prefs = serde_json::from_str(r#"{"theme":"system"}"#)?;
+        assert_eq!(read.theme, ThemePreference::Light);
         Ok(())
     }
 }

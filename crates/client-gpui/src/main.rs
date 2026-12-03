@@ -25,6 +25,7 @@ mod reveal;
 mod shells;
 mod terminal;
 mod theme;
+mod updater;
 mod views;
 mod workspace;
 
@@ -42,11 +43,11 @@ const WINDOW_SIZE: (f32, f32) = (1280.0, 820.0);
 /// The smallest the window may be.
 const WINDOW_MIN: (f32, f32) = (900.0, 560.0);
 /// Collapses or opens the sidebar: Cmd+B on macOS, Ctrl+B elsewhere.
-const TOGGLE_SIDEBAR_KEY: &str = if cfg!(target_os = "macos") { "cmd-b" } else { "ctrl-b" };
+pub(crate) const TOGGLE_SIDEBAR_KEY: &str = if cfg!(target_os = "macos") { "cmd-b" } else { "ctrl-b" };
 /// Opens settings, as in most desktop apps: Cmd+, on macOS, Ctrl+, elsewhere.
-const SETTINGS_KEY: &str = if cfg!(target_os = "macos") { "cmd-," } else { "ctrl-," };
+pub(crate) const SETTINGS_KEY: &str = if cfg!(target_os = "macos") { "cmd-," } else { "ctrl-," };
 /// Refreshes now, as in a browser: Cmd+R on macOS, Ctrl+R elsewhere.
-const REFRESH_KEY: &str = if cfg!(target_os = "macos") { "cmd-r" } else { "ctrl-r" };
+pub(crate) const REFRESH_KEY: &str = if cfg!(target_os = "macos") { "cmd-r" } else { "ctrl-r" };
 /// The app id window managers group by.
 const APP_ID: &str = "com.buungroup.hestia";
 /// Where the window's own shortcuts work: everywhere but a terminal, whose keys all go to its shell.

@@ -151,29 +151,72 @@ fn button_base(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stat
         .child(label.into())
 }
 
-/// A tooltip: short words on the dark plate, as buun-mail's.
-pub struct Tip(SharedString);
+/// A tooltip: short words on the dark plate, as buun-mail's, and the shortcut as key chips when there is one. It
+/// fades in and rises a little, so it arrives instead of blinking on.
+pub struct Tip {
+    words: SharedString,
+    keys: Option<&'static str>,
+}
+
+/// How far a tooltip rises as it fades in.
+const TIP_RISE: f32 = 3.0;
+/// A tooltip's gap below the pointer, so it never sits under it.
+const TIP_GAP: f32 = 6.0;
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx);
-        div()
-            .font_family(FONT_SANS)
-            .px(px(8.0))
-            .py(px(3.0))
-            .rounded(px(5.0))
-            .bg(theme.action_primary)
-            .text_color(theme.action_primary_text)
-            .text_xs()
-            .shadow(theme.shadow_plate())
-            .child(self.0.clone())
+        let chips = self.keys.map(|keys| {
+            div().flex().items_center().gap(px(3.0)).children(keys.split('-').map(|key| {
+                div()
+                    .min_w(px(18.0))
+                    .h(px(18.0))
+                    .px(px(5.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.0))
+                    .bg(theme.plate_chip())
+                    .font_family(FONT_MONO)
+                    .text_size(px(10.5))
+                    .text_color(theme.plate_muted())
+                    .child(crate::copy::key_name(key))
+            }))
+        });
+        div().pt(px(TIP_GAP)).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .font_family(FONT_SANS)
+                .pl(px(10.0))
+                .pr(px(if chips.is_some() { 5.0 } else { 10.0 }))
+                .py(px(5.0))
+                .rounded(px(7.0))
+                .bg(theme.action_primary)
+                .text_color(theme.action_primary_text)
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .shadow(theme.shadow_tip())
+                .child(self.words.clone())
+                .children(chips)
+                .with_animation("tip", Animation::new(DURATION_FAST).with_easing(ease_out_quint()), |plate, delta| {
+                    plate.opacity(delta).mt(px(TIP_RISE * (1.0 - delta)))
+                }),
+        )
     }
 }
 
 /// Builds a tooltip for `.tooltip(...)`.
 pub fn tip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let words = words.into();
-    move |_, cx| cx.new(|_| Tip(words.clone())).into()
+    move |_, cx| cx.new(|_| Tip { words: words.clone(), keys: None }).into()
+}
+
+/// A tooltip that also shows its shortcut, such as `ctrl-,`, as key chips.
+pub fn tip_keys(words: impl Into<SharedString>, keys: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let words = words.into();
+    move |_, cx| cx.new(|_| Tip { words: words.clone(), keys: Some(keys) }).into()
 }
 
 /// A fold caret: points down when open and turns to point right when folded, in a short motion.

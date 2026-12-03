@@ -85,6 +85,8 @@ pub struct Workspace {
     pub picking: Option<hestia_proto::Saved>,
     /// The reveal code prompt, the secret on screen, and the settings form.
     pub reveal: crate::reveal::Reveal,
+    /// Updates: the last check, the download, the toast.
+    pub updates: crate::updater::Updates,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
@@ -99,11 +101,10 @@ impl Workspace {
             Ok(api) => (Some(Arc::new(api)), Link::Connecting),
             Err(error) => (None, Link::Offline(error)),
         };
-        cx.observe_window_appearance(window, Self::apply_theme).detach();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let chrome = Chrome::load();
-        cx.set_global(Theme::resolve(chrome.prefs.theme, window.appearance()));
+        cx.set_global(Theme::resolve(chrome.prefs.theme));
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SPLASH_MIN).await;
             let _ = this.update(cx, |_, cx| cx.notify());
@@ -143,6 +144,7 @@ impl Workspace {
             picking: None,
             launched: false,
             reveal: crate::reveal::Reveal::default(),
+            updates: crate::updater::Updates::default(),
             focus,
             _refresh: refresh,
         }
@@ -214,6 +216,7 @@ impl Workspace {
                     self.refresh_shells(cx);
                 }
                 self.link = Link::Online;
+                self.check_updates_when_due(cx);
             }
             Err(error) => {
                 if matches!(error, ClientError::Unauthorized) {

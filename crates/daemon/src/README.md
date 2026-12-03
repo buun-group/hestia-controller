@@ -45,5 +45,6 @@ Code here follows:
 | `tools.rs` | The tools agents call; a destructive `run_action` files an approval, never a run; `plan_manifest` and `apply_manifest` |
 | `store.rs` | SQLite: the audit log, seven days of metric samples, and the agent, approval, connection, shell and icon tables; adds columns an older database lacks |
 | `token.rs` | The API token: from the environment, or generated into the storage directory, owner-only |
-| `updates.rs` | Asks GitHub twice a day for a newer Hestia release, for the app's update button; `[updates] check = false` turns it off |
+| `updates.rs` | Asks GitHub twice a day for a newer stable Hestia release, for the app's update button (`[updates] check = false` turns it off), and `POST /v1/updates/check` on the window's channel, stable or beta |
+| `download.rs` | `POST /v1/updates/download`: this machine's installer for a release, checked against its `SHA256SUMS`, saved to `updates/` in the data folder |
 | `error.rs` | `DaemonError` |

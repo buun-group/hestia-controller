@@ -35,6 +35,7 @@ Code here follows:
 | `terminal.rs` | Open terminals: an alacritty grid per session fed by the daemon's stream, sized to its view, reconnect, close, full screen. `terminal/link.rs` opens and reads the stream on the background executor; `terminal/input.rs` keys, paste, copy, scroll, select |
 | `marks.rs` | The icons an owner may choose for a connection or SSH login (brand logos and Phosphor glyphs), by the name the daemon keeps; setting one |
 | `reveal.rs` | The reveal code: the eye's prompt, the secret on screen for 30 seconds then dropped, Copy, and setting or changing the code in Settings |
+| `updater.rs` | Updates: checks the chosen channel (Stable, or Beta too) on connecting and every 12 hours or on Check now; Install has the daemon download and verify the installer, then opens it; the pop-up's dismissal per version; toasts |
 | `launch.rs` | An installed window starts its own daemon: when none answers, it runs the `controllerd` beside it with `--install-service` (never in a debug build, with `HESTIA_URL` set or with `HESTIA_NO_AUTOSTART`); the installed daemon's token file; `hestia --start-daemon`, which the Windows Run key uses to start controllerd with no console |
 | `keys.rs` | A key press as the bytes an xterm sends: control characters, Alt as Escape, cursor keys in the shell's cursor mode, function keys |
 | `agents.rs` | AI agents and approvals: polled beside the snapshot; connect, copy setup, revoke (two presses), approve or deny; the setup snippets |
@@ -46,5 +47,5 @@ Code here follows:
 | `assets.rs` | Bundled Geist fonts, Phosphor icons, the Hestia mark's halves and wordmark (from `pnpm brand`) and the Buun Group logo; `Icon`, in `assets/icon.rs` |
 | `art.rs` | The Hestia mark, the Buun Group logo, the grain, and product logos (Simple Icons, CC0) by brand, tinted by `Theme::logo` |
 | `format.rs` | Sizes, rates, temperatures, durations and ages as text |
-| `copy.rs` | Every word the client writes; `copy/kinds.rs` holds the words for each kind of thing (providers, resources, health, steps), `copy/terminal.rs` the words for SSH logins and terminals, `copy/brands.rs` the icon picker's names, `copy/reveal.rs` the reveal code's words |
+| `copy.rs` | Every word the client writes; `copy/kinds.rs` holds the words for each kind of thing (providers, resources, health, steps), `copy/terminal.rs` the words for SSH logins and terminals, `copy/brands.rs` the icon picker's names, `copy/reveal.rs` the reveal code's words, `copy/settings.rs` the settings dialog's and updates' words |
 | `views/` | The drawing. [Its README](views/README.md) |

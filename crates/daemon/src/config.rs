@@ -32,6 +32,9 @@ pub struct Config {
     /// Whether the daemon asks GitHub for a newer release.
     #[serde(default)]
     pub updates: UpdatesConfig,
+    /// Signing in to GitHub for compute agents.
+    #[serde(default)]
+    pub github: GithubConfig,
     /// Every provider, by id. The id prefixes its resources' ids, so never rename one that holds history.
     #[serde(default)]
     pub providers: BTreeMap<String, ProviderConfig>,
@@ -75,6 +78,15 @@ impl Default for PollConfig {
     fn default() -> Self {
         Self { interval_seconds: DEFAULT_POLL_SECONDS }
     }
+}
+
+/// The `[github]` table.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GithubConfig {
+    /// The client id of a GitHub OAuth app with device flow on, for Sign in with GitHub. Public, not a secret. The
+    /// environment variable `HESTIA_GITHUB_CLIENT_ID` overrides it.
+    pub client_id: Option<String>,
 }
 
 /// The `[updates]` table.

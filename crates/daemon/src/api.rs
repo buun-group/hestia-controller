@@ -53,6 +53,8 @@ pub struct AppState {
     pub made: crate::shells::Made,
     /// Wrong reveal codes so far, and the lock they set.
     pub reveal: crate::reveal::Guard,
+    /// GitHub sign-in for compute agents: the OAuth client id and the sign-in waiting, if any.
+    pub github: crate::fleet::github::Github,
 }
 
 /// The whole API.
@@ -91,6 +93,7 @@ pub fn router(state: AppState) -> Router {
         .route(routes::FLEET, get(crate::fleet::routes::get).put(crate::fleet::routes::put))
         .route(routes::FLEET_KEYS, put(crate::fleet::routes::put_key))
         .route(routes::FLEET_CANCEL, post(crate::fleet::routes::cancel))
+        .route(routes::FLEET_GITHUB, get(crate::fleet::github::get).post(crate::fleet::github::start).delete(crate::fleet::github::sign_out))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
     let agents = Router::new()
         .route(routes::MCP, post(mcp::handle).get(mcp::no_stream).delete(mcp::no_stream))

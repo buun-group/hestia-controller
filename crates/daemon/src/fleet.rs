@@ -7,7 +7,11 @@
 //! - `watch.rs`: following runs to their end and reading their reports.
 //! - `tools.rs`: the MCP tools.
 //! - `routes.rs`: the owner's API for the limits and the keys.
+//! - `github.rs`: signing in to GitHub (device flow) for the git token.
 
+pub mod account;
+pub mod github;
+mod oauth;
 pub mod routes;
 pub mod runs;
 pub mod spawn;

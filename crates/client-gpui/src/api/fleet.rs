@@ -1,7 +1,7 @@
 //! Compute agents: read the limits, the runs and whether the keys are set; change the limits; send a key once; stop a
 //! run. A key goes to the daemon and no answer carries it back.
 
-use hestia_proto::{AUTHORIZATION, AgentRun, FleetKeyRequest, FleetResponse, FleetSettings, routes};
+use hestia_proto::{AUTHORIZATION, AgentRun, FleetKeyRequest, FleetResponse, FleetSettings, GithubLink, routes};
 
 use super::{ApiClient, ClientError, read, read_empty};
 
@@ -37,5 +37,29 @@ impl ApiClient {
     pub fn cancel_run(&self, id: i64) -> Result<AgentRun, ClientError> {
         let route = routes::FLEET_CANCEL.replace("{id}", &id.to_string());
         read(self.agent.post(self.url(&route)).header(AUTHORIZATION, self.bearer()).send_empty().map_err(|_| self.unreachable())?)
+    }
+
+    /// Where GitHub sign-in stands.
+    ///
+    /// # Errors
+    /// When the daemon cannot be reached or refuses.
+    pub fn github_link(&self) -> Result<GithubLink, ClientError> {
+        read(self.agent.get(self.url(routes::FLEET_GITHUB)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?)
+    }
+
+    /// Starts signing in to GitHub; the answer carries the code to enter there.
+    ///
+    /// # Errors
+    /// When the daemon cannot be reached, has no OAuth client id, or GitHub will not start one.
+    pub fn start_github(&self) -> Result<GithubLink, ClientError> {
+        read(self.agent.post(self.url(routes::FLEET_GITHUB)).header(AUTHORIZATION, self.bearer()).send_empty().map_err(|_| self.unreachable())?)
+    }
+
+    /// Signs out of GitHub, or stops a sign-in waiting.
+    ///
+    /// # Errors
+    /// When the daemon cannot be reached or refuses.
+    pub fn sign_out_github(&self) -> Result<GithubLink, ClientError> {
+        read(self.agent.delete(self.url(routes::FLEET_GITHUB)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?)
     }
 }

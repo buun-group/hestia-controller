@@ -30,6 +30,7 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<FleetResponse>, A
         claude_key: state.secrets.get(super::CLAUDE_SECRET).is_some(),
         git_key: state.secrets.get(super::GIT_SECRET).is_some(),
         runs,
+        github: Some(super::github::link(&state).await?),
     }))
 }
 
@@ -71,9 +72,15 @@ pub async fn put_key(State(state): State<AppState>, Json(request): Json<FleetKey
     if value.contains(['\n', '\r']) {
         return Err(ApiError(StatusCode::BAD_REQUEST, "A token is one line. Paste it again without line breaks.".to_owned()));
     }
-    let secrets = state.secrets.clone();
-    let (id, value) = (id.to_owned(), value.to_owned());
-    blocking(move || if value.is_empty() { secrets.remove(&id) } else { secrets.put(&id, &value) }).await?;
+    let (secrets, store) = (state.secrets.clone(), state.store.clone());
+    let (id, value, git) = (id.to_owned(), value.to_owned(), request.key == FleetKey::Git);
+    blocking(move || {
+        if git {
+            super::account::forget_account(&store)?;
+        }
+        if value.is_empty() { secrets.remove(&id) } else { secrets.put(&id, &value) }
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

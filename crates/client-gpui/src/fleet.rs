@@ -41,6 +41,8 @@ pub struct Fleet {
     pub problem: Option<String>,
     /// The token fields, made when the section first opens.
     pub inputs: Option<KeyInputs>,
+    /// True while the window watches a sign-in.
+    pub watching: bool,
 }
 
 /// The token fields.
@@ -66,8 +68,12 @@ impl Workspace {
             let _ = this.update(cx, |this, cx| {
                 match fetched {
                     Ok(loaded) => {
+                        let waiting = loaded.github.as_ref().is_some_and(|link| link.waiting.is_some());
                         this.fleet.loaded = Some(loaded);
                         this.fleet.problem = None;
+                        if waiting {
+                            this.follow_github(cx);
+                        }
                     }
                     Err(error) => this.fleet.problem = Some(error.to_string()),
                 }

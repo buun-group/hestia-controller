@@ -30,6 +30,11 @@ dir = "/var/lib/hestia"
 # Seconds between polls of every provider. At least 1.
 interval_seconds = 5
 
+[github]
+# Sign in with GitHub for compute agents: the client id of a GitHub OAuth app with "Enable Device Flow" ticked.
+# Public, not a secret. Without it, paste a token in the app instead. HESTIA_GITHUB_CLIENT_ID overrides it.
+# client_id = "Iv23li..."
+
 [updates]
 # Ask GitHub twice a day whether a newer Hestia release is out, so the app can show its update button. The request
 # carries nothing about your lab. Set to false to turn it off.

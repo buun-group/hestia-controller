@@ -1,12 +1,14 @@
 //! The settings dialog's Compute agents section: the Claude and git tokens (in, never out), the Linux machines to lend
 //! with how many agents each takes, the limits per agent, and the recent runs with Stop.
 
-use gpui::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
-use hestia_proto::{AgentRun, FleetKey, FleetResponse, ProviderSnapshot, RunStatus};
+use gpui::{Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px, svg};
+use hestia_proto::{AgentRun, FleetKey, FleetResponse, GithubLink, ProviderSnapshot, RunStatus};
 
+use crate::art::Logo;
 use crate::assets::Icon;
 use crate::copy;
 use crate::fleet::{Limit, SANDBOX_ADAPTER};
+use crate::input::TextInput;
 use crate::theme::Theme;
 use crate::views::connections::problem;
 use crate::views::kit::{ICON_SM, brand_mark, button_primary, button_quiet, mono, pill, switch, tip};
@@ -37,38 +39,109 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
         .child(runs(&loaded.runs, theme, cx))
 }
 
-/// The two tokens: whether each is set, a field to send a new one, and Remove.
+/// The keys: the Claude token; GitHub sign-in when the daemon offers it; and a git token to paste, unless signed in.
 fn keys(workspace: &Workspace, loaded: &FleetResponse, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
     let mut block = div().flex().flex_col().gap(px(14.0)).child(heading(theme, copy::FLEET_KEYS));
     let Some(inputs) = &workspace.fleet.inputs else { return block };
-    for (key, label, hint, set, input) in [
-        (FleetKey::Claude, copy::FLEET_CLAUDE, copy::FLEET_CLAUDE_HINT, loaded.claude_key, inputs.claude.clone()),
-        (FleetKey::Git, copy::FLEET_GIT, copy::FLEET_GIT_HINT, loaded.git_key, inputs.git.clone()),
-    ] {
-        let name = match key {
-            FleetKey::Claude => "claude",
-            FleetKey::Git => "git",
-        };
-        let status =
-            if set { pill(copy::FLEET_KEY_SET, theme.success, theme.success_bg) } else { pill(copy::FLEET_KEY_MISSING, theme.warning, theme.warning_bg) };
-        let field = div()
+    block = block.child(key_row(theme, FleetKey::Claude, copy::FLEET_CLAUDE, copy::FLEET_CLAUDE_HINT, loaded.claude_key, inputs.claude.clone(), cx));
+    let link = loaded.github.clone().unwrap_or_default();
+    if link.available {
+        block = block.child(github(theme, &link, cx));
+    }
+    if link.account.is_none() {
+        let label = if link.available { copy::FLEET_GIT_INSTEAD } else { copy::FLEET_GIT };
+        block = block.child(key_row(theme, FleetKey::Git, label, copy::FLEET_GIT_HINT, loaded.git_key, inputs.git.clone(), cx));
+    }
+    block
+}
+
+/// One token: whether it is set, a field to send a new one, and Remove.
+fn key_row(
+    theme: &Theme,
+    key: FleetKey,
+    label: &'static str,
+    hint: &'static str,
+    set: bool,
+    input: Entity<TextInput>,
+    cx: &mut Context<Workspace>,
+) -> impl IntoElement {
+    let name = match key {
+        FleetKey::Claude => "claude",
+        FleetKey::Git => "git",
+    };
+    let status = if set { pill(copy::FLEET_KEY_SET, theme.success, theme.success_bg) } else { pill(copy::FLEET_KEY_MISSING, theme.warning, theme.warning_bg) };
+    let field = div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(div().flex_1().min_w(px(KEY_FIELD)).child(input))
+        .child(
+            button_primary(theme, SharedString::from(format!("fleet-save-{name}")), copy::FLEET_SAVE_KEY)
+                .on_click(cx.listener(move |this, _, _, cx| this.save_fleet_key(key, false, cx))),
+        )
+        .when(set, |field| {
+            field.child(
+                button_quiet(theme, SharedString::from(format!("fleet-forget-{name}")), copy::FLEET_FORGET_KEY)
+                    .on_click(cx.listener(move |this, _, _, cx| this.save_fleet_key(key, true, cx))),
+            )
+        });
+    div().flex().flex_col().gap(px(8.0)).child(row(theme, label, hint).child(status)).child(field)
+}
+
+/// GitHub sign-in: the account and its organisations once signed in; the code to enter while waiting; else the button.
+fn github(theme: &Theme, link: &GithubLink, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let logo = svg().path(Logo::Github.path()).size(px(ICON_SM)).flex_none().text_color(theme.logo(Logo::Github));
+    let head = row(theme, copy::FLEET_GITHUB, copy::FLEET_GITHUB_HINT);
+    let block = div().flex().flex_col().gap(px(8.0));
+    if let Some(account) = &link.account {
+        let who = div()
             .flex()
             .items_center()
             .gap(px(8.0))
-            .child(div().flex_1().min_w(px(KEY_FIELD)).child(input))
+            .child(logo)
             .child(
-                button_primary(theme, SharedString::from(format!("fleet-save-{name}")), copy::FLEET_SAVE_KEY)
-                    .on_click(cx.listener(move |this, _, _, cx| this.save_fleet_key(key, false, cx))),
+                div()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().text_sm().text_color(theme.text_primary).child(copy::github_as(&account.login)))
+                    .child(div().text_xs().text_color(theme.text_muted).child(copy::github_orgs(&account.orgs))),
             )
-            .when(set, |field| {
-                field.child(
-                    button_quiet(theme, SharedString::from(format!("fleet-forget-{name}")), copy::FLEET_FORGET_KEY)
-                        .on_click(cx.listener(move |this, _, _, cx| this.save_fleet_key(key, true, cx))),
-                )
-            });
-        block = block.child(div().flex().flex_col().gap(px(8.0)).child(row(theme, label, hint).child(status)).child(field));
+            .child(button_quiet(theme, "github-sign-out", copy::FLEET_GITHUB_SIGN_OUT).on_click(cx.listener(|this, _, _, cx| this.github_sign_out(cx))));
+        return block
+            .child(head.child(pill(copy::FLEET_GITHUB_SIGNED_IN, theme.success, theme.success_bg)))
+            .child(who)
+            .child(hint(theme, copy::FLEET_GITHUB_MORE));
+    }
+    if let Some(code) = &link.waiting {
+        let (shown, uri) = (code.user_code.clone(), code.verification_uri.clone());
+        let panel = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .p(px(14.0))
+            .rounded(px(10.0))
+            .bg(theme.alpha_4)
+            .child(div().text_sm().text_color(theme.text_secondary).child(copy::FLEET_GITHUB_CODE))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(mono(code.user_code.clone()).flex_1().text_xl().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary))
+                    .child(
+                        button_quiet(theme, "github-copy", copy::FLEET_GITHUB_COPY)
+                            .on_click(cx.listener(move |this, _, _, cx| this.copy_text(shown.clone(), cx))),
+                    )
+                    .child(button_primary(theme, "github-open", copy::FLEET_GITHUB_OPEN).on_click(move |_, _, cx| cx.open_url(&uri)))
+                    .child(button_quiet(theme, "github-cancel", copy::FLEET_GITHUB_CANCEL).on_click(cx.listener(|this, _, _, cx| this.github_sign_out(cx)))),
+            )
+            .child(hint(theme, copy::FLEET_GITHUB_WAITING));
+        return block.child(head).child(panel);
     }
     block
+        .child(head.child(button_primary(theme, "github-sign-in", copy::FLEET_GITHUB_SIGN_IN).on_click(cx.listener(|this, _, _, cx| this.github_sign_in(cx)))))
+        .children(link.problem.clone().map(|reason| div().text_xs().text_color(theme.danger).child(reason)))
 }
 
 /// Every Linux machine connection, each with its switch and, when lent, how many agents it takes.

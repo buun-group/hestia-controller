@@ -31,6 +31,32 @@ pub const FLEET_SAVE_KEY: &str = "Save";
 pub const FLEET_FORGET_KEY: &str = "Remove";
 /// After a key is kept or forgotten.
 pub const FLEET_KEY_SAVED: &str = "Key updated";
+/// The GitHub row.
+pub const FLEET_GITHUB: &str = "GitHub";
+/// What signing in does.
+pub const FLEET_GITHUB_HINT: &str = "Sign in once and agents clone and push as you, in every organisation you grant on GitHub's page. No token to make.";
+/// Start signing in.
+pub const FLEET_GITHUB_SIGN_IN: &str = "Sign in with GitHub";
+/// Forget the account.
+pub const FLEET_GITHUB_SIGN_OUT: &str = "Sign out";
+/// Stop a sign-in waiting.
+pub const FLEET_GITHUB_CANCEL: &str = "Cancel";
+/// Above the code.
+pub const FLEET_GITHUB_CODE: &str = "Enter this code on GitHub. It is on your clipboard.";
+/// Under the code.
+pub const FLEET_GITHUB_WAITING: &str = "Waiting for GitHub. On its page, press Grant beside each organisation agents should work in, then Authorize.";
+/// Open GitHub's page again.
+pub const FLEET_GITHUB_OPEN: &str = "Open GitHub";
+/// Copy the code again.
+pub const FLEET_GITHUB_COPY: &str = "Copy code";
+/// The signed-in pill.
+pub const FLEET_GITHUB_SIGNED_IN: &str = "Signed in";
+/// After signing in.
+pub const FLEET_GITHUB_DONE: &str = "Signed in to GitHub";
+/// How to add an organisation, and what signing out does.
+pub const FLEET_GITHUB_MORE: &str = "Missing an organisation? Sign out, sign in again and grant it. One that restricts apps needs an owner to approve Hestia. Signing out forgets the token here; revoke it under GitHub Settings, Applications.";
+/// The token row, when signing in is offered.
+pub const FLEET_GIT_INSTEAD: &str = "Or paste a token";
 /// The machines block.
 pub const FLEET_MACHINES: &str = "Machines";
 /// What lending a machine means.
@@ -86,6 +112,18 @@ pub fn memory_mib(mib: u32) -> String {
 #[must_use]
 pub fn minutes(minutes: u32) -> String {
     if minutes.is_multiple_of(60) { format!("{} h", minutes / 60) } else { format!("{minutes} min") }
+}
+
+/// Who agents push as.
+#[must_use]
+pub fn github_as(login: &str) -> String {
+    format!("Agents push as {login}")
+}
+
+/// The organisations the token reaches.
+#[must_use]
+pub fn github_orgs(orgs: &[String]) -> String {
+    if orgs.is_empty() { "Your own repositories only: no organisation granted.".to_owned() } else { format!("Organisations: {}", orgs.join(", ")) }
 }
 
 /// Where a run works.

@@ -24,7 +24,9 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
    user must be in the `docker` group. This computer can lend itself too (`url = "local"`).
 2. **Add the keys** in Settings, Compute agents:
    - **Claude token:** run `claude setup-token` and paste the token. Agents use your Claude plan.
-   - **Git token:** a GitHub fine-grained token with Contents read and write on the repositories agents may work in.
+   - **GitHub:** press **Sign in with GitHub**. The code is copied and GitHub's page opens: paste it, press **Grant**
+     beside each organisation agents should work in, then **Authorize**. One sign-in covers all of them; no token to
+     make, no GitHub App to install. Or paste a token instead: a fine-grained one with Contents read and write.
    Both are kept sealed in the daemon's `secrets.json`. No API answer returns them, and they reach a sandbox through an
    env file written from SSH standard input, never a command line.
 3. **Lend the machines:** turn each on, and set how many agents it takes at once.
@@ -51,10 +53,31 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
 - An agent runs with its permission prompts off, inside the container: it can do anything in the container and
   anything your git token allows on GitHub, nothing else on the machine. The container has the cores and memory you set
   and stops after the longest run.
-- An agent never pushes to anything but its own branch by instruction, but the git token is what limits it: give it
-  only the repositories you mean.
+- An agent never pushes to anything but its own branch by instruction, but the git token is what limits it. Signing
+  in gives agents what your account can push to in the organisations you granted. To hold them to a few repositories,
+  paste a fine-grained token for just those instead.
 - Over your cap on agents at once, an ask becomes an approval you answer in the app.
 - Every start and stop is in the audit log, with which agent asked.
+
+## Sign in with GitHub
+
+Signing in uses GitHub's device flow with an OAuth app. The daemon needs only the app's client id, which is public: no
+client secret is kept and nothing listens for a redirect. The token asks for `repo` (clone and push, private
+repositories too), `workflow` (push changes to workflow files) and `read:org` (list your organisations).
+
+- **Set the client id** in `config.toml` (or `HESTIA_GITHUB_CLIENT_ID`):
+
+  ```toml
+  [github]
+  client_id = "Iv23li..."
+  ```
+
+  To make your own app: GitHub, Settings, Developer settings, OAuth Apps, New OAuth App. Any homepage and callback
+  address will do (the device flow uses neither), then tick **Enable Device Flow**.
+- **An organisation is missing:** sign out, sign in again and press Grant beside it. An organisation that restricts
+  OAuth apps shows Request instead; one of its owners approves Hestia under the organisation's Third-party access.
+- **Signing out** forgets the token and the account on the daemon. The daemon holds no client secret, so it cannot
+  revoke the token at GitHub: remove Hestia under GitHub, Settings, Applications to revoke it.
 
 ## Not yet
 

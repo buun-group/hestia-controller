@@ -18,6 +18,7 @@ mod copy;
 mod drawer;
 mod fleet;
 mod format;
+mod github;
 mod history;
 mod import;
 mod input;

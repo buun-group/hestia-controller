@@ -147,6 +147,7 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
         latest,
         made: shells::Made::default(),
         reveal: reveal::Guard::default(),
+        github: fleet::github::Github::new(config.github.client_id.clone()),
     };
     tokio::spawn(fleet::watch::follow(state.clone()));
     let listener = tokio::net::TcpListener::bind(config.api.bind).await.map_err(|source| DaemonError::Listen { addr: config.api.bind, source })?;

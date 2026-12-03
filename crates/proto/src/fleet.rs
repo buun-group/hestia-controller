@@ -94,6 +94,45 @@ pub struct FleetResponse {
     pub git_key: bool,
     /// The latest runs, newest first.
     pub runs: Vec<AgentRun>,
+    /// GitHub sign-in, from a daemon that offers it.
+    #[serde(default)]
+    pub github: Option<GithubLink>,
+}
+
+/// GitHub sign-in for agents: one OAuth token, from the device flow, that clones and pushes for every organisation the
+/// owner granted on GitHub's consent page. It is kept as the git token.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GithubLink {
+    /// False when the daemon has no OAuth client id, so only a pasted token works.
+    pub available: bool,
+    /// The account signed in, when the git token came from signing in.
+    pub account: Option<GithubAccount>,
+    /// The code to enter on GitHub, while a sign-in waits for it.
+    pub waiting: Option<DeviceCode>,
+    /// Why the last sign-in did not finish.
+    pub problem: Option<String>,
+}
+
+/// The GitHub account agents push as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GithubAccount {
+    /// Its login.
+    pub login: String,
+    /// The organisations it can reach with this token, as GitHub lists them.
+    pub orgs: Vec<String>,
+    /// When it was signed in, in Unix milliseconds.
+    pub linked_at: i64,
+}
+
+/// What the owner types on GitHub to finish signing in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceCode {
+    /// The code, such as `WDJB-MJHT`.
+    pub user_code: String,
+    /// Where to type it: `https://github.com/login/device`.
+    pub verification_uri: String,
+    /// When the code stops working, in Unix milliseconds.
+    pub expires_at: i64,
 }
 
 /// Which key [`FleetKeyRequest`] sets.

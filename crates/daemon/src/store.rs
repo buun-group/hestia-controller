@@ -110,6 +110,12 @@ CREATE TABLE IF NOT EXISTS fleet_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     settings TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS github_account (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    login TEXT NOT NULL,
+    orgs TEXT NOT NULL,
+    linked_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS agent_run (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     provider TEXT NOT NULL,

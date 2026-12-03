@@ -8,6 +8,7 @@ mod chart;
 mod confirm;
 mod connections;
 mod detail;
+mod devices;
 mod footer;
 mod frame;
 mod glyphs;
@@ -16,6 +17,7 @@ mod jobs;
 pub(crate) mod kit;
 mod mark;
 mod notify;
+mod offline;
 mod overview;
 pub mod palette;
 mod saved;
@@ -27,14 +29,14 @@ mod titlebar;
 mod tree;
 mod update;
 
-use gpui::{Context, FontWeight, IntoElement, ParentElement, Render, Styled, Window, actions, deferred, div, prelude::*, px};
+use gpui::{Context, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Render, Styled, Window, actions, deferred, div, prelude::*, px};
 
 use crate::assets::Icon;
 use crate::copy;
 use crate::theme::{FONT_SANS, Theme};
 use crate::workspace::{Link, Selection, Workspace, theme};
 use frame::Corners;
-use kit::{ICON_SM, card, icon, mono};
+use kit::{ICON_SM, icon};
 
 actions!(
     hestia,
@@ -103,6 +105,13 @@ impl Render for Workspace {
                     this.cancel(cx);
                 }
             }))
+            // The sidebar's edge is grabbed there, but the pointer may leave it while dragging: follow it from here.
+            .when(self.chrome.resizing.is_some(), |app| {
+                app.cursor_col_resize()
+                    .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| this.resize_to(f32::from(event.position.x), cx)))
+                    .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_resize(cx)))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_resize(cx)))
+            })
             .font_family(FONT_SANS)
             .text_sm()
             .text_color(theme.text_primary)
@@ -152,7 +161,8 @@ impl Workspace {
         if let Link::Offline(error) = &self.link
             && self.snapshot.providers.is_empty()
         {
-            return offline(theme, self.daemon_url(), &error.to_string()).into_any_element();
+            let error = error.clone();
+            return offline::render(theme, self.daemon_url(), &error, cx).into_any_element();
         }
         match &self.selection {
             Selection::Overview | Selection::Terminal(_) => overview::render(self, theme, cx).into_any_element(),
@@ -200,18 +210,4 @@ fn splash(theme: &Theme, reduce_motion: bool) -> impl IntoElement {
         .bg(theme.surface_body)
         .child(mark::intro("splash-mark", SPLASH_MARK, reduce_motion))
         .child(div().text_sm().text_color(theme.text_muted).child(copy::CONNECTING))
-}
-
-/// Shown when the daemon has never answered: what is wrong and what to do.
-fn offline(theme: &Theme, url: &str, reason: &str) -> impl IntoElement {
-    div().flex().justify_center().pt(px(80.0)).child(
-        card(theme)
-            .w(px(480.0))
-            .items_center()
-            .p(px(32.0))
-            .child(icon(Icon::Warning, 28.0, theme.warning))
-            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(copy::OFFLINE_TITLE))
-            .child(div().text_center().text_color(theme.text_secondary).child(reason.to_owned()))
-            .child(mono(url.to_owned()).text_xs().text_color(theme.text_muted)),
-    )
 }

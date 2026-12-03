@@ -31,7 +31,8 @@ Code here follows:
 | `titlebar.rs` | Mark (Refreshing while a refresh runs), sidebar toggle, the search pill that opens the command palette, refresh, settings, help (opens the repository), a green update button while a newer release is out (opens Settings at Updates), and window controls where the app draws them; every icon button has a tooltip |
 | `sidebar.rs` | Overview, AI agents (with the count waiting), Connections, Alerts (with the count not yet seen, red when one is critical), open Terminals (a dot while live), then providers by family with their resources as a folding tree; collapses to a rail that peeks open on hover |
 | `tree.rs` | A provider's resources in tree order, folded children left out |
-| `footer.rs` | The sidebar's foot: the Buun Group logo and the version |
+| `footer.rs` | The sidebar's foot: the Buun Group logo, the version, and the tools to fold or unfold every device and pin the sidebar |
+| `devices.rs` | The sidebar's devices: each provider's header and its resources as a tree that folds |
 | `settings.rs` | The settings dialog over the dimmed window, as buun-mail's: sections down the left (General: theme Light or Dark, Reduce motion; Updates: version, Check now, Install, What's new, the Stable or Beta channel; Security: the reveal code); close button, a click outside or Escape closes it |
 | `update.rs` | The lower right corner: the update pop-up while a newer release is out and not dismissed (Install, What's new, dismiss), and the toast for a check or an install |
 | `saved.rs` | On a connection or SSH login row: its icon (opens the picker of brand logos and glyphs) and the eye (asks the reveal code, then shows the secret with Copy and Hide) |
@@ -48,6 +49,7 @@ Code here follows:
 | `agents.rs` | The AI agents page: connect an agent, its one-time setup, connected agents with Revoke, recent decisions |
 | `frame.rs` | The window's frame where the app decorates itself: rounded corners, shadow, resize grips on every edge and corner (reaching inside the edge, since some compositors crop the shadow); the paper grain over everything |
 | `mark.rs` | The Hestia mark, still, in its moves (Refreshing, Updating) and the startup intro (arrives, then breathes), and the logo: the mark as the H, then "estia"; still when Reduce motion is on |
+| `offline.rs` | The main pane before the daemon first answers: why, and for a refused key the likely cause, steps, Try again and Copy address |
 | `notify.rs` | Settings, Notifications: the desktop switch, the channels with their last result, Send test and Remove, the add form |
 | `shells.rs` | SSH logins: the card on the connections page (Open terminal, Forget), the form (New key, Key file, Password; test, the host key, Trust and save), and the Open terminal or Set up SSH row on a machine's page |
 | `terminal.rs` | An open terminal: header (title, state, Reconnect, full screen, close) over the grid, which takes every key; drag to select, Ctrl+Shift+C and V, wheel scrolls back. Full screen hides the title bar and sidebar. `terminal/grid.rs` reads alacritty's cells into runs and paints each at its own column |

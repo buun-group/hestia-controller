@@ -15,6 +15,7 @@ mod assets;
 mod chrome;
 mod connections;
 mod copy;
+mod drawer;
 mod format;
 mod history;
 mod import;

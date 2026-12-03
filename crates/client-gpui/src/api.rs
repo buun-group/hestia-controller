@@ -65,6 +65,13 @@ pub enum ClientError {
 
 pub use stream::{Incoming, TerminalWriter};
 
+/// The daemon's address: `HESTIA_URL`, or the default port on this machine.
+#[must_use]
+pub fn configured_url() -> String {
+    let url = std::env::var("HESTIA_URL").ok().filter(|url| !url.is_empty()).unwrap_or_else(|| DEFAULT_URL.to_owned());
+    url.trim_end_matches('/').to_owned()
+}
+
 /// A connection to one daemon.
 pub struct ApiClient {
     agent: Agent,
@@ -79,7 +86,7 @@ impl ApiClient {
     /// # Errors
     /// When no token can be found.
     pub fn from_env() -> Result<Self, ClientError> {
-        let base = std::env::var("HESTIA_URL").ok().filter(|url| !url.is_empty()).unwrap_or_else(|| DEFAULT_URL.to_owned());
+        let base = configured_url();
         let token = std::env::var("HESTIA_API_TOKEN").ok().filter(|token| !token.trim().is_empty()).or_else(|| {
             let read = |path: PathBuf| std::fs::read_to_string(path).ok().filter(|token| !token.trim().is_empty());
             match std::env::var("HESTIA_TOKEN_FILE") {
@@ -89,7 +96,7 @@ impl ApiClient {
         });
         let token = token.ok_or(ClientError::NoToken)?.trim().to_owned();
         let agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build().into();
-        Ok(Self { agent, base: base.trim_end_matches('/').to_owned(), token })
+        Ok(Self { agent, base, token })
     }
 
     /// The daemon's address, for the UI.

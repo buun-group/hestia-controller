@@ -34,7 +34,8 @@ pub const FLEET_KEY_SAVED: &str = "Key updated";
 /// The GitHub row.
 pub const FLEET_GITHUB: &str = "GitHub";
 /// What signing in does.
-pub const FLEET_GITHUB_HINT: &str = "Sign in once and agents clone and push as you, in every organisation you grant on GitHub's page. No token to make.";
+pub const FLEET_GITHUB_HINT: &str =
+    "Sign in once and agents clone and push as you, in every organisation where the Hestia (Buun Group) app is installed. No token to make.";
 /// Start signing in.
 pub const FLEET_GITHUB_SIGN_IN: &str = "Sign in with GitHub";
 /// Forget the account.
@@ -44,7 +45,7 @@ pub const FLEET_GITHUB_CANCEL: &str = "Cancel";
 /// Above the code.
 pub const FLEET_GITHUB_CODE: &str = "Enter this code on GitHub. It is on your clipboard.";
 /// Under the code.
-pub const FLEET_GITHUB_WAITING: &str = "Waiting for GitHub. On its page, press Grant beside each organisation agents should work in, then Authorize.";
+pub const FLEET_GITHUB_WAITING: &str = "Waiting for GitHub. Paste the code on its page and press Authorize.";
 /// Open GitHub's page again.
 pub const FLEET_GITHUB_OPEN: &str = "Open GitHub";
 /// Copy the code again.
@@ -54,7 +55,7 @@ pub const FLEET_GITHUB_SIGNED_IN: &str = "Signed in";
 /// After signing in.
 pub const FLEET_GITHUB_DONE: &str = "Signed in to GitHub";
 /// How to add an organisation, and what signing out does.
-pub const FLEET_GITHUB_MORE: &str = "Missing an organisation? Sign out, sign in again and grant it. One that restricts apps needs an owner to approve Hestia. Signing out forgets the token here; revoke it under GitHub Settings, Applications.";
+pub const FLEET_GITHUB_MORE: &str = "Missing an organisation? Install the Hestia (Buun Group) app there, then sign out and in again. Signing out forgets the token here; revoke it under GitHub Settings, Applications.";
 /// The token row, when signing in is offered.
 pub const FLEET_GIT_INSTEAD: &str = "Or paste a token";
 /// The machines block.

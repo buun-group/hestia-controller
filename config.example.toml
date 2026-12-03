@@ -31,8 +31,9 @@ dir = "/var/lib/hestia"
 interval_seconds = 5
 
 [github]
-# Sign in with GitHub for compute agents: the client id of a GitHub OAuth app with "Enable Device Flow" ticked.
-# Public, not a secret. Without it, paste a token in the app instead. HESTIA_GITHUB_CLIENT_ID overrides it.
+# Sign in with GitHub for compute agents uses Buun Group's GitHub App, Hestia (Buun Group), unless this names another:
+# the Client ID (Iv...) of a GitHub App or OAuth app with "Enable Device Flow" ticked. Public, not a secret.
+# HESTIA_GITHUB_CLIENT_ID overrides it.
 # client_id = "Iv23li..."
 
 [updates]

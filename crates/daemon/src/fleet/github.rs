@@ -20,6 +20,9 @@ use crate::poller::now_ms;
 
 /// Overrides `[github] client_id`.
 const CLIENT_ID_ENV: &str = "HESTIA_GITHUB_CLIENT_ID";
+/// Buun Group's GitHub App, Hestia (Buun Group), used when neither the environment nor `config.toml` names another.
+/// A client id is public: it names the app on GitHub's consent page and grants nothing by itself.
+const DEFAULT_CLIENT_ID: &str = "Iv23lijOXYTkK5XgCEks";
 /// The longest client id taken; GitHub's are 20 characters.
 const MAX_CLIENT_ID: usize = 64;
 /// Seconds between polls when GitHub names none.
@@ -46,7 +49,8 @@ impl Github {
     /// Sign-in with the client id from the environment or `config.toml`, when one is set and well formed.
     #[must_use]
     pub fn new(configured: Option<String>) -> Self {
-        let client_id = std::env::var(CLIENT_ID_ENV).ok().or(configured).map(|id| id.trim().to_owned()).filter(|id| usable(id)).map(Arc::from);
+        let client_id = std::env::var(CLIENT_ID_ENV).ok().or(configured).unwrap_or_else(|| DEFAULT_CLIENT_ID.to_owned()).trim().to_owned();
+        let client_id = usable(&client_id).then(|| Arc::from(client_id));
         Self { client_id, flow: Arc::default() }
     }
 

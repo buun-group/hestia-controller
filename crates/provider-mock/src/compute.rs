@@ -1,7 +1,8 @@
-//! The simulated Proxmox host: a high-memory server running the lab's VMs, with an Ubuntu golden template. VMs can be
+//! The simulated Proxmox host: a high-memory server running the lab's VMs, with an Ubuntu golden template, and two GitHub
+//! runner containers on docker-01 that take jobs in turns. VMs can be
 //! started, shut down and rebooted.
 
-use hestia_core::{ActionSpec, Health, Metric, Resource, ResourceKind, Unit};
+use hestia_core::{ActionSpec, Health, Job, JobKind, Metric, Resource, ResourceKind, Unit};
 
 use crate::sim::{GIB, Node, action, metric, wave};
 use crate::state::LabState;
@@ -18,8 +19,24 @@ const VMS: [(&str, &str, &str, f64, &str); 4] = [
     ("vm/104", "win11-lab", "4", 8.0, "192.168.30.40"),
 ];
 
+/// GitHub runner containers on `docker-01`: own id, name, and where in the job cycle they start, in seconds.
+const RUNNERS: [(&str, &str, f64); 2] = [("container/gh-runner-1", "gh-runner-1", 0.0), ("container/gh-runner-2", "gh-runner-2", 290.0)];
+/// The VM the runners live on.
+const RUNNER_VM: &str = "vm/103";
+/// A runner takes a job every cycle and works for part of it.
+const JOB_CYCLE: f64 = 600.0;
+const JOB_LENGTH: f64 = 420.0;
+/// Milliseconds in a second.
+const MS: f64 = 1000.0;
+
+/// When the runner offset by `offset` started its current job, in seconds since 1970; none while it waits.
+fn job_start(now: f64, offset: f64) -> Option<f64> {
+    let into = (now + offset).rem_euclid(JOB_CYCLE);
+    (into < JOB_LENGTH).then_some(now - into)
+}
+
 /// Every compute resource, parents first.
-pub fn resources(provider: &str, state: &LabState) -> Vec<Resource> {
+pub fn resources(provider: &str, state: &LabState, now: f64) -> Vec<Resource> {
     let mut out = vec![Node::new(provider, HOST, None, ResourceKind::Host, "pve-01", Health::Healthy).with(&[
         ("Hypervisor", "Proxmox VE 9.1"),
         ("CPU", "AMD EPYC 7302P, 16 cores"),
@@ -40,6 +57,21 @@ pub fn resources(provider: &str, state: &LabState) -> Vec<Resource> {
         Node::new(provider, "template/9000", Some(HOST), ResourceKind::Template, "ubuntu-24.04-golden", Health::Healthy)
             .with(&[("Built by", "Packer"), ("OS", "Ubuntu 24.04 LTS")]),
     );
+    if !state.stopped_vms.contains(RUNNER_VM) {
+        for (local, name, offset) in RUNNERS {
+            let start = job_start(now, offset);
+            let mut runner = Node::new(provider, local, Some(RUNNER_VM), ResourceKind::Container, name, Health::Healthy).with(&[
+                ("Image", "ghcr.io/actions/actions-runner"),
+                ("Role", "CI runner"),
+                ("State", if start.is_some() { "Running a job" } else { "Idle" }),
+            ]);
+            runner.brand = Some("github".to_owned());
+            #[expect(clippy::cast_possible_truncation, reason = "a time in milliseconds fits an i64 for millennia")]
+            let started_ms = start.map(|at| (at * MS) as i64);
+            runner.job = start.map(|_| Job { kind: JobKind::Ci, started_ms, machine: None });
+            out.push(runner);
+        }
+    }
     out
 }
 
@@ -55,6 +87,16 @@ pub fn metrics(provider: &str, state: &LabState, now: f64) -> Vec<Metric> {
         used_memory += memory_used;
         out.push(metric(provider, local, "cpu", "CPU", cpu, Unit::Percent, Some(100.0)));
         out.push(metric(provider, local, "memory", "Memory", memory_used, Unit::Bytes, Some(memory * GIB)));
+    }
+    if !state.stopped_vms.contains(RUNNER_VM) {
+        for (index, (local, _, offset)) in RUNNERS.iter().enumerate() {
+            let seed = f64::from(u8::try_from(index).unwrap_or_default()) + 7.0;
+            let busy = job_start(now, *offset).is_some();
+            let cpu = if busy { wave(now, 62.0, 25.0, seed) } else { wave(now, 1.0, 0.5, seed) };
+            let memory = if busy { wave(now, 3.5, 1.0, seed) } else { 0.3 } * GIB;
+            out.push(metric(provider, local, "cpu", "CPU", cpu, Unit::Percent, Some(100.0)));
+            out.push(metric(provider, local, "memory", "Memory", memory, Unit::Bytes, Some(32.0 * GIB)));
+        }
     }
     out.insert(0, metric(provider, HOST, "memory", "Memory", used_memory, Unit::Bytes, Some(HOST_MEMORY)));
     out.insert(0, metric(provider, HOST, "cpu", "CPU", wave(now, 14.0, 6.0, 0.2), Unit::Percent, Some(100.0)));

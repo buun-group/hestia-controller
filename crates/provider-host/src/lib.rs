@@ -184,7 +184,10 @@ impl HostProvider {
 #[async_trait]
 impl Provider for HostProvider {
     fn info(&self) -> ProviderInfo {
-        self.info.clone()
+        // The logo follows the distribution once the machine has been read: Ubuntu's for Ubuntu, Tux before.
+        let readings = self.readings.lock().unwrap_or_else(PoisonError::into_inner);
+        let distro = readings.now.as_ref().map_or(map::LINUX_BRAND, |(_, now)| map::distro_brand(&now.distro));
+        ProviderInfo { brand: Some(distro.to_owned()), ..self.info.clone() }
     }
 
     async fn discover(&self) -> Result<Vec<Resource>> {

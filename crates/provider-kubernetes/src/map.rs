@@ -5,9 +5,13 @@
 
 use std::collections::BTreeSet;
 
-use hestia_core::{ActionId, ActionSpec, Health, Resource, ResourceId, ResourceKind};
+use hestia_core::{ActionId, ActionSpec, Health, Job, JobKind, Resource, ResourceId, ResourceKind, rfc3339_ms};
 
 use crate::objects::{Cluster, Pod, Workload};
+use crate::pod::JOB_RUNNER;
+
+/// The logo a runner pod shows.
+const GITHUB_BRAND: &str = "github";
 
 /// The root resource's own id.
 pub const CLUSTER: &str = "cluster";
@@ -48,6 +52,8 @@ fn resource(provider: &str, local: &str, parent: Option<&str>, kind: ResourceKin
         name: name.to_owned(),
         health,
         properties: facts.iter().filter(|(_, value)| !value.is_empty()).map(|(label, value)| ((*label).to_owned(), value.clone())).collect(),
+        brand: None,
+        job: None,
     }
 }
 
@@ -126,7 +132,7 @@ pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
             ));
         }
         for pod in pods {
-            out.push(resource(
+            let mut row = resource(
                 provider,
                 &pod.local(),
                 Some(&local),
@@ -141,7 +147,14 @@ pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
                     ("Reason", pod.trouble().unwrap_or_default()),
                     ("Restarts", pod.restarts().to_string()),
                 ],
-            ));
+            );
+            if let Some(what) = pod.job() {
+                let kind = if what == JOB_RUNNER { JobKind::Ci } else { JobKind::Batch };
+                let machine = Some(pod.spec.node_name.clone()).filter(|node| !node.is_empty());
+                row.job = Some(Job { kind, started_ms: rfc3339_ms(&pod.status.start_time), machine });
+                row.brand = (kind == JobKind::Ci).then(|| GITHUB_BRAND.to_owned());
+            }
+            out.push(row);
         }
     }
     out
@@ -236,6 +249,10 @@ pub(crate) mod tests {
         assert_eq!(find("pod/shop/web-1"), Some(Health::Down));
         assert_eq!(find("pod/shop/web-2"), None);
         assert_eq!(find("pod/arc-runners/buun-runner-x7k2"), Some(Health::Healthy));
+        let runner = resources.iter().find(|resource| resource.name == "buun-runner-x7k2");
+        assert_eq!(runner.and_then(|resource| resource.brand.as_deref()), Some("github"));
+        let job = runner.and_then(|resource| resource.job.clone());
+        assert_eq!(job.map(|job| (job.kind, job.started_ms, job.machine)), Some((JobKind::Ci, Some(1_796_292_000_000), Some("k3s-01".to_owned()))));
         assert_eq!(find("deploy/shop/web"), Some(Health::Degraded));
         assert_eq!(find("deploy/shop/batch"), Some(Health::Stopped));
         assert_eq!(find("ns/shop"), Some(Health::Down));

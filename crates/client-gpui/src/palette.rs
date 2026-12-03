@@ -29,6 +29,8 @@ pub enum Target {
     Connections,
     /// Shows the alerts page.
     Alerts,
+    /// Shows the Active jobs page.
+    Jobs,
     /// Opens settings at a section.
     Settings(Section),
     /// Shows a resource.
@@ -133,6 +135,7 @@ impl Workspace {
             Target::Agents => self.select_agents(cx),
             Target::Connections => self.select_connections(cx),
             Target::Alerts => self.select_alerts(cx),
+            Target::Jobs => self.select_jobs(cx),
             Target::Settings(section) => self.open_settings(section, cx),
             Target::Resource(id) => self.select(id, cx),
             Target::Action(id, spec) => self.request(id, spec, cx),
@@ -161,6 +164,7 @@ impl Workspace {
         rows.push(page(copy::AGENTS, Icon::Agent, Target::Agents));
         rows.push(page(copy::CONNECTIONS, Icon::Connection, Target::Connections));
         rows.push(page(copy::ALERTS, Icon::Bell, Target::Alerts));
+        rows.push(page(copy::JOBS, Icon::Runner, Target::Jobs));
         for provider in &self.snapshot.providers {
             rows.extend(provider.resources.iter().map(|resource| Row {
                 title: resource.name.clone(),

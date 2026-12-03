@@ -7,13 +7,16 @@ use gpui::{
     Animation, AnimationExt, AnyView, App, AppContext, Context, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Render, SharedString, Stateful,
     Styled, Svg, Transformation, Window, div, ease_out_quint, prelude::*, px, radians, relative, svg,
 };
-use hestia_core::{Health, ResourceKind};
+use hestia_core::Health;
 
-use crate::art::Logo;
 use crate::assets::Icon;
 use crate::theme::{FONT_MONO, FONT_SANS, Theme};
 use crate::workspace::theme;
 
+pub use super::glyphs::{brand_mark, kind_icon, metric_label};
+
+/// A glyph beside small text, such as a reading's label.
+pub const ICON_XS: f32 = 13.0;
 /// Icon sizes.
 pub const ICON_SM: f32 = 15.0;
 /// The title bar's icon size.
@@ -30,40 +33,6 @@ pub const DURATION_NORMAL: Duration = Duration::from_millis(200);
 /// An icon, tinted.
 pub fn icon(icon: Icon, size: f32, color: Hsla) -> Svg {
     svg().path(icon.path()).size(px(size)).flex_none().text_color(color)
-}
-
-/// The product's logo in its brand colour when `brand` names one Hestia has, else `fallback` in `ink`.
-pub fn brand_mark(theme: &Theme, brand: Option<&str>, fallback: Icon, size: f32, ink: Hsla) -> Svg {
-    match brand.and_then(Logo::for_brand) {
-        Some(logo) => svg().path(logo.path()).size(px(size)).flex_none().text_color(theme.logo(logo)),
-        None => icon(fallback, size, ink),
-    }
-}
-
-/// The icon for a kind of resource.
-pub fn kind_icon(kind: ResourceKind) -> Icon {
-    match kind {
-        ResourceKind::Gateway => Icon::Gateway,
-        ResourceKind::Switch => Icon::Switch,
-        ResourceKind::AccessPoint => Icon::AccessPoint,
-        ResourceKind::Port => Icon::Port,
-        ResourceKind::Network => Icon::Network,
-        ResourceKind::Client => Icon::Device,
-        ResourceKind::Nas => Icon::Nas,
-        ResourceKind::Volume => Icon::Volume,
-        ResourceKind::Disk => Icon::Disk,
-        ResourceKind::Share => Icon::Share,
-        ResourceKind::Container => Icon::Container,
-        ResourceKind::Host => Icon::Host,
-        ResourceKind::Vm => Icon::Vm,
-        ResourceKind::Template => Icon::Template,
-        ResourceKind::Cluster => Icon::Cluster,
-        ResourceKind::Namespace => Icon::Namespace,
-        ResourceKind::Workload => Icon::Workload,
-        ResourceKind::Pod => Icon::Pod,
-        ResourceKind::Pool => Icon::Pool,
-        ResourceKind::Runner => Icon::Runner,
-    }
 }
 
 /// A health state's ink and wash.

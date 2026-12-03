@@ -57,6 +57,8 @@ mod tests {
             name: local.to_owned(),
             health: Health::Healthy,
             properties: BTreeMap::new(),
+            brand: None,
+            job: None,
         }
     }
 

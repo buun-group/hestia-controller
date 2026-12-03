@@ -14,7 +14,7 @@ use crate::copy;
 use crate::format;
 use crate::history::RANGES;
 use crate::theme::{FONT_MONO, Theme};
-use crate::views::kit::{card, card_heading, mono};
+use crate::views::kit::{card, card_heading, metric_label, mono};
 use crate::workspace::Workspace;
 
 /// A chart's height.
@@ -131,7 +131,7 @@ fn chart(theme: &Theme, metric: &Metric, series: &Series, hours: u64) -> impl In
                 .flex()
                 .justify_between()
                 .text_sm()
-                .child(div().text_color(theme.text_muted).child(metric.label.clone()))
+                .child(metric_label(theme, metric))
                 .child(mono(format::metric(metric.value, metric.unit)).text_color(theme.text_primary)),
         )
         .child(

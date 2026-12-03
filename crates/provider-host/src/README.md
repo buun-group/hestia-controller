@@ -18,6 +18,8 @@ Code here follows:
 | Talks to its machine through `hestia_ssh::run`, or a local `sh`, not `hestia_net::Client` | Every other adapter uses `hestia_net` | A machine has no HTTPS API to read; SSH is how its owner already reaches it, and its host key is pinned the same way |
 | The host key is kept as hex, not OpenSSH's `SHA256:` base64 | OpenSSH's own spelling | Both are the same 32 bytes; hex goes through the test, trust and pin steps every connection uses (`keyprint.rs`) |
 | A container's CPU is a share of the whole machine | `docker stats`, which counts one thread as 100% | A busy runner then reads like the machine it is using, and alerts stay meaningful |
+| A runner container counts as a job only above 5% of one thread | - | An idle runner waits for work at almost no CPU; Docker cannot say whether it holds a job, so being busy is the sign |
+| The machine's logo follows its distribution (Ubuntu, Arch, Alpine, Raspberry Pi, else Tux); containers show Docker's, runner containers GitHub's | - | A machine and its work read at a glance |
 | No actions | - | Read only, for now |
 
 ## Contents
@@ -27,5 +29,6 @@ Code here follows:
 | `lib.rs` | The provider: runs the script locally or over SSH, keeps the last two readings, records the host key shown |
 | `probe.rs` | The script: one shell run that prints each source under a `@@name` line |
 | `parse.rs` | The script's output into a `Reading`. Pure, tested against a recorded run |
+| `recorded.txt` | That recorded run: a k3s machine with one GPU and two runner containers, one busy |
 | `map.rs` | A reading, and the one before it, into resources and metrics. Pure |
 | `keyprint.rs` | Host key fingerprints between OpenSSH's `SHA256:` base64 and Hestia's hex |

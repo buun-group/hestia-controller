@@ -10,7 +10,9 @@ mod connections;
 mod detail;
 mod footer;
 mod frame;
+mod glyphs;
 mod import;
+mod jobs;
 pub(crate) mod kit;
 mod mark;
 mod notify;
@@ -158,6 +160,7 @@ impl Workspace {
             Selection::Agents => agents::render(self, theme, cx).into_any_element(),
             Selection::Connections => connections::render(self, theme, cx).into_any_element(),
             Selection::Alerts => alerts::render(self, theme, cx).into_any_element(),
+            Selection::Jobs => jobs::render(self, theme, cx).into_any_element(),
         }
     }
 

@@ -6,6 +6,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::job::Job;
+
 /// A resource's id, unique across every provider: the provider id, then the adapter's own id
 /// (`unifi:device/aa:bb:cc`). Built with [`ResourceId::new`] so the provider prefix is never forgotten.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -119,6 +121,13 @@ pub struct Resource {
     pub health: Health,
     /// Facts to show, such as model, firmware, IP address. Ordered, so the UI is stable between polls.
     pub properties: BTreeMap<String, String>,
+    /// The product it is, as a Simple Icons slug (`docker`, `ubuntu`), so the UI can draw its logo; none for the
+    /// plain glyph of its kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand: Option<String>,
+    /// The work it is doing now, such as a CI job; none when idle or when it does no jobs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<Job>,
 }
 
 /// Everything one provider manages, at one moment.

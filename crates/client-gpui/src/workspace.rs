@@ -45,6 +45,8 @@ pub enum Selection {
     Connections,
     /// What the daemon noticed: open and recently resolved alerts.
     Alerts,
+    /// Every resource doing work now, such as a busy CI runner.
+    Jobs,
     /// An open terminal, by its id.
     Terminal(u64),
 }

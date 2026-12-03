@@ -7,7 +7,7 @@ use hestia_core::ResourceId;
 use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, button_danger, button_primary, card, card_heading, health_pill, icon, icon_button, kind_icon, mono, tip};
+use crate::views::kit::{ICON_SM, brand_mark, button_danger, button_primary, card, card_heading, health_pill, icon, icon_button, kind_icon, mono, tip};
 use crate::views::mark::{self, Motion};
 use crate::views::overview::reading;
 use crate::workspace::{Actions, Workspace};
@@ -29,11 +29,15 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
         .flex()
         .items_center()
         .gap(px(14.0))
-        .child(div().flex().items_center().justify_center().size(px(44.0)).rounded(px(10.0)).bg(theme.surface_card).shadow(theme.shadow_card()).child(icon(
-            kind_icon(resource.kind),
-            22.0,
-            theme.text_primary,
-        )))
+        .child(
+            div().flex().items_center().justify_center().size(px(44.0)).rounded(px(10.0)).bg(theme.surface_card).shadow(theme.shadow_card()).child(brand_mark(
+                theme,
+                resource.brand.as_deref(),
+                kind_icon(resource.kind),
+                22.0,
+                theme.text_primary,
+            )),
+        )
         .child(
             div()
                 .flex()

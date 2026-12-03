@@ -8,6 +8,7 @@ Parts of `copy.rs`, split out to keep each file short. Every word the client wri
 |---|---|
 | `brands.rs` | The icon picker: brand names as their owners write them, the glyphs' names |
 | `kinds.rs` | The words for each kind of thing: providers, resources, health, steps, agents, approvals, themes |
+| `jobs.rs` | The Active jobs page: its heading, the empty state, a job's kind |
 | `notifications.rs` | Desktop notifications and channels: the settings section, the form, how to get each URL |
 | `reveal.rs` | The reveal code: its settings section, the eye's prompt, the secret it shows |
 | `settings.rs` | The settings dialog's sections, and updates: the status, the channel, the pop-up and its toasts |

@@ -26,6 +26,8 @@ pub struct Reading {
     pub os: String,
     /// The kernel release.
     pub kernel: String,
+    /// The distribution's id from os-release, such as `ubuntu` or `arch`.
+    pub distro: String,
     /// CPU threads.
     pub cpus: u32,
     /// Idle and total CPU time since boot, in the kernel's ticks.
@@ -100,6 +102,8 @@ pub struct Container {
     pub memory: f64,
     /// The limit, or the machine's memory.
     pub limit: f64,
+    /// When it started, as RFC 3339; empty when unknown.
+    pub started: String,
 }
 
 /// One line of `docker stats --format '{{json .}}'`.
@@ -167,6 +171,7 @@ pub fn reading(output: &str) -> Reading {
         hostname: host.first().map(|line| line.trim().to_owned()).unwrap_or_default(),
         os: host.get(1).map(|line| line.trim().to_owned()).unwrap_or_default(),
         kernel: host.get(2).map(|line| line.trim().to_owned()).unwrap_or_default(),
+        distro: host.get(3).map(|line| line.trim().to_ascii_lowercase()).unwrap_or_default(),
         cpus: number(lines("cpus").first()),
         ..Reading::default()
     };
@@ -227,12 +232,15 @@ pub fn reading(output: &str) -> Reading {
             })
         })
         .collect();
+    // `docker inspect` names each container with a leading slash, then its start time.
+    let started: BTreeMap<&str, &str> = lines("started").iter().filter_map(|line| line.trim().trim_start_matches('/').split_once(' ')).collect();
     reading.containers = lines("docker")
         .iter()
         .filter_map(|line| serde_json::from_str::<Stats>(line).ok())
         .map(|stats| {
             let (used, limit) = stats.mem_usage.split_once('/').unwrap_or((&stats.mem_usage, ""));
             Container {
+                started: started.get(stats.name.as_str()).map(|time| (*time).to_owned()).unwrap_or_default(),
                 name: stats.name,
                 cpu: stats.cpu_perc.trim_end_matches('%').trim().parse().unwrap_or(0.0),
                 memory: docker_size(used),
@@ -245,44 +253,7 @@ pub fn reading(output: &str) -> Reading {
 
 /// A recorded run on a k3s machine with one GPU and two runner containers, for the tests.
 #[cfg(test)]
-pub const RECORDED: &str = r#"@@host
-buun-runner-01
-Ubuntu 24.04.1 LTS
-6.8.0-49-generic
-@@cpus
-16
-@@stat
-cpu  1000 0 500 8000 500 0 0 0 0 0
-@@mem
-MemTotal:       65536000 kB
-MemFree:         1000000 kB
-MemAvailable:   32768000 kB
-SwapTotal:       8388608 kB
-SwapFree:        8388608 kB
-@@load
-3.50 2.10 1.20 4/812 12345
-@@uptime
-86400.50 1000000.00
-@@df
-Filesystem        1-blocks         Used    Available Capacity Mounted on
-/dev/nvme0n1p2 1000000000000 400000000000 600000000000      40% /
-/dev/sda1      4000000000000 3800000000000 200000000000      95% /mnt/data cache
-@@net
-Inter-|   Receive                                                |  Transmit
- face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
-    lo: 999999 10 0 0 0 0 0 0 999999 10 0 0 0 0 0 0
-  eno1: 5000000 100 0 0 0 0 0 0 2000000 50 0 0 0 0 0 0
-vethab12: 777 1 0 0 0 0 0 0 777 1 0 0 0 0 0 0
-@@temp
-45000
-71500
-@@gpu
-NVIDIA GeForce RTX 4090, 87, 12000, 24564, 66
-@@docker
-{"BlockIO":"0B / 0B","CPUPerc":"312.50%","Container":"a1","ID":"a1","MemPerc":"6.25%","MemUsage":"3.906GiB / 62.5GiB","Name":"buun-runner-1","NetIO":"1kB / 2kB","PIDs":"40"}
-{"BlockIO":"0B / 0B","CPUPerc":"0.10%","Container":"b2","ID":"b2","MemPerc":"0.20%","MemUsage":"128MiB / 62.5GiB","Name":"buun-runner-2","NetIO":"1kB / 2kB","PIDs":"3"}
-@@end
-"#;
+pub const RECORDED: &str = include_str!("recorded.txt");
 
 #[cfg(test)]
 mod tests {

@@ -73,6 +73,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
                 .items_center()
                 .gap(px(2.0))
                 .pr(px(8.0))
+                .child(stop_drag(super::bell::button(workspace, theme, cx)))
                 .child(stop_drag(
                     icon_button(theme, "refresh-button", Icon::Refresh)
                         .tooltip(tip_keys(copy::REFRESH, crate::REFRESH_KEY))

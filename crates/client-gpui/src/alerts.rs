@@ -19,6 +19,8 @@ pub struct Alerts {
     pub problem: Option<String>,
     /// The open alerts already known, so only a new one shows a toast.
     known: BTreeSet<i64>,
+    /// True while the bell's panel is open.
+    pub bell_open: bool,
     /// The open alerts at the last snapshot, to tell which resolved.
     last: Vec<Alert>,
     /// False until the first snapshot, so alerts open before the window started do not each pop up.
@@ -71,6 +73,20 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// Opens the bell's panel, or closes it.
+    pub fn toggle_bell(&mut self, cx: &mut Context<Self>) {
+        self.alerts.bell_open = !self.alerts.bell_open;
+        cx.notify();
+    }
+
+    /// Closes the bell's panel.
+    pub fn close_bell(&mut self, cx: &mut Context<Self>) {
+        if self.alerts.bell_open {
+            self.alerts.bell_open = false;
+            cx.notify();
+        }
     }
 
     /// Open alerts not yet marked seen, for the bell.

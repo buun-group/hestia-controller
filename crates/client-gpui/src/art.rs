@@ -31,6 +31,8 @@ pub(crate) const BRAND: &[(&str, &[u8])] = bundled![
 /// Product logos, tinted by `svg()`.
 pub(crate) const LOGOS: &[(&str, &[u8])] = bundled![
     "logos/claude.svg",
+    "logos/discord.svg",
+    "logos/ntfy.svg",
     "logos/github.svg",
     "logos/kubernetes.svg",
     "logos/modelcontextprotocol.svg",
@@ -78,6 +80,10 @@ pub(crate) const LOGOS: &[(&str, &[u8])] = bundled![
 pub enum Logo {
     /// Claude, for the agents page's Claude Code and Claude Desktop.
     Claude,
+    /// Discord, for a notification channel.
+    Discord,
+    /// ntfy, for a notification channel.
+    Ntfy,
     /// GitHub, for its Actions runners.
     Github,
     /// Kubernetes, k3s included.
@@ -100,6 +106,8 @@ impl Logo {
     pub fn for_brand(brand: &str) -> Option<Self> {
         match brand {
             "claude" => Some(Self::Claude),
+            "discord" => Some(Self::Discord),
+            "ntfy" => Some(Self::Ntfy),
             "github" => Some(Self::Github),
             "kubernetes" | "k3s" => Some(Self::Kubernetes),
             "mcp" => Some(Self::Mcp),
@@ -116,6 +124,8 @@ impl Logo {
     pub fn path(self) -> &'static str {
         match self {
             Self::Claude => "logos/claude.svg",
+            Self::Discord => "logos/discord.svg",
+            Self::Ntfy => "logos/ntfy.svg",
             Self::Github => "logos/github.svg",
             Self::Kubernetes => "logos/kubernetes.svg",
             Self::Mcp => "logos/modelcontextprotocol.svg",
@@ -136,7 +146,7 @@ mod tests {
 
     #[test]
     fn every_logo_and_artwork_is_bundled() -> Result<()> {
-        for brand in ["claude", "mcp", "github", "kubernetes", "k3s", "proxmox", "synology", "unifi", "vsphere"] {
+        for brand in ["claude", "discord", "ntfy", "mcp", "github", "kubernetes", "k3s", "proxmox", "synology", "unifi", "vsphere"] {
             let logo = Logo::for_brand(brand);
             assert!(logo.is_some(), "{brand} has no logo");
             if let Some(logo) = logo {

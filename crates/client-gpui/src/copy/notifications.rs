@@ -76,6 +76,17 @@ pub fn channel_level(level: Level) -> &'static str {
     }
 }
 
+/// The bell's foot.
+pub const VIEW_ALL_ALERTS: &str = "View all alerts";
+/// The bell's count past nine.
+pub const BADGE_MANY: &str = "9+";
+
+/// Under the bell's list, when more are open than it shows.
+#[must_use]
+pub fn alerts_more(count: usize) -> String {
+    format!("and {count} more on the alerts page")
+}
+
 /// When a channel last sent.
 #[must_use]
 pub fn channel_sent(ago: &str) -> String {

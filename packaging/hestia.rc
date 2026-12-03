@@ -1,0 +1,3 @@
+// The window's icon on Windows, built into hestia.exe by crates/client-gpui/build.rs. Explorer, the desktop and Start
+// shortcuts and the taskbar show the first icon in the program; GPUI loads icon 1 for the window's title bar.
+1 ICON "hestia.ico"

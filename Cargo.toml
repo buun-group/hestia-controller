@@ -45,6 +45,8 @@ serde-saphyr = { version = "=2.2.0", default-features = false, features = ["dese
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+# Builds the icon into hestia.exe (crates/client-gpui/build.rs); already in the tree through gpui.
+embed-resource = "=3.0.12"
 toml = "=1.2.2"
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter", "fmt"] }

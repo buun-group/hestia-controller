@@ -33,6 +33,8 @@ path = "controllerd"
 
 [deb]
 section = "admin"
+# Names the window's app id (com.buungroup.hestia), so docks and taskbars match the window to this entry and its icon.
+desktop-template = "packaging/linux/hestia-deb.desktop"
 depends = ["libxkbcommon0", "libxkbcommon-x11-0", "libwayland-client0", "libvulkan1", "libfontconfig1", "libfreetype6", "libxcb1"]
 
 [deb.files]

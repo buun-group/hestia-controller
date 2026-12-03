@@ -115,10 +115,10 @@ pub fn whoami(token: &str) -> Result<(String, Vec<String>), NetError> {
 fn refused(error: &NetError) -> String {
     match error {
         NetError::Status { code: NOT_FOUND, .. } => {
-            "GitHub does not know this client id. Check [github] client_id names an OAuth app, not a GitHub App's app id.".to_owned()
+            "GitHub does not know this client id. Check [github] client_id is the app's Client ID (Iv...), not its numeric App ID.".to_owned()
         }
         NetError::Status { body, .. } if body.contains("device_flow_disabled") => {
-            "The OAuth app has device flow off. Tick Enable Device Flow in its settings on GitHub.".to_owned()
+            "The GitHub app has device flow off. Tick Enable Device Flow in its settings on GitHub.".to_owned()
         }
         other => format!("GitHub would not start a sign-in: {other}."),
     }

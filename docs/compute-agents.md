@@ -24,9 +24,9 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
    user must be in the `docker` group. This computer can lend itself too (`url = "local"`).
 2. **Add the keys** in Settings, Compute agents:
    - **Claude token:** run `claude setup-token` and paste the token. Agents use your Claude plan.
-   - **GitHub:** press **Sign in with GitHub**. The code is copied and GitHub's page opens: paste it, press **Grant**
-     beside each organisation agents should work in, then **Authorize**. One sign-in covers all of them; no token to
-     make, no GitHub App to install. Or paste a token instead: a fine-grained one with Contents read and write.
+   - **GitHub:** install the Hestia (Buun Group) GitHub App on each organisation agents should work in, then press
+     **Sign in with GitHub**. The code is copied and GitHub's page opens: paste it and press **Authorize**. One sign-in
+     covers every organisation where the app is installed; no token to make. Or paste a fine-grained token instead.
    Both are kept sealed in the daemon's `secrets.json`. No API answer returns them, and they reach a sandbox through an
    env file written from SSH standard input, never a command line.
 3. **Lend the machines:** turn each on, and set how many agents it takes at once.
@@ -61,23 +61,21 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
 
 ## Sign in with GitHub
 
-Signing in uses GitHub's device flow with an OAuth app. The daemon needs only the app's client id, which is public: no
-client secret is kept and nothing listens for a redirect. The token asks for `repo` (clone and push, private
-repositories too), `workflow` (push changes to workflow files) and `read:org` (list your organisations).
+Signing in uses GitHub's device flow with Buun Group's GitHub App, **Hestia (Buun Group)**
+([github.com/apps/hestia-buun-group](https://github.com/apps/hestia-buun-group)). The daemon needs only the app's
+Client ID, which is public and built in: no client secret is kept and nothing listens for a redirect.
 
-- **Set the client id** in `config.toml` (or `HESTIA_GITHUB_CLIENT_ID`):
-
-  ```toml
-  [github]
-  client_id = "Iv23li..."
-  ```
-
-  To make your own app: GitHub, Settings, Developer settings, OAuth Apps, New OAuth App. Any homepage and callback
-  address will do (the device flow uses neither), then tick **Enable Device Flow**.
-- **An organisation is missing:** sign out, sign in again and press Grant beside it. An organisation that restricts
-  OAuth apps shows Request instead; one of its owners approves Hestia under the organisation's Third-party access.
-- **Signing out** forgets the token and the account on the daemon. The daemon holds no client secret, so it cannot
-  revoke the token at GitHub: remove Hestia under GitHub, Settings, Applications to revoke it.
+- **Install the app on each organisation** agents should work in (and on your own account for your own repositories):
+  open the app's page, press Install, and pick all or selected repositories. A GitHub App token reaches only where the
+  app is installed, so this is the one step per organisation; signing in once then covers all of them.
+- **What it may do** is set by the app, not by Hestia: Contents read and write (clone and push), Workflows read and
+  write (push workflow files), Metadata read.
+- **An organisation is missing:** install the app there, then sign out and sign in again to refresh the list.
+- **Signing out** forgets the token and the account on the daemon. To revoke it at GitHub, remove the app under your
+  GitHub Settings, Applications, Authorized GitHub Apps.
+- **Your own app:** set `[github] client_id` in `config.toml` (or `HESTIA_GITHUB_CLIENT_ID`) to its Client ID. It
+  needs Enable Device Flow ticked and, since the daemon keeps no secret to renew tokens with, Expire user
+  authorization tokens turned off.
 
 ## Not yet
 

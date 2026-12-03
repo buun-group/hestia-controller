@@ -24,7 +24,9 @@ Code here follows:
 |---|---|
 | `lib.rs` | Routes, auth header, snapshot (with a newer release when there is one), actions, execute, audit, the repository address |
 | `agents.rs` | Agents, their one-time tokens, approvals |
+| `alerts.rs` | Alerts the daemon opens after a poll and resolves when the problem ends; marking them seen |
 | `connections.rs` | Adapters the app can connect, connections, test, add, re-pin |
 | `manifest.rs` | Importing a YAML manifest: the plan or the applied steps, each with its outcome |
 | `shells.rs` | SSH logins (test, keep, made keys) and the terminal stream's framing |
+| `history.rs` | A resource's readings over the last hour, day or week, for its charts |
 | `saved.rs` | What is set on a kept connection or SSH login: its icon (`logo:<brand>` or `icon:<glyph>`), and the reveal code and reveal answer |

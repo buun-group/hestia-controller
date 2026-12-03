@@ -228,6 +228,24 @@ impl Theme {
         vec![shadow(self.emboss_dark, 1.0, 2.0, 0.0, true), shadow(self.alpha_8, 0.0, 0.0, 1.0, true)]
     }
 
+    /// A chart's line: the text colour, so charts stay as calm as the rest.
+    #[must_use]
+    pub fn chart_line(&self) -> Hsla {
+        self.text_primary.opacity(0.85)
+    }
+
+    /// The wash under a chart's line.
+    #[must_use]
+    pub fn chart_wash(&self) -> Hsla {
+        self.text_primary.opacity(0.07)
+    }
+
+    /// A chart's guide lines.
+    #[must_use]
+    pub fn chart_grid(&self) -> Hsla {
+        self.text_primary.opacity(0.06)
+    }
+
     /// Quieter words on the dark plate, such as a tooltip's shortcut.
     #[must_use]
     pub fn plate_muted(&self) -> Hsla {

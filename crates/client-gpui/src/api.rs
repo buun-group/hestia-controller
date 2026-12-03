@@ -1,6 +1,8 @@
 //! The one module that talks to controllerd, with its parts in `api/`. Calls block, so the UI runs them on GPUI's background executor, never on
 //! the window's thread. Every failure becomes a [`ClientError`] with a sentence the UI can show.
 
+mod alerts;
+mod history;
 mod saved;
 mod shells;
 mod stream;

@@ -20,9 +20,15 @@ pub type Shared = Arc<RwLock<Snapshot>>;
 /// Runs forever: poll, publish, keep the readings, wait for the interval or a nudge.
 pub async fn run(registry: Registry, store: Store, snapshot: Shared, interval: Duration, nudge: Arc<Notify>) {
     loop {
-        let polled = poll_all(&registry.current()).await;
+        let mut polled = poll_all(&registry.current()).await;
         let metrics: Vec<_> = polled.providers.iter().flat_map(|provider| provider.metrics.clone()).collect();
         let at = polled.polled_at;
+        let (alert_store, judged) = (store.clone(), polled.clone());
+        match tokio::task::spawn_blocking(move || crate::alerts::evaluate(&alert_store, &judged, at)).await {
+            Ok(Ok(open)) => polled.alerts = open,
+            Ok(Err(error)) => tracing::warn!(%error, "alerts not updated"),
+            Err(error) => tracing::warn!(%error, "alert task failed"),
+        }
         *snapshot.write().await = polled;
 
         let store = store.clone();
@@ -48,7 +54,7 @@ pub async fn poll_all(providers: &Providers) -> Snapshot {
             results.push(result);
         }
     }
-    Snapshot { polled_at: now_ms(), providers: results, update: None }
+    Snapshot { polled_at: now_ms(), providers: results, update: None, alerts: Vec::new() }
 }
 
 async fn poll_one(provider: Arc<dyn Provider>) -> ProviderSnapshot {

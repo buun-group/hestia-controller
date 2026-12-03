@@ -4,9 +4,10 @@
 use gpui::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 use hestia_core::ResourceId;
 
+use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, button_danger, button_primary, card, card_heading, health_pill, icon, kind_icon, mono};
+use crate::views::kit::{ICON_SM, button_danger, button_primary, card, card_heading, health_pill, icon, icon_button, kind_icon, mono, tip};
 use crate::views::mark::{self, Motion};
 use crate::views::overview::reading;
 use crate::workspace::{Actions, Workspace};
@@ -52,12 +53,12 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
 
     let mut details = card(theme).flex_1().min_w(px(280.0)).child(card_heading(theme, copy::DETAILS));
     for (label, value) in &resource.properties {
-        details = details.child(fact(theme, label, value));
+        details = details.child(fact(theme, label, value, cx));
     }
     if children > 0 {
-        details = details.child(fact(theme, copy::CHILDREN, &children.to_string()));
+        details = details.child(fact(theme, copy::CHILDREN, &children.to_string(), cx));
     }
-    details = details.child(fact(theme, "ID", resource.id.as_str()));
+    details = details.child(fact(theme, copy::ID, resource.id.as_str(), cx));
 
     div()
         .flex()
@@ -66,21 +67,36 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
         .child(header)
         .children(crate::views::shells::for_resource(workspace, theme, resource, cx))
         .child(div().flex().flex_wrap().gap(px(16.0)).when(!readings.is_empty(), |row| row.child(readings_card)).child(details))
+        .children(crate::views::chart::render(workspace, theme, id, &readings, cx))
         .child(actions_card(workspace, theme, id, cx))
         .into_any_element()
 }
 
-/// One fact: label on the left, value in mono on the right.
-fn fact(theme: &Theme, label: &str, value: &str) -> impl IntoElement {
+/// One fact: label on the left, value in mono on the right, and a copy button that shows while the row is hovered.
+fn fact(theme: &Theme, label: &str, value: &str, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let group = SharedString::from(format!("fact-{label}"));
+    let text = value.to_owned();
     div()
+        .group(group.clone())
+        .relative()
         .flex()
+        .items_center()
         .gap(px(16.0))
         .py(px(4.0))
+        .pr(px(28.0))
         .border_t_1()
         .border_color(theme.border_faint)
         .text_sm()
         .child(div().w(px(120.0)).flex_none().text_color(theme.text_muted).child(label.to_owned()))
-        .child(mono(value.to_owned()).flex_1().text_color(theme.text_primary))
+        .child(mono(value.to_owned()).flex_1().min_w_0().text_color(theme.text_primary))
+        .child(
+            div().absolute().right_0().top(px(2.0)).invisible().group_hover(group.clone(), gpui::Styled::visible).child(
+                icon_button(theme, SharedString::from(format!("copy-{label}")), Icon::Copy)
+                    .size(px(24.0))
+                    .tooltip(tip(copy::COPY))
+                    .on_click(cx.listener(move |this, _, _, cx| this.copy_text(text.clone(), cx))),
+            ),
+        )
 }
 
 fn actions_card(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Context<Workspace>) -> impl IntoElement {

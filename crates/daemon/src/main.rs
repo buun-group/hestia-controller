@@ -4,12 +4,14 @@
 
 mod admin;
 mod agents;
+mod alerts;
 mod api;
 mod approvals;
 mod config;
 mod connections;
 mod download;
 mod error;
+mod history;
 mod hosts;
 mod icons;
 mod import;

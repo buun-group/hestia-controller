@@ -8,6 +8,7 @@
 
 mod actions;
 mod agents;
+mod alerts;
 mod api;
 mod art;
 mod assets;
@@ -15,12 +16,14 @@ mod chrome;
 mod connections;
 mod copy;
 mod format;
+mod history;
 mod import;
 mod input;
 mod keys;
 mod launch;
 mod line;
 mod marks;
+mod palette;
 mod reveal;
 mod shells;
 mod terminal;
@@ -35,7 +38,7 @@ use gpui::{App, AppContext, Bounds, KeyBinding, TitlebarOptions, WindowBackgroun
 
 use crate::assets::Assets;
 use crate::theme::Theme;
-use crate::views::{Dismiss, Refresh, ToggleSettings, ToggleSidebar};
+use crate::views::{Dismiss, Refresh, TogglePalette, ToggleSettings, ToggleSidebar};
 use crate::workspace::Workspace;
 
 /// The window's first size, as buun-mail's.
@@ -48,6 +51,8 @@ pub(crate) const TOGGLE_SIDEBAR_KEY: &str = if cfg!(target_os = "macos") { "cmd-
 pub(crate) const SETTINGS_KEY: &str = if cfg!(target_os = "macos") { "cmd-," } else { "ctrl-," };
 /// Refreshes now, as in a browser: Cmd+R on macOS, Ctrl+R elsewhere.
 pub(crate) const REFRESH_KEY: &str = if cfg!(target_os = "macos") { "cmd-r" } else { "ctrl-r" };
+/// Opens the command palette, as in most tools: Cmd+K on macOS, Ctrl+K elsewhere.
+pub(crate) const PALETTE_KEY: &str = if cfg!(target_os = "macos") { "cmd-k" } else { "ctrl-k" };
 /// The app id window managers group by.
 const APP_ID: &str = "com.buungroup.hestia";
 /// Where the window's own shortcuts work: everywhere but a terminal, whose keys all go to its shell.
@@ -67,9 +72,11 @@ fn main() -> ExitCode {
             KeyBinding::new(TOGGLE_SIDEBAR_KEY, ToggleSidebar, Some(OUTSIDE_TERMINAL)),
             KeyBinding::new(SETTINGS_KEY, ToggleSettings, Some(OUTSIDE_TERMINAL)),
             KeyBinding::new(REFRESH_KEY, Refresh, Some(OUTSIDE_TERMINAL)),
+            KeyBinding::new(PALETTE_KEY, TogglePalette, Some(OUTSIDE_TERMINAL)),
             KeyBinding::new("escape", Dismiss, Some(OUTSIDE_TERMINAL)),
         ]);
         input::bind_keys(cx);
+        views::palette::bind_keys(cx);
         let bounds = Bounds::centered(None, size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),

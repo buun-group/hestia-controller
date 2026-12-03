@@ -42,9 +42,11 @@ Code here follows:
 | `agents.rs` | Agent tokens: made once, only their SHA-256 kept, revocable |
 | `approvals.rs` | Destructive actions and deploys agents asked for, waiting for the owner; decided once; lapse after 30 minutes |
 | `mcp.rs` | The MCP endpoint: agent-token auth, local-origin check, JSON-RPC (`initialize`, `ping`, `tools/list`, `tools/call`) |
-| `tools.rs` | The tools agents call; a destructive `run_action` files an approval, never a run; `plan_manifest` and `apply_manifest` |
+| `tools.rs` | The tools agents call; a destructive `run_action` files an approval, never a run; `plan_manifest` and `apply_manifest`; `list_alerts` |
 | `store.rs` | SQLite: the audit log, seven days of metric samples, and the agent, approval, connection, shell and icon tables; adds columns an older database lacks |
 | `token.rs` | The API token: from the environment, or generated into the storage directory, owner-only |
 | `updates.rs` | Asks GitHub twice a day for a newer stable Hestia release, for the app's update button (`[updates] check = false` turns it off), and `POST /v1/updates/check` on the window's channel, stable or beta |
+| `alerts.rs` | After each poll: opens an alert for a provider not answering, a resource down or degraded, or a reading near its limit (90% warns, 95% is critical; 80 and 90 °C); resolves it when it ends; `GET /v1/alerts`, `POST /v1/alerts/ack`; the snapshot carries the open ones |
+| `history.rs` | `POST /v1/history`: a resource's readings over the last hour, day or week, from the kept samples, for the window's charts |
 | `download.rs` | `POST /v1/updates/download`: this machine's installer for a release, checked against its `SHA256SUMS`, saved to `updates/` in the data folder |
 | `error.rs` | `DaemonError` |

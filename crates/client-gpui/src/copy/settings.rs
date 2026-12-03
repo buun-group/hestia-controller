@@ -93,3 +93,87 @@ pub fn key_name(key: &str) -> String {
         other => other.to_uppercase(),
     }
 }
+
+/// The charts card on a resource's page.
+pub const HISTORY: &str = "History";
+/// The charts card before the daemon has two samples of anything.
+pub const HISTORY_EMPTY: &str = "Charts fill in as the daemon polls. Check back in a minute.";
+
+/// A chart range's button: 1h, 24h, 7d.
+pub fn history_range(hours: u64) -> String {
+    if hours.is_multiple_of(24) && hours > 24 { format!("{}d", hours / 24) } else { format!("{hours}h") }
+}
+
+/// Under a chart, on the left: where it starts.
+pub fn history_since(hours: u64) -> String {
+    match hours {
+        1 => "Last hour".to_owned(),
+        24 => "Last 24 hours".to_owned(),
+        _ => format!("Last {} days", hours / 24),
+    }
+}
+
+/// Under a chart, on the right: its low and high over the range.
+pub fn history_low_high(low: &str, high: &str) -> String {
+    format!("Low {low}   High {high}")
+}
+
+/// A resource's id, among its details.
+pub const ID: &str = "ID";
+
+/// The palette's search field.
+pub const PALETTE_PLACEHOLDER: &str = "Search devices, pages and commands";
+/// The palette's groups.
+pub const PALETTE_ACTIONS: &str = "Actions";
+pub const PALETTE_PAGES: &str = "Pages";
+pub const PALETTE_RESOURCES: &str = "Devices and resources";
+pub const PALETTE_COMMANDS: &str = "Commands";
+/// The palette's commands.
+pub const PALETTE_SIDEBAR: &str = "Collapse or open the sidebar";
+pub const PALETTE_CHECK_UPDATES: &str = "Check for updates";
+/// Nothing matches.
+pub const PALETTE_EMPTY: &str = "Nothing matches. Try a device name, a kind such as VM, or a page.";
+/// The palette's foot.
+pub const PALETTE_MOVE: &str = "Move";
+pub const PALETTE_OPEN: &str = "Open";
+/// The search button in the title bar.
+pub const SEARCH: &str = "Search";
+
+/// The theme command.
+pub fn palette_theme(preference: crate::theme::ThemePreference) -> String {
+    format!("Switch to {} theme", super::theme_preference(preference).to_lowercase())
+}
+
+/// The alerts page and its sidebar row.
+pub const ALERTS: &str = "Alerts";
+/// Under the alerts page's heading.
+pub const ALERTS_LEAD: &str = "What the daemon noticed after each poll. An alert ends by itself when the problem does.";
+/// The alerts page's cards.
+pub const ALERTS_OPEN: &str = "Now";
+pub const ALERTS_RESOLVED: &str = "Lately";
+/// Nothing open.
+pub const ALERTS_NONE: &str = "All clear. Nothing needs you right now.";
+/// Nothing resolved lately.
+pub const ALERTS_RESOLVED_NONE: &str = "No alerts in the last 30 days.";
+/// An alert's severity and state, as pills.
+pub const ALERT_CRITICAL: &str = "Critical";
+pub const ALERT_WARNING: &str = "Warning";
+pub const ALERT_RESOLVED: &str = "Resolved";
+/// Beside an open alert the owner has seen.
+pub const ALERT_SEEN: &str = "Seen";
+/// An alert's buttons.
+pub const ALERT_OPEN: &str = "Open";
+pub const MARK_SEEN: &str = "Mark seen";
+pub const MARK_ALL_SEEN: &str = "Mark all seen";
+/// When marking seen failed.
+pub const ALERT_ACK_FAILED: &str = "Could not mark the alert seen";
+
+/// When an open alert started.
+pub fn alert_since(ago: &str) -> String {
+    format!("started {ago}")
+}
+
+/// When a resolved alert ended.
+pub fn alert_ended(ago: &str) -> String {
+    format!("ended {ago}")
+}

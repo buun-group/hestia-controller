@@ -14,6 +14,8 @@ use crate::views::kit::{icon, icon_button, tinted_button, tip, tip_keys};
 use crate::views::mark::{self, Motion};
 use crate::workspace::Workspace;
 
+/// The search pill's width.
+const SEARCH_WIDTH: f32 = 280.0;
 /// The bar's height, as `--titlebar-height`.
 pub const TITLEBAR_HEIGHT: f32 = 44.0;
 /// Room for macOS's traffic lights.
@@ -64,7 +66,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
                 .tooltip(tip_keys(sidebar_tip, crate::TOGGLE_SIDEBAR_KEY))
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
         ))
-        .child(div().flex_1())
+        .child(div().flex_1().flex().justify_center().child(stop_drag(search_pill(theme, cx))))
         .child(
             div()
                 .flex()
@@ -131,4 +133,42 @@ fn window_controls(theme: &Theme, window: &Window) -> impl IntoElement {
 /// Keeps a press on a button from starting a window drag, and on Windows from landing in the drag area.
 fn stop_drag<E: InteractiveElement>(element: E) -> E {
     element.occlude().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+/// The search pill in the middle of the title bar: opens the command palette, and shows its shortcut.
+fn search_pill(theme: &Theme, cx: &mut Context<Workspace>) -> gpui::Stateful<gpui::Div> {
+    let hover = theme.alpha_8;
+    div()
+        .id("search-pill")
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .w(px(SEARCH_WIDTH))
+        .h(px(28.0))
+        .pl(px(10.0))
+        .pr(px(4.0))
+        .rounded(px(8.0))
+        .bg(theme.alpha_4)
+        .border_1()
+        .border_color(theme.border_faint)
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .text_xs()
+        .text_color(theme.text_muted)
+        .child(icon(Icon::Search, 14.0, theme.text_muted))
+        .child(div().flex_1().child(copy::SEARCH))
+        .children(crate::PALETTE_KEY.split('-').map(|key| {
+            div()
+                .px(px(5.0))
+                .h(px(18.0))
+                .min_w(px(18.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.0))
+                .bg(theme.alpha_6)
+                .text_size(px(10.5))
+                .child(copy::key_name(key))
+        }))
+        .on_click(cx.listener(|this, _, window, cx| this.toggle_palette(window, cx)))
 }

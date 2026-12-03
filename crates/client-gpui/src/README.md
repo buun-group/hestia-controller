@@ -35,6 +35,9 @@ Code here follows:
 | `terminal.rs` | Open terminals: an alacritty grid per session fed by the daemon's stream, sized to its view, reconnect, close, full screen. `terminal/link.rs` opens and reads the stream on the background executor; `terminal/input.rs` keys, paste, copy, scroll, select |
 | `marks.rs` | The icons an owner may choose for a connection or SSH login (brand logos and Phosphor glyphs), by the name the daemon keeps; setting one |
 | `reveal.rs` | The reveal code: the eye's prompt, the secret on screen for 30 seconds then dropped, Copy, and setting or changing the code in Settings |
+| `history.rs` | The open resource's readings over time: loaded when its page opens or the range (1h, 24h, 7d) changes, and every 30 seconds while open |
+| `palette.rs` | The command palette (Ctrl+K, Cmd+K): every page, resource and command, and the open resource's actions; fuzzy match that favours word starts; arrow keys and Enter |
+| `alerts.rs` | Alerts: the open ones from each snapshot (the sidebar's count), a toast for a new one, the alerts page's list, Mark seen |
 | `updater.rs` | Updates: checks the chosen channel (Stable, or Beta too) on connecting and every 12 hours or on Check now; Install has the daemon download and verify the installer, then opens it; the pop-up's dismissal per version; toasts |
 | `launch.rs` | An installed window starts its own daemon: when none answers, it runs the `controllerd` beside it with `--install-service` (never in a debug build, with `HESTIA_URL` set or with `HESTIA_NO_AUTOSTART`); the installed daemon's token file; `hestia --start-daemon`, which the Windows Run key uses to start controllerd with no console |
 | `keys.rs` | A key press as the bytes an xterm sends: control characters, Alt as Escape, cursor keys in the shell's cursor mode, function keys |

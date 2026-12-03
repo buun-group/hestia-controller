@@ -93,7 +93,6 @@ pub fn resource_kind(kind: ResourceKind) -> &'static str {
 #[must_use]
 pub fn theme_preference(preference: ThemePreference) -> &'static str {
     match preference {
-        ThemePreference::System => "System",
         ThemePreference::Light => "Light",
         ThemePreference::Dark => "Dark",
     }

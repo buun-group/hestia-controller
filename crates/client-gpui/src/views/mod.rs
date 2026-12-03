@@ -18,6 +18,7 @@ pub(crate) mod sidebar;
 mod terminal;
 mod titlebar;
 mod tree;
+mod update;
 
 use gpui::{Context, FontWeight, IntoElement, ParentElement, Render, Styled, Window, actions, deferred, div, prelude::*, px};
 
@@ -33,9 +34,9 @@ actions!(
     [
         /// Collapses the sidebar to its rail, or opens it.
         ToggleSidebar,
-        /// Opens or closes the settings popover.
+        /// Opens or closes the settings dialog.
         ToggleSettings,
-        /// Closes whatever floats over the window: the settings popover, then a confirmation.
+        /// Closes whatever floats over the window: the settings dialog, then a confirmation.
         Dismiss,
         /// Asks the daemon for a fresh snapshot now.
         Refresh
@@ -48,8 +49,12 @@ const CONTENT_MAX_WIDTH: f32 = 1120.0;
 const SPLASH_MARK: f32 = 112.0;
 /// Lifts the startup loader above centre, where the eye lands first.
 const SPLASH_LIFT: f32 = 44.0;
-/// Paints the confirmation over everything, the peeking sidebar and the settings popover included.
+/// Paints the settings dialog over the peeking sidebar.
+const SETTINGS_PRIORITY: usize = 2;
+/// Paints the confirmation over everything, the peeking sidebar and the settings dialog included.
 const CONFIRM_PRIORITY: usize = 3;
+/// Paints the update pop-up and toasts over everything, so a toast from the settings dialog shows above it.
+const TOAST_PRIORITY: usize = 4;
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -96,8 +101,9 @@ impl Render for Workspace {
             } else {
                 div().flex().flex_1().min_h_0().child(sidebar::render(self, &theme, window, cx)).child(main).into_any_element()
             })
-            .children(settings::render(self, &theme, window, cx))
-            .children(confirm::render(self, &theme, corners, cx).map(|dialog| deferred(dialog).with_priority(CONFIRM_PRIORITY)));
+            .children(settings::render(self, &theme, window, cx).map(|dialog| deferred(dialog).with_priority(SETTINGS_PRIORITY)))
+            .children(confirm::render(self, &theme, corners, cx).map(|dialog| deferred(dialog).with_priority(CONFIRM_PRIORITY)))
+            .children(update::render(self, &theme, cx).map(|stack| deferred(stack).with_priority(TOAST_PRIORITY)));
         frame::render(app, &theme, window)
     }
 }

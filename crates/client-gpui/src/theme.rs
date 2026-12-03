@@ -5,7 +5,7 @@
 //! 2. Depth is a pressed sheet: a hairline of light on top, shade under it, a soft shadow beneath.
 //! 3. Buun orange is an accent, never the primary action, and never carries text: `brand_text` does.
 
-use gpui::{BoxShadow, Global, Hsla, WindowAppearance, hsla, point, px, rgb};
+use gpui::{BoxShadow, Global, Hsla, hsla, point, px, rgb};
 use serde::{Deserialize, Serialize};
 
 use crate::art::Logo;
@@ -20,22 +20,21 @@ pub const FONT_SANS: &str = "Geist";
 /// The mono face, for numbers and ids.
 pub const FONT_MONO: &str = "Geist Mono";
 
-/// Which theme the person chose.
+/// Which theme the person chose: light or dark. A `system` choice saved by an older version reads as light.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemePreference {
-    /// Follow the system.
+    /// Light.
     #[default]
-    System,
-    /// Always light.
+    #[serde(alias = "system")]
     Light,
-    /// Always dark.
+    /// Dark.
     Dark,
 }
 
 impl ThemePreference {
     /// Every preference, in the order the settings show them.
-    pub const ALL: [Self; 3] = [Self::System, Self::Light, Self::Dark];
+    pub const ALL: [Self; 2] = [Self::Light, Self::Dark];
 }
 
 /// Every colour and shadow the UI uses.
@@ -128,15 +127,13 @@ impl Theme {
         if lost { self.text_primary } else { colour }
     }
 
-    /// The theme for a preference, given what the system shows now.
+    /// The theme for a preference.
     #[must_use]
-    pub fn resolve(preference: ThemePreference, appearance: WindowAppearance) -> Self {
-        let dark = match preference {
-            ThemePreference::Light => false,
-            ThemePreference::Dark => true,
-            ThemePreference::System => matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark),
-        };
-        if dark { Self::dark() } else { Self::light() }
+    pub fn resolve(preference: ThemePreference) -> Self {
+        match preference {
+            ThemePreference::Light => Self::light(),
+            ThemePreference::Dark => Self::dark(),
+        }
     }
 
     /// The light palette.
@@ -229,6 +226,28 @@ impl Theme {
     #[must_use]
     pub fn shadow_well(&self) -> Vec<BoxShadow> {
         vec![shadow(self.emboss_dark, 1.0, 2.0, 0.0, true), shadow(self.alpha_8, 0.0, 0.0, 1.0, true)]
+    }
+
+    /// Quieter words on the dark plate, such as a tooltip's shortcut.
+    #[must_use]
+    pub fn plate_muted(&self) -> Hsla {
+        self.action_primary_text.opacity(0.62)
+    }
+
+    /// A key chip's wash on the dark plate.
+    #[must_use]
+    pub fn plate_chip(&self) -> Hsla {
+        self.action_primary_text.opacity(0.12)
+    }
+
+    /// A tooltip: the plate's lit edge, a hairline ring and a short soft drop.
+    #[must_use]
+    pub fn shadow_tip(&self) -> Vec<BoxShadow> {
+        vec![
+            shadow(self.emboss_light, 1.0, 0.0, 0.0, true),
+            shadow(self.alpha_12, 0.0, 0.0, 1.0, false),
+            BoxShadow { color: self.shadow_soft, offset: point(px(0.0), px(8.0)), blur_radius: px(20.0), spread_radius: px(-8.0), inset: false },
+        ]
     }
 
     /// A dialog, floating over the overlay.

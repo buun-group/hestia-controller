@@ -4,6 +4,7 @@
 mod saved;
 mod shells;
 mod stream;
+mod updates;
 
 use std::path::PathBuf;
 use std::time::Duration;

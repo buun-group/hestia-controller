@@ -10,7 +10,7 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
 use crate::views::frame::Corners;
-use crate::views::kit::{icon, icon_button, tinted_button, tip};
+use crate::views::kit::{icon, icon_button, tinted_button, tip, tip_keys};
 use crate::views::mark::{self, Motion};
 use crate::workspace::Workspace;
 
@@ -60,7 +60,9 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
             .mr(px(10.0)),
         )
         .child(stop_drag(
-            icon_button(theme, "toggle-sidebar", Icon::Sidebar).tooltip(tip(sidebar_tip)).on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+            icon_button(theme, "toggle-sidebar", Icon::Sidebar)
+                .tooltip(tip_keys(sidebar_tip, crate::TOGGLE_SIDEBAR_KEY))
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
         ))
         .child(div().flex_1())
         .child(
@@ -71,24 +73,24 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
                 .pr(px(8.0))
                 .child(stop_drag(
                     icon_button(theme, "refresh-button", Icon::Refresh)
-                        .tooltip(tip(copy::REFRESH))
+                        .tooltip(tip_keys(copy::REFRESH, crate::REFRESH_KEY))
                         .when(workspace.refreshing, |button| button.opacity(0.5))
                         .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
                 ))
                 .child(stop_drag(
                     icon_button(theme, "settings-button", Icon::Settings)
                         .when(settings_open, |button| button.bg(theme.alpha_8))
-                        .when(!settings_open, |button| button.tooltip(tip(copy::SETTINGS)))
+                        .when(!settings_open, |button| button.tooltip(tip_keys(copy::SETTINGS, crate::SETTINGS_KEY)))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_settings(cx))),
                 ))
                 .child(stop_drag(
                     icon_button(theme, "help-button", Icon::Help).tooltip(tip(copy::HELP)).on_click(|_, _, cx| cx.open_url(hestia_proto::REPOSITORY)),
                 ))
-                .when_some(workspace.snapshot.update.clone(), |row, release| {
+                .when_some(workspace.newer_release(), |row, release| {
                     row.child(stop_drag(
                         tinted_button(theme, "update-button", Icon::Update, theme.success)
                             .tooltip(tip(copy::update_available(&release.version)))
-                            .on_click(move |_, _, cx| cx.open_url(&release.url)),
+                            .on_click(cx.listener(|this, _, _, cx| this.open_settings(crate::chrome::Section::Updates, cx))),
                     ))
                 }),
         )

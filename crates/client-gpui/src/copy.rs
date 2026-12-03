@@ -6,11 +6,13 @@ use hestia_core::ProviderKind;
 mod brands;
 mod kinds;
 mod reveal;
+mod settings;
 mod terminal;
 
 pub use brands::*;
 pub use kinds::{agent_kind, agent_kind_hint, approval_status, health, provider_kind, resource_kind, step_kind, step_outcome, theme_preference};
 pub use reveal::*;
+pub use settings::*;
 pub use terminal::*;
 
 /// The app's name.
@@ -57,12 +59,12 @@ pub const CONNECTING: &str = "Connecting to controllerd";
 pub const OFFLINE_TITLE: &str = "controllerd is not answering";
 /// The banner when the daemon stops answering after it had answered.
 pub const STALE: &str = "controllerd stopped answering. This is its last snapshot; it updates again once the daemon is back.";
-/// The settings button and popover.
+/// The settings button and dialog.
 pub const SETTINGS: &str = "Settings";
 /// The theme setting.
 pub const THEME: &str = "Theme";
 /// Under the theme setting.
-pub const THEME_HINT: &str = "Follow the system, or stay light or dark.";
+pub const THEME_HINT: &str = "Light or dark, on this computer.";
 /// The reduced motion setting.
 pub const REDUCE_MOTION: &str = "Reduce motion";
 /// Under the reduced motion setting.

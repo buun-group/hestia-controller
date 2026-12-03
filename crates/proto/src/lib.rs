@@ -74,6 +74,10 @@ pub mod routes {
     /// `POST`: a kept secret for the reveal code, from [`super::RevealRequest`]. Every answer is audited; wrong codes
     /// lock it for a while.
     pub const REVEAL_SECRET: &str = "/v1/reveal/secret";
+    /// `POST`: looks for a newer Hestia now, on the stable or beta channel ([`crate::UpdateCheckRequest`]).
+    pub const UPDATES_CHECK: &str = "/v1/updates/check";
+    /// `POST`: downloads this machine's installer for a release and checks it against the release's `SHA256SUMS`.
+    pub const UPDATES_DOWNLOAD: &str = "/v1/updates/download";
 }
 
 /// The header carrying the token.
@@ -122,6 +126,44 @@ pub struct Release {
     pub version: String,
     /// Its page, with the notes and downloads.
     pub url: String,
+    /// True for a beta (a GitHub pre-release).
+    #[serde(default)]
+    pub beta: bool,
+}
+
+/// The body of [`routes::UPDATES_CHECK`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct UpdateCheckRequest {
+    /// True to count betas as well as stable releases.
+    #[serde(default)]
+    pub beta: bool,
+}
+
+/// The answer to [`routes::UPDATES_CHECK`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateStatus {
+    /// The version the daemon runs, which the installer gave the window too.
+    pub current: String,
+    /// The newest release on the channel, when there is one.
+    pub latest: Option<Release>,
+    /// True when `latest` is later than `current`.
+    pub newer: bool,
+}
+
+/// The body of [`routes::UPDATES_DOWNLOAD`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateDownloadRequest {
+    /// The release's version, such as `0.3.0` or `0.3.0-beta.1`.
+    pub version: String,
+}
+
+/// The answer to [`routes::UPDATES_DOWNLOAD`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateDownload {
+    /// Where the checked installer was saved, on the daemon's machine (the window's own).
+    pub path: String,
+    /// True when the file is an installer to open; false for an `AppImage`, which is shown in its folder instead.
+    pub opens: bool,
 }
 
 /// Where Hestia's source, documentation and issues live: the app's help button opens it.

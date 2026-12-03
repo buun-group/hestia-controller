@@ -2980,6 +2980,7 @@ name = "hestia-client-gpui"
 version = "0.2.1"
 dependencies = [
  "alacritty_terminal",
+ "embed-resource",
  "gpui-pre",
  "gpui-pre-platform",
  "hestia-core",

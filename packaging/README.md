@@ -7,9 +7,14 @@ every system for each beta and stable release; this folder and [`Packager.toml`]
 
 | Path | Purpose |
 |---|---|
-| `hestia.ico` | The Windows installer and shortcut icon, from `assets/brand/icons` (16 to 256 px) |
+| `hestia.ico` | The Windows installer and program icon, from `assets/brand/icons` (16 to 256 px) |
+| `hestia.rc` | Builds `hestia.ico` into `hestia.exe` as icon 1 (`crates/client-gpui/build.rs`), for Explorer, shortcuts, the taskbar and the window |
 | `linux/controllerd.service` | The systemd user unit the `.deb` and `.rpm` install for every user, running `/usr/bin/controllerd` |
-| `linux/hestia.desktop` | The menu entry the `.rpm` installs (the `.deb` and AppImage get cargo-packager's own) |
+| `linux/hestia.desktop` | The menu entry the `.rpm` installs |
+| `linux/hestia-deb.desktop` | The template cargo-packager fills for the `.deb` and AppImage menu entry |
+
+Every menu entry names `StartupWMClass=com.buungroup.hestia`, the window's app id, so docks and taskbars match the
+window to its entry and show Hestia's icon rather than a blank one.
 
 ## What each installer does
 

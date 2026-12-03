@@ -107,6 +107,14 @@ pub enum Icon {
     Reveal,
     /// Hide a secret.
     Conceal,
+    /// Search, for the command palette.
+    Search,
+    /// Alerts.
+    Bell,
+    /// An action to run.
+    Action,
+    /// Enter, to run the chosen palette row.
+    Enter,
 }
 
 impl Icon {
@@ -166,6 +174,10 @@ impl Icon {
             Self::Code => "icons/code.svg",
             Self::Reveal => "icons/eye.svg",
             Self::Conceal => "icons/eye-slash.svg",
+            Self::Search => "icons/magnifying-glass.svg",
+            Self::Bell => "icons/bell-simple.svg",
+            Self::Action => "icons/lightning.svg",
+            Self::Enter => "icons/arrow-elbow-down-left.svg",
         }
     }
 }

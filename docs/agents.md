@@ -26,6 +26,7 @@ Then ask in plain words, such as "Which VMs are using the most memory?" or "Rest
 | `run_action` | Runs a safe action at once. A destructive one becomes an approval | Destructive only |
 | `get_approval` | Where an approval stands, with its outcome | No |
 | `read_audit` | The latest actions anyone ran | No |
+| `list_alerts` | What is wrong now, worst first: providers not answering, resources down or degraded, readings near their limit | No |
 | `plan_manifest` | Checks a manifest and answers what each step would do. Changes nothing | No |
 | `apply_manifest` | Applies a manifest: safe actions run, each deploy and destructive action becomes an approval. Cannot add connections | Deploys and destructive actions |
 

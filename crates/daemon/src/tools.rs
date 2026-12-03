@@ -94,6 +94,13 @@ pub fn catalogue() -> Value {
             "description": "The latest actions anyone ran, newest first: who, what, on which resource, and whether it worked.",
             "inputSchema": { "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 200 } } },
             "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "list_alerts",
+            "title": "List alerts",
+            "description": "What is wrong in the lab now, worst first: providers not answering, resources down or degraded, readings near their limit. Start here when asked what needs attention.",
+            "inputSchema": { "type": "object", "properties": {} },
+            "annotations": { "readOnlyHint": true }
         }
     ])
 }
@@ -115,6 +122,7 @@ pub async fn run(state: &AppState, agent: &Agent, name: &str, arguments: &Value)
         "run_action" => run_action(state, agent, arguments).await,
         "get_approval" => get_approval(state, arguments).await,
         "read_audit" => read_audit(state, arguments).await,
+        "list_alerts" => Ok(json!({ "alerts": state.snapshot.read().await.alerts })),
         "plan_manifest" => manifest(state, agent, arguments, false).await,
         "apply_manifest" => manifest(state, agent, arguments, true).await,
         other => Err(format!("Hestia has no tool {other:?}")),
@@ -254,7 +262,7 @@ mod tests {
     fn every_tool_has_a_name_a_description_and_an_object_schema() {
         let tools = catalogue();
         let tools = tools.as_array().map(Vec::as_slice).unwrap_or_default();
-        assert_eq!(tools.len(), 8);
+        assert_eq!(tools.len(), 9);
         for tool in tools {
             assert!(tool["name"].is_string() && tool["description"].is_string(), "{tool}");
             assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");

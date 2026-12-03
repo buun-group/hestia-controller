@@ -1,16 +1,19 @@
 //! The window's drawing. The workspace holds the state; these modules turn it into elements.
 
 mod agents;
+mod alerts;
 mod approvals;
+mod chart;
 mod confirm;
 mod connections;
 mod detail;
 mod footer;
 mod frame;
 mod import;
-mod kit;
+pub(crate) mod kit;
 mod mark;
 mod overview;
+pub mod palette;
 mod saved;
 mod settings;
 mod shells;
@@ -39,7 +42,9 @@ actions!(
         /// Closes whatever floats over the window: the settings dialog, then a confirmation.
         Dismiss,
         /// Asks the daemon for a fresh snapshot now.
-        Refresh
+        Refresh,
+        /// Opens or closes the command palette.
+        TogglePalette
     ]
 );
 
@@ -82,8 +87,11 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &ToggleSettings, _, cx| this.toggle_settings(cx)))
             .on_action(cx.listener(|this, _: &Refresh, _, cx| this.refresh(cx)))
-            .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
-                if this.chrome.settings_open {
+            .on_action(cx.listener(|this, _: &TogglePalette, window, cx| this.toggle_palette(window, cx)))
+            .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
+                if this.palette.is_some() {
+                    this.close_palette(window, cx);
+                } else if this.chrome.settings_open {
                     this.dismiss_settings(cx);
                 } else {
                     this.cancel(cx);
@@ -102,6 +110,7 @@ impl Render for Workspace {
                 div().flex().flex_1().min_h_0().child(sidebar::render(self, &theme, window, cx)).child(main).into_any_element()
             })
             .children(settings::render(self, &theme, window, cx).map(|dialog| deferred(dialog).with_priority(SETTINGS_PRIORITY)))
+            .children(palette::render(self, &theme, window, cx).map(|dialog| deferred(dialog).with_priority(SETTINGS_PRIORITY)))
             .children(confirm::render(self, &theme, corners, cx).map(|dialog| deferred(dialog).with_priority(CONFIRM_PRIORITY)))
             .children(update::render(self, &theme, cx).map(|stack| deferred(stack).with_priority(TOAST_PRIORITY)));
         frame::render(app, &theme, window)
@@ -143,6 +152,7 @@ impl Workspace {
             Selection::Resource(id) => detail::render(self, theme, &id.clone(), cx).into_any_element(),
             Selection::Agents => agents::render(self, theme, cx).into_any_element(),
             Selection::Connections => connections::render(self, theme, cx).into_any_element(),
+            Selection::Alerts => alerts::render(self, theme, cx).into_any_element(),
         }
     }
 

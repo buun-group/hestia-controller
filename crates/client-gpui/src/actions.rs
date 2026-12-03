@@ -32,6 +32,7 @@ impl Workspace {
         }
         self.selection = Selection::Resource(resource.clone());
         self.notice = None;
+        self.load_history(resource.clone(), cx);
         self.load_actions(resource, cx);
     }
 

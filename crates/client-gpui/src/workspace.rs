@@ -43,6 +43,8 @@ pub enum Selection {
     Agents,
     /// The devices the daemon connects to.
     Connections,
+    /// What the daemon noticed: open and recently resolved alerts.
+    Alerts,
     /// An open terminal, by its id.
     Terminal(u64),
 }
@@ -87,6 +89,12 @@ pub struct Workspace {
     pub reveal: crate::reveal::Reveal,
     /// Updates: the last check, the download, the toast.
     pub updates: crate::updater::Updates,
+    /// The open resource's charts.
+    pub history: crate::history::History,
+    /// The command palette, while open.
+    pub palette: Option<crate::palette::Palette>,
+    /// Alerts: the page's list, and which open ones are known.
+    pub alerts: crate::alerts::Alerts,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
@@ -145,6 +153,9 @@ impl Workspace {
             launched: false,
             reveal: crate::reveal::Reveal::default(),
             updates: crate::updater::Updates::default(),
+            history: crate::history::History::default(),
+            palette: None,
+            alerts: crate::alerts::Alerts::default(),
             focus,
             _refresh: refresh,
         }
@@ -212,11 +223,13 @@ impl Workspace {
             Ok((snapshot, audit)) => {
                 self.snapshot = snapshot;
                 self.audit = audit;
+                self.notice_alerts(cx);
                 if !matches!(self.link, Link::Online) {
                     self.refresh_shells(cx);
                 }
                 self.link = Link::Online;
                 self.check_updates_when_due(cx);
+                self.refresh_history_when_due(cx);
             }
             Err(error) => {
                 if matches!(error, ClientError::Unauthorized) {
@@ -229,6 +242,12 @@ impl Workspace {
             }
         }
         cx.notify();
+    }
+
+    /// Puts `text` on the clipboard and says so in a toast, for the copy buttons beside values the window shows.
+    pub fn copy_text(&mut self, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+        self.toast(crate::updater::Toast { text: crate::copy::COPIED.to_owned(), detail: Some(text), ok: true }, cx);
     }
 
     /// Shows the overview.

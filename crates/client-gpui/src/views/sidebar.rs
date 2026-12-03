@@ -108,6 +108,25 @@ fn list(workspace: &Workspace, theme: &Theme, rail: bool, cx: &mut Context<Works
             .when(!rail, |row| row.child(div().flex_1().child(copy::CONNECTIONS)))
             .on_click(cx.listener(|this, _, _, cx| this.select_connections(cx))),
     );
+    let alerts_selected = workspace.selection == Selection::Alerts;
+    let unseen = workspace.unseen_alerts();
+    let critical = workspace.snapshot.alerts.iter().any(|alert| !alert.acknowledged && alert.severity == hestia_proto::Severity::Critical);
+    let alarm = if critical { theme.danger } else { theme.warning };
+    list = list.child(
+        row(theme, "alerts", alerts_selected, rail)
+            .relative()
+            .when(rail, |row| row.tooltip(tip(copy::ALERTS)))
+            .child(icon(Icon::Bell, ICON_SM, if alerts_selected { theme.text_primary } else { theme.text_muted }))
+            .when(!rail, |row| row.child(div().flex_1().child(copy::ALERTS)))
+            .when(unseen > 0, |row| {
+                if rail {
+                    row.child(dot(alarm).absolute().top(px(6.0)).right(px(8.0)))
+                } else {
+                    row.child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(alarm).child(unseen.to_string()))
+                }
+            })
+            .on_click(cx.listener(|this, _, _, cx| this.select_alerts(cx))),
+    );
     list = terminals(workspace, theme, rail, list, cx);
 
     for family in FAMILIES {

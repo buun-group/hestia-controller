@@ -22,6 +22,10 @@ pub(crate) use bundled;
 /// Every icon file, by asset path.
 const ICONS: &[(&str, &[u8])] = bundled![
     "icons/arrow-clockwise.svg",
+    "icons/arrow-elbow-down-left.svg",
+    "icons/bell-simple.svg",
+    "icons/lightning.svg",
+    "icons/magnifying-glass.svg",
     "icons/cloud.svg",
     "icons/code.svg",
     "icons/cpu.svg",

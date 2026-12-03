@@ -19,7 +19,7 @@ Code here follows:
 | Every destructive action goes through `confirm.rs` | - | Required by the brief's security rules; the daemon refuses it unconfirmed anyway |
 | An agent's destructive request is confirmed by Approve and run in `approvals.rs`, not `confirm.rs` | The rule above | The approval card already names the action, the resource, the agent and its reason; a second dialog would only repeat it |
 | Status is said in words, never decorated: no live pill, no middle dots or ellipses; a dot marks only a row that needs a look | - | The owner's call: decoration on calm state reads as noise |
-| Anything floating (peeking sidebar, settings, confirmation, update corner) is `deferred` with a priority: 1, 2, 3, 4 | - | So each paints over the one below it |
+| Anything floating (peeking sidebar, settings and palette, confirmation, update corner) is `deferred` with a priority: 1, 2, 3, 4 | - | So each paints over the one below it |
 | Every moving mark goes through `mark::moving`, which honours Reduce motion; its keyframes match `tools/brand/motion.mjs` | - | One motion language in the window, the README and the web |
 | A pane that paints its own background at a window corner rounds it through `frame::Corners` | - | GPUI clips to rectangles, so a square background would poke out past the rounded window |
 
@@ -28,15 +28,18 @@ Code here follows:
 | Path | Purpose |
 |---|---|
 | `mod.rs` | `Render` for the workspace: title bar, sidebar, main pane, confirmation; the startup loader and the offline state |
-| `titlebar.rs` | Mark (Refreshing while a refresh runs), sidebar toggle, refresh, settings, help (opens the repository), a green update button while a newer release is out (opens Settings at Updates), and window controls where the app draws them; every icon button has a tooltip |
-| `sidebar.rs` | Overview, AI agents (with the count waiting), Connections, open Terminals (a dot while live), then providers by family with their resources as a folding tree; collapses to a rail that peeks open on hover |
+| `titlebar.rs` | Mark (Refreshing while a refresh runs), sidebar toggle, the search pill that opens the command palette, refresh, settings, help (opens the repository), a green update button while a newer release is out (opens Settings at Updates), and window controls where the app draws them; every icon button has a tooltip |
+| `sidebar.rs` | Overview, AI agents (with the count waiting), Connections, Alerts (with the count not yet seen, red when one is critical), open Terminals (a dot while live), then providers by family with their resources as a folding tree; collapses to a rail that peeks open on hover |
 | `tree.rs` | A provider's resources in tree order, folded children left out |
 | `footer.rs` | The sidebar's foot: the Buun Group logo and the version |
 | `settings.rs` | The settings dialog over the dimmed window, as buun-mail's: sections down the left (General: theme Light or Dark, Reduce motion; Updates: version, Check now, Install, What's new, the Stable or Beta channel; Security: the reveal code); close button, a click outside or Escape closes it |
 | `update.rs` | The lower right corner: the update pop-up while a newer release is out and not dismissed (Install, What's new, dismiss), and the toast for a check or an install |
 | `saved.rs` | On a connection or SSH login row: its icon (opens the picker of brand logos and glyphs) and the eye (asks the reveal code, then shows the secret with Copy and Hide) |
 | `overview.rs` | Summary tiles, provider cards with headline readings, recent activity |
-| `detail.rs` | One resource: header, readings, details, actions and the last outcome |
+| `detail.rs` | One resource: header, readings, details (each with a copy button on hover), history charts, actions and the last outcome |
+| `chart.rs` | The History card: each reading as an area chart over 1h, 24h or 7d with its low and high; hover marks the nearest sample with its value and age |
+| `palette.rs` | The command palette over the dimmed window: search field, rows by group with the chosen one raised, the keys along the foot |
+| `alerts.rs` | The alerts page: Now (worst first, Open, Mark seen, Mark all seen) and Lately (resolved in the last 30 days) |
 | `confirm.rs` | The confirmation dialog for destructive actions |
 | `approvals.rs` | Agents' destructive requests waiting for the person, above every pane: Approve and run, or Deny |
 | `connections.rs` | The connections page: add a device (pick, fill in, test, trust the certificate), every connection with its health, Remove, Trust new certificate, then the SSH logins card |
@@ -46,4 +49,4 @@ Code here follows:
 | `mark.rs` | The Hestia mark, still, in its moves (Refreshing, Updating) and the startup intro (arrives, then breathes), and the logo: the mark as the H, then "estia"; still when Reduce motion is on |
 | `shells.rs` | SSH logins: the card on the connections page (Open terminal, Forget), the form (New key, Key file, Password; test, the host key, Trust and save), and the Open terminal or Set up SSH row on a machine's page |
 | `terminal.rs` | An open terminal: header (title, state, Reconnect, full screen, close) over the grid, which takes every key; drag to select, Ctrl+Shift+C and V, wheel scrolls back. Full screen hides the title bar and sidebar. `terminal/grid.rs` reads alacritty's cells into runs and paints each at its own column |
-| `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips, the fold caret, motion durations |
+| `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, motion durations |

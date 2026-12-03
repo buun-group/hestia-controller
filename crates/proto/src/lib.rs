@@ -4,14 +4,18 @@
 //! A change here is a change to both the daemon and the client: never rename a field a shipped client reads.
 
 mod agents;
+mod alerts;
 mod connections;
+mod history;
 mod manifest;
 mod saved;
 mod shells;
 
 pub use agents::{AgentInfo, AgentsResponse, Approval, ApprovalStatus, ApprovalsResponse, DecideRequest, NewAgentRequest, NewAgentResponse};
+pub use alerts::{AckRequest, Alert, AlertsResponse, Severity};
 pub use connections::{AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, TestResponse, TrustRequest};
 use hestia_core::{ActionId, ActionResult, ActionSpec, Health, Metric, ProviderInfo, Resource, ResourceId};
+pub use history::{HISTORY_MAX_HOURS, HistoryRequest, HistoryResponse, Series};
 pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
 pub use saved::{ICON_MAX, IconRequest, REVEAL_CODE_MIN, RevealCodeRequest, RevealRequest, RevealResponse, RevealStatus, Saved, valid_icon};
 use serde::{Deserialize, Serialize};
@@ -78,6 +82,12 @@ pub mod routes {
     pub const UPDATES_CHECK: &str = "/v1/updates/check";
     /// `POST`: downloads this machine's installer for a release and checks it against the release's `SHA256SUMS`.
     pub const UPDATES_DOWNLOAD: &str = "/v1/updates/download";
+    /// POST: a resource's readings over time.
+    pub const HISTORY: &str = "/v1/history";
+    /// GET: open alerts, then the latest resolved.
+    pub const ALERTS: &str = "/v1/alerts";
+    /// POST: marks one alert, or every open one, seen.
+    pub const ALERTS_ACK: &str = "/v1/alerts/ack";
 }
 
 /// The header carrying the token.
@@ -117,6 +127,9 @@ pub struct Snapshot {
     /// A newer Hestia release than the daemon runs, when the daemon found one.
     #[serde(default)]
     pub update: Option<Release>,
+    /// The open alerts, most severe and newest first.
+    #[serde(default)]
+    pub alerts: Vec<Alert>,
 }
 
 /// A published Hestia release.

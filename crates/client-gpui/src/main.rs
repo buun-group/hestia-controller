@@ -23,6 +23,7 @@ mod keys;
 mod launch;
 mod line;
 mod marks;
+mod notifications;
 mod palette;
 mod reveal;
 mod shells;

@@ -12,6 +12,7 @@ mod frame;
 mod import;
 pub(crate) mod kit;
 mod mark;
+mod notify;
 mod overview;
 pub mod palette;
 mod saved;

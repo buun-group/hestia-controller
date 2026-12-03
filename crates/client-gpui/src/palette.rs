@@ -178,6 +178,7 @@ impl Workspace {
         rows.push(command(copy::PALETTE_CHECK_UPDATES, Icon::Update, Target::CheckUpdates));
         rows.push(command(copy::SETTINGS, Icon::Settings, Target::Settings(Section::General)));
         rows.push(command(copy::REVEAL_CODE, Icon::Approval, Target::Settings(Section::Security)));
+        rows.push(command(copy::SECTION_NOTIFICATIONS, Icon::Bell, Target::Settings(Section::Notifications)));
         rows
     }
 }

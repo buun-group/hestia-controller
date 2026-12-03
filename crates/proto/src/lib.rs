@@ -8,6 +8,7 @@ mod alerts;
 mod connections;
 mod history;
 mod manifest;
+mod notifications;
 mod saved;
 mod shells;
 
@@ -17,6 +18,7 @@ pub use connections::{AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionR
 use hestia_core::{ActionId, ActionResult, ActionSpec, Health, Metric, ProviderInfo, Resource, ResourceId};
 pub use history::{HISTORY_MAX_HOURS, HistoryRequest, HistoryResponse, Series};
 pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
+pub use notifications::{ChannelInfo, ChannelKind, ChannelRequest, ChannelTestRequest, ChannelTestResponse, ChannelsResponse, Level};
 pub use saved::{ICON_MAX, IconRequest, REVEAL_CODE_MIN, RevealCodeRequest, RevealRequest, RevealResponse, RevealStatus, Saved, valid_icon};
 use serde::{Deserialize, Serialize};
 pub use shells::{LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, frame};
@@ -88,6 +90,12 @@ pub mod routes {
     pub const ALERTS: &str = "/v1/alerts";
     /// POST: marks one alert, or every open one, seen.
     pub const ALERTS_ACK: &str = "/v1/alerts/ack";
+    /// GET: notification channels. POST: adds one.
+    pub const CHANNELS: &str = "/v1/channels";
+    /// POST: sends a test message through a kept or a new channel.
+    pub const CHANNEL_TEST: &str = "/v1/channels/test";
+    /// DELETE: removes a channel and its sealed URL.
+    pub const CHANNEL: &str = "/v1/channels/{id}";
 }
 
 /// The header carrying the token.

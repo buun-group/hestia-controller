@@ -29,4 +29,5 @@ Code here follows:
 | `manifest.rs` | Importing a YAML manifest: the plan or the applied steps, each with its outcome |
 | `shells.rs` | SSH logins (test, keep, made keys) and the terminal stream's framing |
 | `history.rs` | A resource's readings over the last hour, day or week, for its charts |
+| `notifications.rs` | Notification channels (ntfy, Discord, Slack, webhook): which alerts each hears, its last result; its URL only ever in a request |
 | `saved.rs` | What is set on a kept connection or SSH login: its icon (`logo:<brand>` or `icon:<glyph>`), and the reveal code and reveal answer |

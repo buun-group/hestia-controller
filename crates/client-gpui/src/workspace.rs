@@ -95,11 +95,14 @@ pub struct Workspace {
     pub palette: Option<crate::palette::Palette>,
     /// Alerts: the page's list, and which open ones are known.
     pub alerts: crate::alerts::Alerts,
+    /// Notification channels and the add form.
+    pub notifications: crate::notifications::Notifications,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
     pub focus: FocusHandle,
     _refresh: Task<()>,
+    _activation: gpui::Subscription,
 }
 
 impl Workspace {
@@ -119,6 +122,10 @@ impl Workspace {
         })
         .detach();
         crate::agents::watch(cx);
+        let mut chrome = chrome;
+        chrome.active = window.is_window_active();
+        // Desktop notifications show only while the window is behind others, so it watches its own activation.
+        let activation = cx.observe_window_activation(window, |this, window, _| this.chrome.active = window.is_window_active());
         let refresh = cx.spawn(async move |this, cx| {
             loop {
                 let Ok(api) = this.update(cx, Self::connection) else { return };
@@ -156,8 +163,10 @@ impl Workspace {
             history: crate::history::History::default(),
             palette: None,
             alerts: crate::alerts::Alerts::default(),
+            notifications: crate::notifications::Notifications::default(),
             focus,
             _refresh: refresh,
+            _activation: activation,
         }
     }
 

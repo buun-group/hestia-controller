@@ -5,12 +5,14 @@ use hestia_core::ProviderKind;
 
 mod brands;
 mod kinds;
+mod notifications;
 mod reveal;
 mod settings;
 mod terminal;
 
 pub use brands::*;
 pub use kinds::{agent_kind, agent_kind_hint, approval_status, health, provider_kind, resource_kind, step_kind, step_outcome, theme_preference};
+pub use notifications::*;
 pub use reveal::*;
 pub use settings::*;
 pub use terminal::*;

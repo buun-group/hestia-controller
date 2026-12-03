@@ -1,5 +1,5 @@
-//! Settings, as buun-mail shows them: a dialog over the dimmed window, its sections down the left (General, Updates,
-//! Security) and the chosen one on the right under its title and a close button. The cog in the title bar (or Ctrl+, /
+//! Settings, as buun-mail shows them: a dialog over the dimmed window, its sections down the left (General,
+//! Notifications, Updates, Security) and the chosen one on the right under its title and a close button. The cog in the title bar (or Ctrl+, /
 //! Cmd+,) opens it; the close button, a click on the dimmed window or Escape closes it.
 
 use gpui::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
@@ -37,6 +37,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
     let section = workspace.chrome.section;
     let body = match section {
         Section::General => general(workspace, theme, cx).into_any_element(),
+        Section::Notifications => super::notify::render(workspace, theme, cx).into_any_element(),
         Section::Updates => updates(workspace, theme, cx).into_any_element(),
         Section::Security => reveal_code(workspace, theme, cx).into_any_element(),
     };
@@ -140,7 +141,7 @@ fn general(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) ->
         .flex()
         .flex_col()
         .gap(px(20.0))
-        .child(row(theme, copy::THEME, copy::THEME_HINT).child(segmented("theme", &themes, prefs.theme, theme, cx, Workspace::set_theme)))
+        .child(row(theme, copy::THEME, copy::THEME_HINT).child(segmented("theme", SEGMENTED_WIDTH, &themes, prefs.theme, theme, cx, Workspace::set_theme)))
         .child(divider(theme))
         .child(
             row(theme, copy::REDUCE_MOTION, copy::REDUCE_MOTION_HINT)
@@ -194,7 +195,15 @@ fn updates(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) ->
                 .child(buttons),
         )
         .child(divider(theme))
-        .child(row(theme, copy::UPDATE_CHANNEL, channel_hint).child(segmented("channel", &channels, channel, theme, cx, Workspace::set_channel)))
+        .child(row(theme, copy::UPDATE_CHANNEL, channel_hint).child(segmented(
+            "channel",
+            SEGMENTED_WIDTH,
+            &channels,
+            channel,
+            theme,
+            cx,
+            Workspace::set_channel,
+        )))
 }
 
 /// The reveal code: whether one is set, and the fields to set or change it.
@@ -231,7 +240,7 @@ fn reveal_code(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>
 }
 
 /// A setting's row: its name and hint on the left; the caller adds the control on the right.
-fn row(theme: &Theme, label: &'static str, hint: &'static str) -> gpui::Div {
+pub(super) fn row(theme: &Theme, label: &'static str, hint: &'static str) -> gpui::Div {
     div().flex().items_center().gap(px(24.0)).child(
         div()
             .flex()
@@ -244,13 +253,14 @@ fn row(theme: &Theme, label: &'static str, hint: &'static str) -> gpui::Div {
     )
 }
 
-fn divider(theme: &Theme) -> impl IntoElement {
+pub(super) fn divider(theme: &Theme) -> impl IntoElement {
     div().h(px(1.0)).bg(theme.border_faint)
 }
 
 /// A segmented choice: a sunken track, the chosen option raised on it.
-fn segmented<T: Copy + PartialEq + 'static>(
+pub(super) fn segmented<T: Copy + PartialEq + 'static>(
     name: &'static str,
+    width: f32,
     options: &[(T, &'static str, Option<Icon>)],
     chosen: T,
     theme: &Theme,
@@ -258,7 +268,7 @@ fn segmented<T: Copy + PartialEq + 'static>(
     choose: fn(&mut Workspace, T, &mut Context<Workspace>),
 ) -> impl IntoElement {
     let hover_ink = theme.text_primary;
-    div().flex().flex_none().w(px(SEGMENTED_WIDTH)).p(px(2.0)).rounded(px(8.0)).bg(theme.alpha_6).children(options.iter().map(|&(value, label, glyph)| {
+    div().flex().flex_none().w(px(width)).p(px(2.0)).rounded(px(8.0)).bg(theme.alpha_6).children(options.iter().map(|&(value, label, glyph)| {
         let on = value == chosen;
         div()
             .id(SharedString::from(format!("{name}-{label}")))
@@ -283,6 +293,7 @@ fn segmented<T: Copy + PartialEq + 'static>(
 fn section_name(section: Section) -> &'static str {
     match section {
         Section::General => copy::SECTION_GENERAL,
+        Section::Notifications => copy::SECTION_NOTIFICATIONS,
         Section::Updates => copy::SECTION_UPDATES,
         Section::Security => copy::SECTION_SECURITY,
     }
@@ -291,6 +302,7 @@ fn section_name(section: Section) -> &'static str {
 fn section_icon(section: Section) -> Icon {
     match section {
         Section::General => Icon::Settings,
+        Section::Notifications => Icon::Bell,
         Section::Updates => Icon::Update,
         Section::Security => Icon::Approval,
     }

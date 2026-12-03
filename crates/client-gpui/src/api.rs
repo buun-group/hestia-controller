@@ -2,6 +2,7 @@
 //! the window's thread. Every failure becomes a [`ClientError`] with a sentence the UI can show.
 
 mod alerts;
+mod channels;
 mod history;
 mod saved;
 mod shells;

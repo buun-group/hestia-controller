@@ -162,13 +162,21 @@ fn form_body(theme: &Theme, form: &Form, choices: Div, busy: bool, cx: &mut Cont
     let mut body = card(theme)
         .child(card_heading(theme, copy::SSH_FORM_TITLE))
         .child(field(theme, copy::FIELD_NAME, form.label.clone()))
-        .child(
+        .child(div().flex().gap(px(12.0)).child(field(theme, copy::FIELD_HOST, form.host.clone()).flex_1()).child(field(
+            theme,
+            copy::FIELD_PORT,
+            super::ports::field(theme, form.port.clone(), form.port_open, cx),
+        )))
+        .children(super::ports::preset(form.port.read(cx).text()).filter(|preset| !preset.ssh).map(|preset| {
             div()
                 .flex()
-                .gap(px(12.0))
-                .child(field(theme, copy::FIELD_HOST, form.host.clone()).flex_1())
-                .child(field(theme, copy::FIELD_PORT, form.port.clone()).w(px(90.0))),
-        )
+                .items_start()
+                .gap(px(8.0))
+                .text_xs()
+                .text_color(theme.warning)
+                .child(div().flex_none().child(icon(Icon::Warning, ICON_SM, theme.warning)))
+                .child(div().flex_1().min_w_0().child(copy::port_not_ssh(preset.name, preset.port)))
+        }))
         .child(field(theme, copy::FIELD_USER, form.user.clone()))
         .child(field(theme, copy::FIELD_LOGIN, choices))
         .child(login)

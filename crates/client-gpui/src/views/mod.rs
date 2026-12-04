@@ -22,6 +22,7 @@ mod notify;
 mod offline;
 mod overview;
 pub mod palette;
+mod ports;
 mod saved;
 mod sessions;
 mod settings;

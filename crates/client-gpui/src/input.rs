@@ -85,6 +85,15 @@ impl TextInput {
         self
     }
 
+    /// Replaces what the field holds, such as with a choice from a list beside it.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        text.clone_into(&mut self.content);
+        self.selected = self.content.len()..self.content.len();
+        self.marked = None;
+        self.last_layout = None;
+        cx.notify();
+    }
+
     /// Empties the field, so a secret leaves the window's memory as soon as the daemon has it.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.content.clear();

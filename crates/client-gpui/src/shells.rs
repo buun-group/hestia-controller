@@ -57,6 +57,8 @@ pub struct Form {
     pub host: Entity<TextInput>,
     /// Its SSH port.
     pub port: Entity<TextInput>,
+    /// True while the list of common ports is open.
+    pub port_open: bool,
     /// The user.
     pub user: Entity<TextInput>,
     /// A private key file's path.
@@ -139,6 +141,7 @@ impl Workspace {
             label: field(&name, &name, false, cx),
             host: field(crate::copy::HOST_PLACEHOLDER, &address, false, cx),
             port: field(SSH_PORT, SSH_PORT, false, cx),
+            port_open: false,
             user: field(DEFAULT_USER, DEFAULT_USER, false, cx),
             key_file: field(crate::copy::KEY_FILE_PLACEHOLDER, "", false, cx),
             password: field(crate::copy::PASSWORD_PLACEHOLDER, "", true, cx),
@@ -148,6 +151,33 @@ impl Workspace {
             stage: Stage::Editing,
             error: None,
         });
+        cx.notify();
+    }
+
+    /// Opens or closes the list of common ports.
+    pub fn toggle_port_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.shells.form {
+            form.port_open = !form.port_open;
+            cx.notify();
+        }
+    }
+
+    /// Closes the list of common ports.
+    pub fn close_port_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.shells.form
+            && form.port_open
+        {
+            form.port_open = false;
+            cx.notify();
+        }
+    }
+
+    /// Puts common port `port` in the field and closes the list.
+    pub fn choose_port(&mut self, port: u16, cx: &mut Context<Self>) {
+        let Some(form) = &mut self.shells.form else { return };
+        form.port_open = false;
+        let text = port.to_string();
+        form.port.update(cx, |input, cx| input.set_text(&text, cx));
         cx.notify();
     }
 

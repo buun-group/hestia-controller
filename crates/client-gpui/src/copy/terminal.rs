@@ -60,6 +60,29 @@ pub const MAKE_KEY: &str = "Make a key";
 pub const MADE_KEY_HINT: &str = "Add this line to ~/.ssh/authorized_keys for the user on the machine, then test. The private half stays on the daemon.";
 /// Testing a made-key login before the key exists.
 pub const MAKE_KEY_FIRST: &str = "make the key first, then add its public line to the machine.";
+/// Opens the list of common ports.
+pub const PORT_PICK: &str = "Common ports";
+/// Port 22.
+pub const PORT_SSH: &str = "SSH";
+/// Port 2222, a common second SSH port.
+pub const PORT_SSH_ALT: &str = "SSH, other port";
+/// Port 3389.
+pub const PORT_RDP: &str = "Remote Desktop (RDP)";
+/// Port 5900.
+pub const PORT_VNC: &str = "VNC";
+/// Port 23.
+pub const PORT_TELNET: &str = "Telnet";
+/// Port 5985.
+pub const PORT_WINRM: &str = "WinRM (Windows)";
+
+/// Under the port when it is a common port that is not SSH.
+#[must_use]
+pub fn port_not_ssh(name: &str, port: u16) -> String {
+    format!(
+        "{port} is usually {name}. Hestia's terminal speaks SSH only, so it cannot log in there. For Windows, turn on OpenSSH Server (Settings, Optional features) and use port 22."
+    )
+}
+
 /// The port is not a number.
 pub const PORT_INVALID: &str = "the port must be a number from 1 to 65535.";
 /// Copies the public line.

@@ -46,6 +46,7 @@ Code here follows:
 | `confirm.rs` | The confirmation dialog for destructive actions |
 | `approvals.rs` | Agents' destructive requests waiting for the person, above every pane: Approve and run, or Deny |
 | `connections.rs` | The connections page: add a device (pick, fill in, test, trust the certificate), every connection with its health, Remove, Trust new certificate, then the SSH logins card |
+| `credentials.rs` | Saved credentials: their card on the connections page (list, Remove, the form that keeps one) and the add form's picker, which stands a line in for the key field |
 | `import.rs` | The import card: choose or type a manifest, its plan step by step, Apply (pressed twice when steps change what runs), what came of it |
 | `agents.rs` | The AI agents page: connect an agent, its one-time setup, connected agents with Revoke, recent decisions |
 | `frame.rs` | The window's frame where the app decorates itself: rounded corners, shadow, resize grips on every edge and corner (reaching inside the edge, since some compositors crop the shadow); the paper grain over everything |

@@ -87,6 +87,8 @@ pub struct Workspace {
     pub import: Option<crate::import::Import>,
     /// Saved SSH logins and their form.
     pub shells: crate::shells::Shells,
+    /// Saved credentials and their form.
+    pub credentials: crate::credentials::Credentials,
     /// Open terminals.
     pub terminals: crate::terminal::Terminals,
     /// The connection or SSH login whose icon picker is open.
@@ -166,6 +168,7 @@ impl Workspace {
             connections: Connections::default(),
             import: None,
             shells: crate::shells::Shells::default(),
+            credentials: crate::credentials::Credentials::default(),
             terminals: crate::terminal::Terminals::default(),
             picking: None,
             launched: false,

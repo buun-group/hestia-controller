@@ -21,7 +21,7 @@ use crate::poller::Shared;
 use crate::registry::Registry;
 use crate::run::{self, RunError};
 use crate::store::Store;
-use crate::{admin, connections, icons, import, mcp, reveal, shells, terminal, token};
+use crate::{admin, connections, credentials, icons, import, mcp, reveal, shells, terminal, token};
 
 /// The actor recorded when a client does not name itself.
 const UNKNOWN_ACTOR: &str = "unknown";
@@ -80,6 +80,8 @@ pub fn router(state: AppState) -> Router {
         .route(routes::SHELL_TEST, post(shells::test))
         .route(routes::SHELL_KEYS, post(shells::new_key))
         .route(routes::SHELL, delete(shells::remove))
+        .route(routes::CREDENTIALS, get(credentials::list).post(credentials::add))
+        .route(routes::CREDENTIAL, delete(credentials::remove))
         .route(routes::TERMINAL, get(terminal::open))
         .route(routes::ICONS, put(icons::put))
         .route(routes::REVEAL, get(reveal::status).put(reveal::set_code))

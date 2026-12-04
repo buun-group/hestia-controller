@@ -117,6 +117,9 @@ pub struct ConnectionRequest {
     /// A saved SSH login to reach the device through, for one only that machine can see.
     #[serde(default)]
     pub via: Option<String>,
+    /// A saved credential whose user and key fill an empty account and secret.
+    #[serde(default)]
+    pub credential: Option<String>,
 }
 
 /// The answer to `POST /v1/connections/test`.

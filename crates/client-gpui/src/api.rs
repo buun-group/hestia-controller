@@ -3,6 +3,7 @@
 
 mod alerts;
 mod channels;
+mod credentials;
 mod fleet;
 mod history;
 mod saved;

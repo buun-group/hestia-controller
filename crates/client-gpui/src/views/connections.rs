@@ -50,6 +50,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
         })
         .child(crate::views::import::render(workspace, theme, cx))
         .child(list(workspace, theme, cx))
+        .child(crate::views::credentials::render(workspace, theme, cx))
         .child(crate::views::shells::render(workspace, theme, cx))
 }
 
@@ -131,11 +132,16 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
         .child(div().text_xs().text_color(theme.text_muted).child(form.adapter.help.clone()))
         .child(field(theme, copy::FIELD_NAME, form.name.clone()))
         .child(field(theme, copy::FIELD_URL, form.url.clone()));
+    body = body.children(super::credentials::picker(workspace, theme, form, cx));
     if let Some(account) = &form.adapter.account {
         body = body.child(field(theme, account.clone(), form.account.clone()));
     }
     body = body.children(super::through::field(workspace, theme, form, cx));
-    body = body.child(field(theme, form.adapter.secret.clone(), form.secret.clone())).children(form.error.clone().map(|error| problem(theme, error)));
+    body = match super::credentials::uses(workspace, theme, form) {
+        Some(line) => body.child(field(theme, form.adapter.secret.clone(), line)),
+        None => body.child(field(theme, form.adapter.secret.clone(), form.secret.clone())),
+    };
+    body = body.children(form.error.clone().map(|error| problem(theme, error)));
 
     if let Stage::Tested(found) = &form.stage {
         let mut result = div().flex().flex_col().gap(px(8.0)).p(px(12.0)).rounded(px(8.0)).bg(theme.alpha_4).child(

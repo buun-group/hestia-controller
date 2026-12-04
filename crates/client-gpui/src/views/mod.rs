@@ -7,6 +7,7 @@ mod bell;
 mod chart;
 mod confirm;
 mod connections;
+mod credentials;
 mod detail;
 mod devices;
 mod environments;

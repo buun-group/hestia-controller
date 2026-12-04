@@ -4,6 +4,7 @@
 use hestia_core::ProviderKind;
 
 mod brands;
+mod credentials;
 mod fleet;
 mod guides;
 mod jobs;
@@ -15,6 +16,7 @@ mod settings;
 mod terminal;
 
 pub use brands::*;
+pub use credentials::*;
 pub use fleet::*;
 pub use guides::*;
 pub use jobs::*;

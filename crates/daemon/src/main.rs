@@ -10,6 +10,7 @@ mod approvals;
 mod channels;
 mod config;
 mod connections;
+mod credentials;
 mod download;
 mod error;
 mod fleet;

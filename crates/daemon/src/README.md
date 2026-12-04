@@ -25,6 +25,7 @@ Code here follows:
 | `reporters.rs` | The reporter port: a second listener, HTTPS only and allowed beyond loopback, with one route, `POST /v1/report/{id}`, checked against that reporter connection's key |
 | `reporters/tls.rs` | Its certificate, made once with `rcgen` and kept sealed in `secrets.json`, and a listener that finishes each handshake on its own task |
 | `connections.rs` | The owner's routes for connections: test (learns the certificate), add (tested with the trusted one), re-pin, remove; restores them at startup |
+| `credentials.rs` | The owner's routes for saved credentials (list, keep, forget): the row in `credential`, the key sealed as `credential:<id>`; `fill` gives a test or add that names one its user and key, so the key never travels to the window |
 | `saved.rs` | The `connection` table: devices added in the app, without keys |
 | `shells.rs` | The owner's routes for SSH logins: make a key pair (held in memory until kept), test (learns the host key), keep (tested with the trusted one), remove |
 | `hosts.rs` | The `shell` table: SSH logins without their secrets, which `secrets.json` keeps as `shell:<id>` |

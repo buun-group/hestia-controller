@@ -19,6 +19,7 @@ How Hestia keeps credentials, who may call the daemon, and what is recorded.
 | Each agent has its own token | Only its SHA-256 is stored; it works on `/mcp` alone and is revoked in the app |
 | Each integration uses its own least-privilege account | Listed per adapter below as adapters land |
 | SSH logins live only on the daemon | A key file's text or a password goes to the daemon on test and save, then leaves the form; a key the daemon makes never leaves it, only its public line. Kept in `secrets.json` as `shell:<id>` |
+| Saved credentials live only on the daemon | A credential's key goes to the daemon once, when saved, and is kept in `secrets.json` as `credential:<id>`. A test or add that picks one sends only its id; the daemon fills in the key, so it never comes back to the window. A connection added with one keeps its own copy, so forgetting the credential leaves the connection working |
 | Every SSH host key is pinned | Its SHA-256 is trusted when the login is saved, after the owner compares it; the daemon refuses any other key, with both fingerprints |
 | Every terminal session is audited | One row when it opens and one when it closes, with how long it ran and why it ended. Keystrokes are never recorded |
 

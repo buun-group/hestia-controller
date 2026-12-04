@@ -200,6 +200,7 @@ fn plan_connection(connection: &Connection, known: &[ConnectionInfo], who: &Who<
         secret,
         fingerprint,
         via: None,
+        credential: None,
     };
     Planned { step: step(StepKind::Connection, target, false, StepOutcome::Planned, "Will test it, then add it."), work: Work::Connect(request) }
 }

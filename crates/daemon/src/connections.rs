@@ -18,7 +18,7 @@ use crate::error::DaemonError;
 use crate::registry::{self, Device};
 use crate::secrets::Secrets;
 use crate::store::Store;
-use crate::{hosts, icons, poller, saved, shells};
+use crate::{credentials, hosts, icons, poller, saved, shells};
 
 /// How long a test may take before it is reported as unreachable.
 const TEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -44,6 +44,7 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<ConnectionsRespo
 
 /// `POST /v1/connections/test`: connects with the certificate given, or learns the one the device shows.
 pub async fn test(State(state): State<AppState>, Json(request): Json<ConnectionRequest>) -> Result<Json<TestResponse>, ApiError> {
+    let request = credentials::fill(&state, request).await?;
     check(&request)?;
     let pin = match request.fingerprint.as_deref() {
         Some(text) => Pin::Exactly(fingerprint(text)?),
@@ -57,6 +58,7 @@ pub async fn test(State(state): State<AppState>, Json(request): Json<ConnectionR
 
 /// `POST /v1/connections`: tests with the trusted certificate, then keeps the connection and starts polling it.
 pub async fn add(State(state): State<AppState>, Json(request): Json<ConnectionRequest>) -> Result<Json<ConnectionInfo>, ApiError> {
+    let request = credentials::fill(&state, request).await?;
     create(&state, &request).await.map(Json)
 }
 
@@ -120,6 +122,7 @@ pub async fn trust(State(state): State<AppState>, Path(id): Path<String>, Json(r
         secret,
         fingerprint: Some(pinned.clone()),
         via: info.via.clone(),
+        credential: None,
     };
     let through = resolve(&state, &replay).await?;
     let (provider, _) = probe(&replay, &id, Pin::Exactly(pinned.clone()), through).await?;

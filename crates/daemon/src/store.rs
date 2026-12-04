@@ -79,6 +79,12 @@ CREATE TABLE IF NOT EXISTS shell (
     public_key TEXT,
     created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS credential (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    user TEXT,
+    created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS icon (
     target TEXT PRIMARY KEY,
     value TEXT NOT NULL

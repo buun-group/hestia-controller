@@ -6,6 +6,7 @@
 mod agents;
 mod alerts;
 mod connections;
+mod credentials;
 mod fleet;
 mod history;
 mod manifest;
@@ -19,6 +20,7 @@ pub use connections::{
     AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, ReportRequest, ReporterEndpoint, TestResponse,
     TrustRequest,
 };
+pub use credentials::{CredentialInfo, CredentialRequest, CredentialsResponse};
 pub use fleet::{
     AgentRun, DeviceCode, EnvironmentRequest, FleetEnvironment, FleetKey, FleetKeyRequest, FleetResponse, FleetSettings, GithubAccount, GithubLink, RunStatus,
     SessionRequest, Worker,
@@ -79,6 +81,11 @@ pub mod routes {
     pub const SHELL_KEYS: &str = "/v1/shells/keys";
     /// `DELETE`: forgets a saved login and its secret.
     pub const SHELL: &str = "/v1/shells/{id}";
+    /// `GET`: every saved credential, as [`super::CredentialsResponse`]. `POST` [`super::CredentialRequest`] keeps one
+    /// and answers its [`super::CredentialInfo`].
+    pub const CREDENTIALS: &str = "/v1/credentials";
+    /// `DELETE`: forgets a saved credential and its key. Connections added with it keep their own copy.
+    pub const CREDENTIAL: &str = "/v1/credentials/{id}";
     /// `GET` with `Upgrade: hestia-terminal`: opens a terminal on a saved login. Query `cols` and `rows`. Answers
     /// `101 Switching Protocols`, then carries [`super::frame`]s; or an error body when the login fails.
     pub const TERMINAL: &str = "/v1/shells/{id}/terminal";

@@ -1,0 +1,26 @@
+[package]
+name = "hestia-reporter"
+description = "hestia-reporter: runs on a machine Hestia watches, reads it the way the daemon would, and sends the readings to the daemon over pinned HTTPS. Nothing listens on the machine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hestia-reporter"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+getrandom.workspace = true
+hestia-net.workspace = true
+hestia-proto.workspace = true
+hestia-provider-host.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

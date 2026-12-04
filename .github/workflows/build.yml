@@ -90,7 +90,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev libfreetype-dev
 
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }} -p hestia-daemon -p hestia-client-gpui
+        run: cargo build --release --locked --target ${{ matrix.target }} -p hestia-daemon -p hestia-client-gpui -p hestia-reporter
 
       - name: Install the packaging tools
         run: |
@@ -158,6 +158,14 @@ jobs:
         if: matrix.os == 'windows' && !inputs.beta
         continue-on-error: true
         run: cargo packager -c Packager.toml --out-dir pkg -f wix && cp pkg/*.msi dist/
+
+      # hestia-reporter ships as a bare program, for the machines that send their readings (docs/windows.md).
+      - name: Add the reporter
+        run: |
+          set -euo pipefail
+          ext=""; [ "${{ matrix.os }}" = "windows" ] && ext=".exe"
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/hestia-reporter$ext" "dist/hestia-reporter-$PLAIN-${{ matrix.target }}$ext"
 
       # The packagers name files with the plain version; a beta's carry the full one.
       - name: Name the files

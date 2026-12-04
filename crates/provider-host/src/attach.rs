@@ -25,6 +25,7 @@ impl HostProvider {
             return Err(self.problem(format!("{name:?} is not a Hestia sandbox")));
         }
         match &self.source {
+            Source::Pushed => Err(self.problem("a machine that only sends its readings opens no sessions".to_owned())),
             Source::Ssh(target) => {
                 let wsl = if self.windows { format!("{} ", crate::probe::WSL) } else { String::new() };
                 let command = format!("{wsl}docker exec -it -e TERM={TERM} {name} tmux attach -t {SESSION}");

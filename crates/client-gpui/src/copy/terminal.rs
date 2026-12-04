@@ -134,6 +134,16 @@ pub fn rdp_failed(error: &str) -> String {
     format!("Could not open Remote Desktop: {error}. On Linux, install Remmina or FreeRDP; on a Mac, Windows App from the App Store.")
 }
 
+/// A reporter connection's row, when the daemon has no reporter port.
+pub const REPORTER_OFF: &str = "The daemon is not listening for reporters. Add [reporters] bind = \"0.0.0.0:7421\" to config.toml and restart it.";
+/// A reporter connection's row: what to run on the machine.
+pub const REPORTER_INSTALL: &str = "Run this on the machine, in an admin PowerShell on Windows, with the key you pasted:";
+/// The install command for a reporter, with this computer's address left for the owner to fill in.
+#[must_use]
+pub fn reporter_command(port: u16, fingerprint: &str, id: &str) -> String {
+    format!("hestia-reporter install --daemon https://THIS-COMPUTER:{port} --fingerprint {fingerprint} --id {id} --key YOUR-KEY")
+}
+
 /// A login's default name, after the machine it opens.
 #[must_use]
 pub fn login_name(user: &str, host: &str) -> String {

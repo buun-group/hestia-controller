@@ -41,6 +41,10 @@ HESTIA_URL=http://127.0.0.1:7420 HESTIA_API_TOKEN=<token> pnpm dev:client
 
 TLS between the client and the daemon is planned; when it lands, `api.bind` may name a Mgmt VLAN address with a certificate configured.
 
+## The reporter port
+
+`[reporters] bind` opens a second listener, the only one allowed beyond loopback, for `hestia-reporter` on other machines. It is HTTPS only: the daemon makes a self-signed certificate once and keeps it and its key sealed in `secrets.json`, so the fingerprint never changes and every reporter pins it. It answers one route, `POST /v1/report/{id}`, which takes readings for a reporter connection when they carry that connection's key; an unknown id and a wrong key get the same 401, and keys are compared by digest. A report changes nothing but that connection's readings: the port reaches no owner route, no action and no secret. A reporter key is at least 32 characters; `hestia-reporter key` makes 256 random bits. Each handshake runs on its own task with a ten second limit, and a report is at most 1 MiB.
+
 ## Device keys and certificates
 
 Adding a device in the app (Connections, then the device's kind):

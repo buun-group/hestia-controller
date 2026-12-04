@@ -23,6 +23,7 @@ mod notify;
 mod paths;
 mod poller;
 mod registry;
+mod reporters;
 mod reveal;
 mod run;
 mod saved;
@@ -135,6 +136,10 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
 
     let mcp_endpoint = format!("http://{}{}", config.api.bind, hestia_proto::routes::MCP);
     let count = registry.current().len();
+    let reporter = match &config.reporters {
+        Some(reporters) => Some(std::sync::Arc::new(reporters::start(reporters.bind, store.clone(), secrets.clone()).await?)),
+        None => None,
+    };
     let state = api::AppState {
         snapshot,
         providers: registry,
@@ -148,6 +153,7 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
         made: shells::Made::default(),
         reveal: reveal::Guard::default(),
         github: fleet::github::Github::new(config.github.client_id.clone()),
+        reporter,
     };
     tokio::spawn(fleet::watch::follow(state.clone()));
     let listener = tokio::net::TcpListener::bind(config.api.bind).await.map_err(|source| DaemonError::Listen { addr: config.api.bind, source })?;

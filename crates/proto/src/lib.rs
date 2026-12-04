@@ -15,7 +15,10 @@ mod shells;
 
 pub use agents::{AgentInfo, AgentsResponse, Approval, ApprovalStatus, ApprovalsResponse, DecideRequest, NewAgentRequest, NewAgentResponse};
 pub use alerts::{AckRequest, Alert, AlertsResponse, Severity};
-pub use connections::{AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, TestResponse, TrustRequest};
+pub use connections::{
+    AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, ReportRequest, ReporterEndpoint, TestResponse,
+    TrustRequest,
+};
 pub use fleet::{
     AgentRun, DeviceCode, EnvironmentRequest, FleetEnvironment, FleetKey, FleetKeyRequest, FleetResponse, FleetSettings, GithubAccount, GithubLink, RunStatus,
     SessionRequest, Worker,
@@ -68,6 +71,8 @@ pub mod routes {
     /// `GET`: every saved SSH login, as [`super::ShellsResponse`]. `POST` [`super::ShellRequest`] keeps one after
     /// testing it with the trusted host key, and answers its [`super::ShellInfo`].
     pub const SHELLS: &str = "/v1/shells";
+    /// `POST`: a reporter's readings, on the reporter port only, for connection `{id}`.
+    pub const REPORT: &str = "/v1/report/{id}";
     /// `POST` [`super::ShellRequest`]: logs in without keeping anything; answers [`super::ShellTestResponse`].
     pub const SHELL_TEST: &str = "/v1/shells/test";
     /// `POST`: makes an Ed25519 key pair, held by the daemon for a while; answers [`super::NewKeyResponse`].

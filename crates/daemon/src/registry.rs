@@ -15,6 +15,7 @@ use hestia_provider_unifi::UnifiProvider;
 
 use crate::config::ProviderConfig;
 use crate::error::DaemonError;
+use crate::reporters;
 
 mod specs;
 mod through;
@@ -22,7 +23,7 @@ mod through;
 pub use specs::specs;
 
 /// The adapters this build has.
-const ADAPTERS: [&str; 7] = [
+const ADAPTERS: [&str; 8] = [
     "mock",
     hestia_provider_unifi::ADAPTER,
     hestia_provider_proxmox::ADAPTER,
@@ -30,6 +31,7 @@ const ADAPTERS: [&str; 7] = [
     hestia_provider_github::ADAPTER,
     hestia_provider_host::ADAPTER,
     hestia_provider_host::WINDOWS_ADAPTER,
+    hestia_provider_host::REPORTER_ADAPTER,
 ];
 /// Adapters that talk to a public cloud API, whose certificate a public authority vouches for, so none is pinned.
 const PUBLIC: [&str; 1] = [hestia_provider_github::ADAPTER];
@@ -201,7 +203,10 @@ pub fn connect(device: Device<'_>) -> Result<Arc<dyn Provider>, DaemonError> {
             };
             Ok(Arc::new(GithubProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
         }
-        hestia_provider_host::ADAPTER | hestia_provider_host::WINDOWS_ADAPTER => {
+        hestia_provider_host::ADAPTER | hestia_provider_host::WINDOWS_ADAPTER | hestia_provider_host::REPORTER_ADAPTER => {
+            if device.adapter == hestia_provider_host::REPORTER_ADAPTER {
+                reporters::check_key(device.secret)?;
+            }
             let settings = hestia_provider_host::Settings {
                 id: device.id.to_owned(),
                 label: device.label.to_owned(),
@@ -210,6 +215,7 @@ pub fn connect(device: Device<'_>) -> Result<Arc<dyn Provider>, DaemonError> {
                 secret: device.secret.to_owned(),
                 trust: device.trust,
                 windows: device.adapter == hestia_provider_host::WINDOWS_ADAPTER,
+                pushed: device.adapter == hestia_provider_host::REPORTER_ADAPTER,
             };
             Ok(Arc::new(HostProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
         }

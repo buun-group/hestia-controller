@@ -89,6 +89,7 @@ a newer release is out.
 | GitHub runners | Self-hosted runners for an organisation or repository: online, offline, busy; remove a dead one |
 | Linux machines | The daemon's own machine, or one over SSH: CPU, memory, disks, temperature, NVIDIA GPUs and Docker containers, so a CI box shows its runners working |
 | Windows machines | Over Windows' own OpenSSH server, nothing installed: CPU, memory, drives, NVIDIA GPUs, Docker Desktop containers and WSL distributions; Remote Desktop in one click; lend it to compute agents through WSL |
+| Reporter | `hestia-reporter` on a Linux or Windows machine sends its readings to the daemon over pinned HTTPS; nothing listens on the machine and no login is kept |
 | Through SSH | Reach a device only one machine can see, such as k3s inside WSL, through that machine's saved SSH login; its certificate is still pinned |
 | One model | Every device maps onto resources, metrics and actions, so a new adapter never needs a UI change |
 | Readings | Live CPU, memory, traffic and health, with seven days of history kept by the daemon |
@@ -213,6 +214,7 @@ side. The first build takes a few minutes; later ones take seconds.
 | [`crates/net`](crates/net) | The HTTPS client adapters share, with the certificate pinned inside the handshake |
 | [`crates/ssh`](crates/ssh) | The daemon's SSH client, host key pinned |
 | `crates/provider-*` | One crate per adapter: UniFi, Proxmox, Kubernetes, GitHub, Linux and Windows machines, and the mock lab |
+| `crates/reporter` | `hestia-reporter`: runs on a machine that sends its own readings to the daemon's reporter port |
 | [`deploy`](deploy/README.md) | Running `controllerd` as a service by hand |
 | [`packaging`](packaging/README.md) | The installers: `Packager.toml` inputs, the systemd unit, the RPM's desktop entry |
 | [`docs`](docs) | Security, agents, manifests, troubleshooting |

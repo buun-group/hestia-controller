@@ -44,6 +44,7 @@ impl HostProvider {
                     Err(_) => Err(ProviderError::Protocol { provider, reason: "the Docker command ran too long".to_owned() }),
                 }
             }
+            Source::Pushed => Err(ProviderError::Unsupported { provider, what: "sandboxes on a machine that only sends its readings".to_owned() }),
             Source::Ssh(target) => {
                 // On Windows the script runs in WSL, which passes standard input through.
                 let shell = if self.windows { format!("{} sh -s", probe::WSL) } else { "sh -s".to_owned() };

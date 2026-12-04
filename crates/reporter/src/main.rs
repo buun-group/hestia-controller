@@ -1,0 +1,160 @@
+//! `hestia-reporter`: runs on a machine Hestia watches but cannot log in to. It reads the machine with the same script
+//! the daemon runs over SSH (PowerShell on Windows, POSIX shell elsewhere) and sends the output to the daemon's
+//! reporter port over HTTPS, pinning the port's certificate. Nothing listens on the machine, and the reporter can
+//! change nothing on it: it only reads and sends.
+
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use clap::{Parser, Subcommand};
+use hestia_net::{Client, Pin, Trust};
+use hestia_proto::ReportRequest;
+
+mod service;
+mod settings;
+
+use settings::Settings;
+
+/// The bytes of a key `hestia-reporter key` makes: 256 bits.
+const KEY_BYTES: usize = 32;
+/// How long to wait after a failed send before trying again, so a daemon that is down is not hammered.
+const BACKOFF: Duration = Duration::from_secs(30);
+
+/// What went wrong, and what to do about it.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ReporterError {
+    /// No user folder to keep the settings in.
+    #[error("cannot find this user's settings folder: set LOCALAPPDATA on Windows, HOME elsewhere")]
+    NoHome,
+    /// The settings file could not be read.
+    #[error("cannot read {path}: {source}. Run hestia-reporter install first")]
+    Read { path: PathBuf, source: std::io::Error },
+    /// The settings file is not valid.
+    #[error("{path} is not valid: {reason}. Run hestia-reporter install again")]
+    Parse { path: PathBuf, reason: String },
+    /// A file could not be written.
+    #[error("cannot write {path}: {source}")]
+    Write { path: PathBuf, source: std::io::Error },
+    /// A system tool failed.
+    #[error("{tool} failed: {reason}. On Windows, run install from an admin PowerShell")]
+    Tool { tool: String, reason: String },
+    /// The settings name a daemon or fingerprint that cannot be used.
+    #[error("{0}")]
+    Settings(String),
+    /// No random bytes for a key.
+    #[error("the system gave no random bytes: {0}")]
+    Random(String),
+}
+
+#[derive(Parser)]
+#[command(name = "hestia-reporter", version, about = "Sends this machine's readings to the Hestia daemon")]
+struct Args {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Prints a new random key, to paste into Hestia's add form and give to install.
+    Key,
+    /// Saves the settings, checks the daemon takes a report, and starts the reporter with this user's session.
+    Install {
+        /// The daemon's reporter port, such as `https://192.168.1.10:7421`.
+        #[arg(long)]
+        daemon: String,
+        /// The port's certificate fingerprint, as the connection's row in Hestia shows it.
+        #[arg(long)]
+        fingerprint: String,
+        /// The connection's id in Hestia.
+        #[arg(long)]
+        id: String,
+        /// The connection's key.
+        #[arg(long, env = "HESTIA_REPORTER_KEY")]
+        key: String,
+        /// Seconds between reports.
+        #[arg(long, default_value_t = settings::DEFAULT_INTERVAL)]
+        interval: u64,
+    },
+    /// Sends a report every interval, until stopped. The installed task runs this.
+    Run,
+    /// Sends one report and says how it went.
+    Once,
+    /// Stops the reporter and removes its settings and registration.
+    Uninstall,
+}
+
+/// A client for the daemon's reporter port, pinned and carrying the key.
+fn client(settings: &Settings) -> Result<Client, ReporterError> {
+    let pin = hestia_net::normalise(&settings.fingerprint)
+        .ok_or_else(|| ReporterError::Settings(format!("{:?} is not a SHA-256 fingerprint", settings.fingerprint)))?;
+    let client = Client::new(&settings.daemon, Trust::new(Pin::Exactly(pin))).map_err(|error| ReporterError::Settings(error.to_string()))?;
+    Ok(client.header("Authorization", &format!("Bearer {}", settings.key.trim())))
+}
+
+/// Reads the machine and sends it once.
+fn send(client: &Client, settings: &Settings) -> Result<(), String> {
+    let output = hestia_provider_host::read_here().map_err(|error| format!("could not read this machine: {error}"))?;
+    let body = serde_json::to_value(ReportRequest { output }).map_err(|error| error.to_string())?;
+    let path = hestia_proto::routes::REPORT.replace("{id}", &settings.id);
+    client.post_json(&path, &body).map(drop).map_err(|error| format!("the daemon did not take the report: {error}"))
+}
+
+/// A new key, in hex.
+fn new_key() -> Result<String, ReporterError> {
+    let mut bytes = [0u8; KEY_BYTES];
+    getrandom::fill(&mut bytes).map_err(|error| ReporterError::Random(error.to_string()))?;
+    Ok(bytes.iter().fold(String::with_capacity(KEY_BYTES * 2), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    }))
+}
+
+/// Sends forever, waiting the interval between reports and longer after a failure.
+fn run(settings: &Settings) -> Result<(), ReporterError> {
+    let client = Arc::new(client(settings)?);
+    let interval = Duration::from_secs(settings.interval_seconds.max(1));
+    loop {
+        match send(&client, settings) {
+            Ok(()) => std::thread::sleep(interval),
+            Err(reason) => {
+                eprintln!("{reason}");
+                std::thread::sleep(BACKOFF.max(interval));
+            }
+        }
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    let outcome = match Args::parse().command {
+        // The key alone on standard output, so it can be piped or copied.
+        Command::Key => new_key().map(|key| {
+            let _ = writeln!(std::io::stdout(), "{key}");
+        }),
+        Command::Install { daemon, fingerprint, id, key, interval } => (|| {
+            let settings = Settings { daemon, fingerprint, id, key, interval_seconds: interval };
+            send(&client(&settings)?, &settings).map_err(ReporterError::Settings)?;
+            let path = settings::save(&settings)?;
+            let exe = std::env::current_exe().map_err(|source| ReporterError::Read { path: PathBuf::from("hestia-reporter"), source })?;
+            service::install(&exe)?;
+            eprintln!("The daemon took a report. Settings saved to {}; the reporter now starts with this user's session.", path.display());
+            Ok(())
+        })(),
+        Command::Run => settings::load().and_then(|settings| run(&settings)),
+        Command::Once => settings::load().and_then(|settings| {
+            send(&client(&settings)?, &settings).map_err(ReporterError::Settings)?;
+            eprintln!("The daemon took a report.");
+            Ok(())
+        }),
+        Command::Uninstall => service::uninstall().and_then(|()| settings::remove()).map(|()| eprintln!("The reporter is stopped and removed.")),
+    };
+    match outcome {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("hestia-reporter: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

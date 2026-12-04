@@ -3,7 +3,7 @@
 
 use gpui::{Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 use hestia_core::Health;
-use hestia_proto::{ConnectionInfo, ConnectionSource, Saved};
+use hestia_proto::{ConnectionInfo, ConnectionSource, ReporterEndpoint, Saved};
 
 use crate::assets::Icon;
 use crate::connections::{Form, Stage, shown_fingerprint};
@@ -20,6 +20,8 @@ const ICON_LOGO: f32 = 18.0;
 const TILE_MIN: f32 = 200.0;
 /// The adapter of a Windows machine, whose row offers Remote Desktop.
 const WINDOWS_ADAPTER: &str = "windows";
+/// The adapter of a machine that sends its own readings, whose row shows how to install the reporter.
+const REPORTER_ADAPTER: &str = "reporter";
 
 /// The page.
 pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
@@ -240,5 +242,17 @@ fn row(workspace: &Workspace, theme: &Theme, info: &ConnectionInfo, health: Heal
         .when(!detail.is_empty(), |row| row.child(mono(detail).text_xs().text_color(theme.text_muted).truncate()))
         .children(info.fingerprint.clone().map(|fingerprint| mono(fingerprint).text_xs().text_color(theme.text_muted).truncate()))
         .children(error.map(|error| div().text_xs().text_color(theme.danger).child(error)))
+        .children((info.adapter == REPORTER_ADAPTER).then(|| reporter_hint(theme, page.reporter.as_ref(), &info.id)))
         .children(saved::under_row(workspace, theme, &target, cx))
+}
+
+/// Under a reporter connection: the command to run on the machine, or how to turn on the daemon's reporter port.
+fn reporter_hint(theme: &Theme, endpoint: Option<&ReporterEndpoint>, id: &str) -> Div {
+    let hint = div().flex().flex_col().gap(px(4.0)).text_xs();
+    match endpoint {
+        Some(endpoint) => hint
+            .child(div().text_color(theme.text_muted).child(copy::REPORTER_INSTALL))
+            .child(mono(copy::reporter_command(endpoint.port, &endpoint.fingerprint, id)).text_color(theme.text_primary)),
+        None => hint.child(div().text_color(theme.warning).child(copy::REPORTER_OFF)),
+    }
 }

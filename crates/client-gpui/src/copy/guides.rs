@@ -53,8 +53,16 @@ const WINDOWS: Guide = Guide {
         },
         Step {
             title: "Check it is listening",
-            body: "Status should say Running, and the second line should show port 22 listening. If the network is set to Public, set it to Private in Settings, Network, or the firewall keeps port 22 closed.",
+            body: "Status should say Running, and the second command should show port 22 listening.",
             code: Some(Code { shell: "PowerShell, on the Windows machine", text: "Get-Service sshd\nGet-NetTCPConnection -LocalPort 22 -State Listen" }),
+        },
+        Step {
+            title: "Let your network through the firewall",
+            body: "Windows Firewall drops SSH on a network marked Public, so the test waits and then says no answer. This rule lets in port 22 from your own network only, whatever the network is marked.",
+            code: Some(Code {
+                shell: "PowerShell (admin), on the Windows machine",
+                text: "New-NetFirewallRule -Name hestia-sshd -DisplayName 'OpenSSH Server (Hestia)' -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress LocalSubnet -Profile Any -Action Allow",
+            }),
         },
         Step {
             title: "Find its address and your user name",

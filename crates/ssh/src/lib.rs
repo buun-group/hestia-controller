@@ -23,8 +23,9 @@ pub use run::{Finished, Ran, run, run_with};
 pub use shell::{Output, Reader, Shell, Size, Writer};
 pub use tunnel::{Tunnel, forward};
 
-/// How long connecting and logging in may take before the machine is reported unreachable.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
+/// How long the connection and handshake may take before the machine is reported unreachable. A machine on the
+/// network answers in milliseconds; waiting longer only delays the same answer when a firewall drops the port.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 /// How often an idle session is kept alive, so a terminal left open survives a quiet NAT.
 const KEEPALIVE: Duration = Duration::from_secs(30);
 
@@ -128,7 +129,9 @@ async fn login(target: &Target) -> Result<Connected, SshError> {
     let checker = Checker { pin: target.fingerprint.clone(), seen: Arc::clone(&seen) };
     let config = Arc::new(client::Config { keepalive_interval: Some(KEEPALIVE), ..client::Config::default() });
     let connecting = client::connect(config, (target.host.trim(), target.port), checker);
-    let outcome = tokio::time::timeout(CONNECT_TIMEOUT, connecting).await.map_err(|_| unreachable("no answer".to_owned()))?;
+    let outcome = tokio::time::timeout(CONNECT_TIMEOUT, connecting).await.map_err(|_| {
+        unreachable(format!("no answer in {} seconds. If the machine answers ping, its firewall is dropping this port", CONNECT_TIMEOUT.as_secs()))
+    })?;
     let shown = seen.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let mut handle = match (outcome, &target.fingerprint, shown) {
         (Ok(handle), ..) => handle,

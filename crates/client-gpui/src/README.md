@@ -47,7 +47,7 @@ Code here follows:
 | `sessions.rs` | Sessions: starting one, watching where they stand while the page shows, opening a running one in a terminal tab, keeping environments; the sidebar's count |
 | `jobs.rs` | Active jobs: every resource whose `job` is set, with its machine and its CPU and memory readings, longest running first; the sidebar's count |
 | `alerts.rs` | Alerts: the open ones from each snapshot (the sidebar's count), a toast for a new one, the alerts page's list, Mark seen |
-| `updater.rs` | Updates: checks the chosen channel (Stable, or Beta too) on connecting and every 12 hours or on Check now; Install has the daemon download and verify the installer, then opens it; the pop-up's dismissal per version; toasts |
+| `updater.rs` | Updates: checks the chosen channel (Stable, or Beta too) on connecting and every 12 hours or on Check now; Install has the daemon download and verify the installer, then on Windows runs it with only a progress bar (`/P /R`) and closes, so the setup installs and reopens the new version with nothing to click; elsewhere opens it; the pop-up's dismissal per version; toasts |
 | `launch.rs` | An installed window starts its own daemon: when none answers, it runs the `controllerd` beside it with `--install-service` (never in a debug build, with `HESTIA_URL` set or with `HESTIA_NO_AUTOSTART`); the installed daemon's token file; `hestia --start-daemon`, which the Windows Run key uses to start controllerd with no console |
 | `keys.rs` | A key press as the bytes an xterm sends: control characters, Alt as Escape, cursor keys in the shell's cursor mode, function keys |
 | `agents.rs` | AI agents and approvals: polled beside the snapshot; connect, copy setup, revoke (two presses), approve or deny; the setup snippets |

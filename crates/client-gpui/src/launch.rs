@@ -4,7 +4,7 @@
 //! and never with `HESTIA_NO_AUTOSTART` set, so `pnpm dev` keeps running its own. On Windows the Run key starts
 //! `hestia --start-daemon`, which starts controllerd with no console and exits, since controllerd is a console program.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// The daemon's file name beside the window's.
@@ -20,6 +20,10 @@ const OPT_OUT: &str = "HESTIA_NO_AUTOSTART";
 const APP_FOLDER: &str = "hestia";
 /// Where an installed daemon keeps its token, under the data folder.
 const TOKEN_FILE: &str = "data/api-token";
+/// How the Windows setup program's file name ends.
+const SETUP_SUFFIX: &str = "-setup.exe";
+/// The setup program's flags for an update: a progress bar only, then open the new version.
+const QUIET_INSTALL: [&str; 2] = ["/P", "/R"];
 
 /// The token file an installed daemon writes: `api-token` in its data folder.
 #[must_use]
@@ -52,6 +56,17 @@ fn beside() -> Option<PathBuf> {
 /// Starts the daemon beside this program, detached: `hestia --start-daemon`.
 pub fn start_detached() -> bool {
     beside().is_some_and(|daemon| detached(&daemon))
+}
+
+/// Runs a downloaded Windows setup program the way an app updates itself: `/P` shows only a progress bar, with nothing
+/// to click, and `/R` opens the new version when it is done. The setup closes this window and the daemon before it
+/// copies, and it installs for this user only, so Windows asks for no admin rights. Answers false when `path` is not a
+/// Windows setup program or it would not start, so the caller can open it the ordinary way.
+pub fn install_quietly(path: &Path) -> bool {
+    if !cfg!(windows) || !path.to_string_lossy().ends_with(SETUP_SUFFIX) {
+        return false;
+    }
+    quiet(Command::new(path).args(QUIET_INSTALL)).spawn().is_ok()
 }
 
 /// Keeps a child from opening a console window on Windows.
@@ -103,5 +118,12 @@ mod tests {
         // Tests are debug builds, as `pnpm dev` is: the window must leave the dev daemon to pnpm.
         assert!(daemon().is_none());
         assert!(!start_daemon());
+    }
+
+    #[test]
+    fn only_a_windows_setup_program_installs_quietly() {
+        // A disk image or an AppImage is opened the ordinary way, never run with setup flags.
+        assert!(!install_quietly(Path::new("Hestia_0.3.0_aarch64.dmg")));
+        assert!(!install_quietly(Path::new("hestia_0.3.0_x86_64.AppImage")));
     }
 }

@@ -14,6 +14,7 @@ mod fleet;
 mod footer;
 mod frame;
 mod glyphs;
+mod guide;
 mod import;
 mod jobs;
 pub(crate) mod kit;
@@ -100,7 +101,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &Refresh, _, cx| this.refresh(cx)))
             .on_action(cx.listener(|this, _: &TogglePalette, window, cx| this.toggle_palette(window, cx)))
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
-                if this.palette.is_some() {
+                if this.guide.is_some() {
+                    this.close_guide(cx);
+                } else if this.palette.is_some() {
                     this.close_palette(window, cx);
                 } else if this.alerts.bell_open {
                     this.close_bell(cx);
@@ -133,6 +136,7 @@ impl Render for Workspace {
             .children(settings::render(self, &theme, window, cx).map(|dialog| deferred(dialog).with_priority(SETTINGS_PRIORITY)))
             .children(palette::render(self, &theme, window, cx).map(|dialog| deferred(dialog).with_priority(SETTINGS_PRIORITY)))
             .children(confirm::render(self, &theme, corners, cx).map(|dialog| deferred(dialog).with_priority(CONFIRM_PRIORITY)))
+            .children(guide::render(self, &theme, corners, cx).map(|dialog| deferred(dialog).with_priority(CONFIRM_PRIORITY)))
             .children(update::render(self, &theme, cx).map(|stack| deferred(stack).with_priority(TOAST_PRIORITY)));
         frame::render(app, &theme, window)
     }

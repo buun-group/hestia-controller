@@ -116,7 +116,16 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.text_primary)
                 .child(brand_mark(theme, form.adapter.brand.as_deref(), Icon::Connection, ICON_LOGO, theme.text_secondary))
-                .child(form.adapter.label.clone()),
+                .child(div().flex_1().child(form.adapter.label.clone()))
+                .when(copy::guide(&form.adapter.id).is_some(), |row| {
+                    let adapter = form.adapter.id.clone();
+                    row.child(
+                        button_quiet(theme, "form-guide", copy::GUIDE_OPEN)
+                            .child(icon(Icon::Help, ICON_SM, theme.text_secondary))
+                            .flex_row_reverse()
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_guide(adapter.clone(), cx))),
+                    )
+                }),
         )
         .child(div().text_xs().text_color(theme.text_muted).child(form.adapter.help.clone()))
         .child(field(theme, copy::FIELD_NAME, form.name.clone()))

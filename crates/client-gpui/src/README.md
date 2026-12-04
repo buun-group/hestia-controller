@@ -30,6 +30,7 @@ Code here follows:
 | `workspace.rs` | The lab's state: polling, refresh on demand, the startup loader's timing, selection |
 | `actions.rs` | Running actions: the selected resource's actions, the confirmation a destructive one waits for, the outcome |
 | `github.rs` | Sign in with GitHub for compute agents: starts the device flow, opens GitHub with the code on the clipboard, watches until approved; the token never reaches the window |
+| `guide.rs` | The setup guide dialog's state: which device's guide is open and at which step |
 | `fleet.rs` | Compute agents: the settings section's state; lending machines, the limits, sending the Claude and git tokens once (the field is emptied after), stopping a run |
 | `drawer.rs` | The sidebar as a drawer: its dragged width (kept in `prefs.json`), the pin that keeps it open or folds it, and folding every device shut or open at once |
 | `chrome.rs` | The window's own state: sidebar collapsed or peeking, settings popover, theme, Reduce motion, folds; the choices kept in `prefs.json` in the platform's config folder |

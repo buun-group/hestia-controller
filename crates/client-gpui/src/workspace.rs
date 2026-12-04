@@ -68,6 +68,8 @@ pub struct Workspace {
     pub actions: Actions,
     /// An action waiting for the person to confirm it.
     pub confirming: Option<(ResourceId, ActionSpec)>,
+    /// The setup guide, while open.
+    pub guide: Option<crate::guide::Open>,
     /// True while an action runs.
     pub running: bool,
     /// True while a refresh the person asked for runs.
@@ -154,6 +156,7 @@ impl Workspace {
             selection: Selection::Overview,
             actions: Actions::Ready(Vec::new()),
             confirming: None,
+            guide: None,
             running: false,
             refreshing: false,
             started: Instant::now(),

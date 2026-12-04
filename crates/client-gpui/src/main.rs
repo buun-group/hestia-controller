@@ -19,6 +19,7 @@ mod drawer;
 mod fleet;
 mod format;
 mod github;
+mod guide;
 mod history;
 mod import;
 mod input;

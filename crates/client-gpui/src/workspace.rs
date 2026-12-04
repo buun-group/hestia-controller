@@ -193,7 +193,7 @@ impl Workspace {
         self.snapshot.providers.is_empty() && (matches!(self.link, Link::Connecting) || self.started.elapsed() < SPLASH_MIN)
     }
 
-    /// Asks the daemon for a fresh snapshot now, rather than at the next tick.
+    /// Has the daemon poll every device now and shows what they answer, rather than waiting for the next tick.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.refreshing {
             return;
@@ -204,7 +204,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let executor = cx.background_executor().clone();
             // The fetch runs while the timer counts, so the motion plays once through even when the daemon answers at once.
-            let fetching = executor.spawn(async move { api.snapshot().and_then(|snapshot| Ok((snapshot, api.audit()?))) });
+            let fetching = executor.spawn(async move { api.refresh().and_then(|snapshot| Ok((snapshot, api.audit()?))) });
             executor.timer(REFRESH_MIN).await;
             let fetched = fetching.await;
             let _ = this.update(cx, |this, cx| {

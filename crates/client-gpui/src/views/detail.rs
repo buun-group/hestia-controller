@@ -8,7 +8,8 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
 use crate::views::kit::{
-    ICON_SM, ICON_XS, brand_mark, button_danger, button_primary, card, card_title, empty_state, fact_icon, health_pill, icon, icon_button, kind_icon, mono, tip,
+    ICON_SM, ICON_XS, brand_mark, button_danger, button_primary, card, card_title, empty_state, fact_icon, health_pill, icon, icon_button, kind_icon, mono,
+    refresh_button, tip, tip_keys,
 };
 use crate::views::mark::{self, Motion};
 use crate::views::overview::reading;
@@ -50,7 +51,12 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
                 .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(resource.name.clone()))
                 .child(div().text_sm().text_color(theme.text_muted).child(copy::resource_kind(resource.kind))),
         )
-        .child(health_pill(theme, resource.health, copy::health(resource.health)));
+        .child(health_pill(theme, resource.health, copy::health(resource.health)))
+        .child(
+            refresh_button(theme, "detail-refresh", workspace.refreshing)
+                .tooltip(tip_keys(copy::REFRESH, crate::REFRESH_KEY))
+                .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
+        );
 
     let mut readings_card = card(theme).flex_1().min_w(px(280.0)).child(card_title(theme, Icon::Cpu, copy::READINGS));
     for metric in &readings {

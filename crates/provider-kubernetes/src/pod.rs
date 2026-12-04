@@ -103,12 +103,6 @@ impl Pod {
         }
     }
 
-    /// True when the tree shows it: while it is in trouble or running a job.
-    #[must_use]
-    pub fn shown(&self) -> bool {
-        self.trouble().is_some() || self.job().is_some()
-    }
-
     /// Its own id: `pod/ns/name`.
     #[must_use]
     pub fn local(&self) -> String {

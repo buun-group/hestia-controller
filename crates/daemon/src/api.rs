@@ -27,6 +27,10 @@ use crate::{admin, connections, credentials, icons, import, mcp, reveal, shells,
 const UNKNOWN_ACTOR: &str = "unknown";
 /// The audit entries answered when a request does not say.
 const DEFAULT_AUDIT_LIMIT: u32 = 50;
+/// The longest a refresh waits for its poll: past a Windows machine's patience, under the window's own minute.
+const REFRESH_WAIT: std::time::Duration = std::time::Duration::from_secs(55);
+/// How often a refresh looks for its poll.
+const REFRESH_CHECK: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// What every handler can reach.
 #[derive(Clone)]
@@ -63,6 +67,7 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     let owner = Router::new()
         .route(routes::SNAPSHOT, get(snapshot))
+        .route(routes::REFRESH, post(refresh))
         .route(routes::ACTIONS, get(actions))
         .route(routes::EXECUTE, post(execute))
         .route(routes::AUDIT, get(audit))
@@ -151,6 +156,18 @@ async fn snapshot(State(state): State<AppState>) -> Json<Snapshot> {
     let mut snapshot = state.snapshot.read().await.clone();
     snapshot.update = crate::updates::current(&state.latest);
     Json(snapshot)
+}
+
+/// Wakes the poller and waits for a poll that finished after the ask, so the window shows what the devices say now.
+/// A slow device can hold a poll for its patience; past [`REFRESH_WAIT`] the latest snapshot answers anyway.
+async fn refresh(State(state): State<AppState>) -> Json<Snapshot> {
+    let asked = crate::poller::now_ms();
+    state.nudge.notify_one();
+    let deadline = tokio::time::Instant::now() + REFRESH_WAIT;
+    while state.snapshot.read().await.polled_at < asked && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(REFRESH_CHECK).await;
+    }
+    snapshot(State(state)).await
 }
 
 #[derive(Deserialize)]

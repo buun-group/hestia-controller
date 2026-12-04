@@ -127,6 +127,14 @@ impl ApiClient {
         read(response)
     }
 
+    /// Has the daemon poll every device now, and answers that fresh snapshot (a slow device can take most of a minute).
+    ///
+    /// # Errors
+    /// When the daemon cannot be reached, refuses the token, or answers something unreadable.
+    pub fn refresh(&self) -> Result<Snapshot, ClientError> {
+        read(self.device_call(routes::REFRESH).send_empty().map_err(|_| self.unreachable())?)
+    }
+
     /// The newest audit entries.
     ///
     /// # Errors

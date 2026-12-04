@@ -116,10 +116,10 @@ const KUBERNETES: Guide = Guide {
     steps: &[
         Step {
             title: "Make an account for Hestia",
-            body: "This account can watch everything and change nothing: the view role, plus nodes and their readings. On k3s, write sudo k3s kubectl in place of kubectl.",
+            body: "This account can watch everything and change nothing: the view role, plus nodes, their readings and GitHub's runner pools. On k3s, write sudo k3s kubectl in place of kubectl.",
             code: Some(Code {
                 shell: "Terminal, where kubectl reaches the cluster",
-                text: "kubectl -n kube-system create serviceaccount hestia\nkubectl create clusterrolebinding hestia-view --clusterrole=view --serviceaccount=kube-system:hestia\nkubectl create clusterrole hestia-nodes --verb=get,list,watch --resource=nodes,nodes.metrics.k8s.io,pods.metrics.k8s.io\nkubectl create clusterrolebinding hestia-nodes --clusterrole=hestia-nodes --serviceaccount=kube-system:hestia",
+                text: "kubectl -n kube-system create serviceaccount hestia\nkubectl create clusterrolebinding hestia-view --clusterrole=view --serviceaccount=kube-system:hestia\nkubectl create clusterrole hestia-nodes --verb=get,list,watch --resource=nodes,nodes.metrics.k8s.io,pods.metrics.k8s.io,autoscalingrunnersets.actions.github.com,ephemeralrunners.actions.github.com\nkubectl create clusterrolebinding hestia-nodes --clusterrole=hestia-nodes --serviceaccount=kube-system:hestia",
             }),
         },
         Step {

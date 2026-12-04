@@ -39,6 +39,8 @@ pub mod routes {
     pub const HEALTH: &str = "/v1/health";
     /// `GET`: every provider with its resources and latest metrics, as [`super::Snapshot`].
     pub const SNAPSHOT: &str = "/v1/snapshot";
+    /// `POST`: poll every provider now, and answer the fresh [`super::Snapshot`] once that poll is done.
+    pub const REFRESH: &str = "/v1/refresh";
     /// `GET`: the actions one resource offers, as [`super::ActionsResponse`]. Query `resource=<id>`.
     pub const ACTIONS: &str = "/v1/actions";
     /// `POST`: run an action, with [`super::ExecuteRequest`]; answers [`super::ExecuteResponse`].

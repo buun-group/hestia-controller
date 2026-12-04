@@ -61,8 +61,8 @@ fn resource(provider: &str, local: &str, parent: Option<&str>, kind: ResourceKin
 /// trouble or running a job.
 #[must_use]
 pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
-    let shown: Vec<&Pod> = cluster.pods.iter().filter(|pod| pod.shown()).collect();
-    let jobs = cluster.pods.iter().filter(|pod| pod.job().is_some()).count();
+    let shown: Vec<&Pod> = cluster.pods.iter().filter(|pod| cluster.shown(pod)).collect();
+    let jobs = cluster.pods.iter().filter(|pod| cluster.job(pod).is_some()).count();
     let node_health = cluster.nodes.iter().map(|node| if node.ready() { Health::Healthy } else { Health::Down });
     let overall = worst(node_health.chain(cluster.workloads.iter().map(workload_health).filter(|health| *health != Health::Stopped)));
     let version = cluster.nodes.first().map(|node| node.status.node_info.kubelet_version.clone()).unwrap_or_default();
@@ -105,8 +105,13 @@ pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
         ));
     }
 
-    let namespaces: BTreeSet<&str> =
-        cluster.workloads.iter().map(|workload| workload.metadata.namespace.as_str()).chain(shown.iter().map(|pod| pod.metadata.namespace.as_str())).collect();
+    let namespaces: BTreeSet<&str> = cluster
+        .workloads
+        .iter()
+        .map(|workload| workload.metadata.namespace.as_str())
+        .chain(shown.iter().map(|pod| pod.metadata.namespace.as_str()))
+        .chain(cluster.runner_sets.iter().map(|set| set.metadata.namespace.as_str()))
+        .collect();
     for namespace in namespaces {
         let workloads: Vec<&Workload> = cluster.workloads.iter().filter(|workload| workload.metadata.namespace == namespace).collect();
         let pods: Vec<&&Pod> = shown.iter().filter(|pod| pod.metadata.namespace == namespace).collect();
@@ -131,33 +136,48 @@ pub fn resources(provider: &str, cluster: &Cluster) -> Vec<Resource> {
                 &[("Type", workload.kind.clone()), ("Namespace", namespace.to_owned()), ("Pods ready", format!("{ready} of {wanted}"))],
             ));
         }
-        for pod in pods {
-            let mut row = resource(
-                provider,
-                &pod.local(),
-                Some(&local),
-                ResourceKind::Pod,
-                &pod.metadata.name,
-                pod_health(pod),
-                &[
-                    ("Running", pod.job().unwrap_or_default().to_owned()),
-                    ("Phase", pod.status.phase.clone()),
-                    ("Node", pod.spec.node_name.clone()),
-                    ("Started", pod.status.start_time.clone()),
-                    ("Reason", pod.trouble().unwrap_or_default()),
-                    ("Restarts", pod.restarts().to_string()),
-                ],
-            );
-            if let Some(what) = pod.job() {
-                let kind = if what == JOB_RUNNER { JobKind::Ci } else { JobKind::Batch };
-                let machine = Some(pod.spec.node_name.clone()).filter(|node| !node.is_empty());
-                row.job = Some(Job { kind, started_ms: rfc3339_ms(&pod.status.start_time), machine });
-                row.brand = (kind == JobKind::Ci).then(|| GITHUB_BRAND.to_owned());
-            }
+        for set in cluster.runner_sets.iter().filter(|set| set.metadata.namespace == namespace) {
+            let health = if set.status.failed_ephemeral_runners > 0 { Health::Degraded } else { Health::Healthy };
+            let mut row = resource(provider, &set.local(), Some(&local), ResourceKind::Pool, set.name(), health, &set.facts(cluster));
+            row.brand = Some(GITHUB_BRAND.to_owned());
             out.push(row);
+        }
+        for pod in pods {
+            let parent = cluster.pool(pod).map_or_else(|| local.clone(), crate::runners::RunnerSet::local);
+            out.push(pod_row(provider, cluster, pod, &parent));
         }
     }
     out
+}
+
+/// A pod the tree shows, under its pool or its namespace, with its job when it runs one.
+fn pod_row(provider: &str, cluster: &Cluster, pod: &Pod, parent: &str) -> Resource {
+    let runner = cluster.runner(pod).map(|runner| &runner.status);
+    let mut row = resource(
+        provider,
+        &pod.local(),
+        Some(parent),
+        ResourceKind::Pod,
+        &pod.metadata.name,
+        pod_health(pod),
+        &[
+            ("Running", cluster.job(pod).unwrap_or_default().to_owned()),
+            ("Job", runner.map(|status| status.job_display_name.clone()).unwrap_or_default()),
+            ("Repository", runner.map(|status| status.job_repository_name.clone()).unwrap_or_default()),
+            ("Phase", pod.status.phase.clone()),
+            ("Node", pod.spec.node_name.clone()),
+            ("Started", pod.status.start_time.clone()),
+            ("Reason", pod.trouble().unwrap_or_default()),
+            ("Restarts", pod.restarts().to_string()),
+        ],
+    );
+    if let Some(what) = cluster.job(pod) {
+        let kind = if what == JOB_RUNNER { JobKind::Ci } else { JobKind::Batch };
+        let machine = Some(pod.spec.node_name.clone()).filter(|node| !node.is_empty());
+        row.job = Some(Job { kind, started_ms: rfc3339_ms(&pod.status.start_time), machine });
+        row.brand = (kind == JobKind::Ci).then(|| GITHUB_BRAND.to_owned());
+    }
+    row
 }
 
 /// What can be done to a resource now.
@@ -222,11 +242,17 @@ pub(crate) mod tests {
             r#"{"items":[{"metadata":{"name":"web","namespace":"shop"},"spec":{"replicas":3},"status":{"readyReplicas":2}},{"metadata":{"name":"batch","namespace":"shop"},"spec":{"replicas":0},"status":{}}]}"#,
         )?;
         let pods: List<Pod> = serde_json::from_str(
-            r#"{"items":[{"metadata":{"name":"web-1","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"ready":false,"restartCount":7,"state":{"waiting":{"reason":"CrashLoopBackOff"}}}]}},{"metadata":{"name":"web-2","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0,"state":{"running":{}}}]}},{"metadata":{"name":"buun-runner-x7k2","namespace":"arc-runners","labels":{"actions.github.com/scale-set-name":"buun"},"ownerReferences":[{"kind":"EphemeralRunner"}]},"spec":{"nodeName":"k3s-01"},"status":{"phase":"Running","startTime":"2026-12-03T10:00:00Z","containerStatuses":[{"ready":true,"restartCount":0,"state":{"running":{}}}]}}]}"#,
+            r#"{"items":[{"metadata":{"name":"web-1","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"ready":false,"restartCount":7,"state":{"waiting":{"reason":"CrashLoopBackOff"}}}]}},{"metadata":{"name":"web-2","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0,"state":{"running":{}}}]}},{"metadata":{"name":"buun-runner-x7k2","namespace":"arc-runners","labels":{"actions.github.com/scale-set-name":"buun"},"ownerReferences":[{"kind":"EphemeralRunner"}]},"spec":{"nodeName":"k3s-01"},"status":{"phase":"Running","startTime":"2026-12-03T10:00:00Z","containerStatuses":[{"ready":true,"restartCount":0,"state":{"running":{}}}]}},{"metadata":{"name":"buun-runner-idle","namespace":"arc-runners","labels":{"actions.github.com/scale-set-name":"buun"},"ownerReferences":[{"kind":"EphemeralRunner"}]},"spec":{"nodeName":"k3s-01"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0,"state":{"running":{}}}]}}]}"#,
         )?;
         let usage: List<NodeUsage> = serde_json::from_str(r#"{"items":[{"metadata":{"name":"k3s-01"},"usage":{"cpu":"1000m","memory":"4Gi"}}]}"#)?;
         let pod_usage: List<PodUsage> = serde_json::from_str(
             r#"{"items":[{"metadata":{"name":"buun-runner-x7k2","namespace":"arc-runners"},"containers":[{"usage":{"cpu":"1500m","memory":"2Gi"}},{"usage":{"cpu":"500m","memory":"1Gi"}}]}]}"#,
+        )?;
+        let sets: List<crate::runners::RunnerSet> = serde_json::from_str(
+            r#"{"items":[{"metadata":{"name":"buun","namespace":"arc-runners"},"spec":{"githubConfigUrl":"https://github.com/buun-group","runnerScaleSetName":"buun","minRunners":1,"maxRunners":6,"runnerScaleSetLabels":["buun","gpu"]},"status":{"currentRunners":2,"runningEphemeralRunners":2}}]}"#,
+        )?;
+        let runners: List<crate::runners::Runner> = serde_json::from_str(
+            r#"{"items":[{"metadata":{"name":"buun-runner-x7k2","namespace":"arc-runners","labels":{"actions.github.com/scale-set-name":"buun"}},"status":{"jobRepositoryName":"buun-group/hestia-controller","jobDisplayName":"check"}},{"metadata":{"name":"buun-runner-idle","namespace":"arc-runners","labels":{"actions.github.com/scale-set-name":"buun"}},"status":{}}]}"#,
         )?;
         let workloads = deployments.items.into_iter().map(|mut workload| {
             workload.kind = "Deployment".to_owned();
@@ -239,6 +265,8 @@ pub(crate) mod tests {
             pods: pods.items,
             usage: usage.items,
             pod_usage: pod_usage.items,
+            runner_sets: sets.items,
+            runners: runners.items,
         })
     }
 
@@ -253,6 +281,19 @@ pub(crate) mod tests {
         assert_eq!(runner.and_then(|resource| resource.brand.as_deref()), Some("github"));
         let job = runner.and_then(|resource| resource.job.clone());
         assert_eq!(job.map(|job| (job.kind, job.started_ms, job.machine)), Some((JobKind::Ci, Some(1_796_292_000_000), Some("k3s-01".to_owned()))));
+        assert_eq!(find("pod/arc-runners/buun-runner-idle"), None, "a runner waiting for a job is not one");
+        let pool = resources.iter().find(|resource| resource.id == ResourceId::new("k3s", "runners/arc-runners/buun"));
+        assert_eq!(
+            pool.map(|pool| (pool.kind, pool.brand.as_deref(), pool.parent.clone())),
+            Some((ResourceKind::Pool, Some("github"), Some(ResourceId::new("k3s", "ns/arc-runners"))))
+        );
+        let facts = pool.map(|pool| pool.properties.clone()).unwrap_or_default();
+        assert_eq!(facts.get("Organisation").map(String::as_str), Some("buun-group"));
+        assert_eq!(facts.get("Busy").map(String::as_str), Some("1"));
+        assert_eq!(facts.get("Runners").map(String::as_str), Some("1 to 6"));
+        assert_eq!(facts.get("Labels").map(String::as_str), Some("buun, gpu"));
+        assert_eq!(runner.and_then(|resource| resource.parent.clone()), Some(ResourceId::new("k3s", "runners/arc-runners/buun")));
+        assert_eq!(runner.and_then(|resource| resource.properties.get("Repository").cloned()).as_deref(), Some("buun-group/hestia-controller"));
         assert_eq!(find("deploy/shop/web"), Some(Health::Degraded));
         assert_eq!(find("deploy/shop/batch"), Some(Health::Stopped));
         assert_eq!(find("ns/shop"), Some(Health::Down));

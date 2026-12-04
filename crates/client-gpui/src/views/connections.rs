@@ -50,7 +50,6 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
         })
         .child(crate::views::import::render(workspace, theme, cx))
         .child(list(workspace, theme, cx))
-        .child(crate::views::credentials::render(workspace, theme, cx))
         .child(crate::views::shells::render(workspace, theme, cx))
 }
 

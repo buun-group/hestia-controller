@@ -33,6 +33,13 @@ pub struct CredentialForm {
 }
 
 impl Workspace {
+    /// Shows the credentials page and fetches what it lists.
+    pub fn select_credentials(&mut self, cx: &mut Context<Self>) {
+        self.selection = crate::workspace::Selection::Credentials;
+        self.notice = None;
+        self.refresh_credentials(cx);
+    }
+
     /// Fetches the saved credentials again.
     pub fn refresh_credentials(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.api.clone() else { return };

@@ -1,5 +1,9 @@
 //! The words of saved credentials: their card on the Connections page and the add form's picker.
 
+/// The page, its sidebar row and its lead.
+pub const CREDENTIALS_PAGE: &str = "Credentials";
+pub const CREDENTIALS_LEAD: &str = "Users and keys you keep once, by name, and pick when you add a device instead of typing them again.";
+
 /// The card.
 pub const CREDENTIALS: &str = "Saved credentials";
 pub const CREDENTIALS_HINT: &str = "Keep a user and key once, then pick them when you add a device. The daemon seals the key; this app never sees it again.";

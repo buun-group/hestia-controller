@@ -43,6 +43,8 @@ pub enum Selection {
     Agents,
     /// The devices the daemon connects to.
     Connections,
+    /// Saved credentials, picked when adding a connection.
+    Credentials,
     /// What the daemon noticed: open and recently resolved alerts.
     Alerts,
     /// Every resource doing work now, such as a busy CI runner.

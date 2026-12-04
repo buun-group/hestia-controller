@@ -179,6 +179,7 @@ impl Workspace {
             Selection::Resource(id) => detail::render(self, theme, &id.clone(), cx).into_any_element(),
             Selection::Agents => agents::render(self, theme, cx).into_any_element(),
             Selection::Connections => connections::render(self, theme, cx).into_any_element(),
+            Selection::Credentials => credentials::page(self, theme, cx).into_any_element(),
             Selection::Alerts => alerts::render(self, theme, cx).into_any_element(),
             Selection::Jobs => jobs::render(self, theme, cx).into_any_element(),
             Selection::Sessions => sessions::render(self, theme, cx).into_any_element(),

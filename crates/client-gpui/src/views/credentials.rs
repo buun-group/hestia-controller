@@ -1,7 +1,7 @@
 //! Saved credentials on the Connections page: the card that lists and keeps them, and the add form's choice of one in
 //! place of typing the user and key.
 
-use gpui::{Context, Div, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 
 use crate::assets::Icon;
 use crate::connections::Form;
@@ -11,8 +11,27 @@ use crate::views::connections::{field, problem};
 use crate::views::kit::{ICON_SM, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, tile, with_icon};
 use crate::workspace::Workspace;
 
+/// The page: its heading, then the card.
+pub fn page(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .w_full()
+        .min_w_0()
+        .gap(px(24.0))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(copy::CREDENTIALS_PAGE))
+                .child(div().text_color(theme.text_muted).child(copy::CREDENTIALS_LEAD)),
+        )
+        .child(render(workspace, theme, cx))
+}
+
 /// The card: each saved credential with Remove, then the form that keeps one, or its button.
-pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
+fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
     let kept = &workspace.credentials;
     let mut panel = card(theme)
         .gap(px(10.0))

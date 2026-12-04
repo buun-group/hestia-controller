@@ -27,6 +27,8 @@ pub enum Target {
     Agents,
     /// Shows the connections page.
     Connections,
+    /// Shows the saved credentials page.
+    Credentials,
     /// Shows the alerts page.
     Alerts,
     /// Shows the Active jobs page.
@@ -134,6 +136,7 @@ impl Workspace {
             Target::Overview => self.select_overview(cx),
             Target::Agents => self.select_agents(cx),
             Target::Connections => self.select_connections(cx),
+            Target::Credentials => self.select_credentials(cx),
             Target::Alerts => self.select_alerts(cx),
             Target::Jobs => self.select_jobs(cx),
             Target::Settings(section) => self.open_settings(section, cx),
@@ -163,6 +166,7 @@ impl Workspace {
         rows.push(page(copy::OVERVIEW, Icon::Home, Target::Overview));
         rows.push(page(copy::AGENTS, Icon::Agent, Target::Agents));
         rows.push(page(copy::CONNECTIONS, Icon::Connection, Target::Connections));
+        rows.push(page(copy::CREDENTIALS_PAGE, Icon::Key, Target::Credentials));
         rows.push(page(copy::ALERTS, Icon::Bell, Target::Alerts));
         rows.push(page(copy::JOBS, Icon::Runner, Target::Jobs));
         for provider in &self.snapshot.providers {

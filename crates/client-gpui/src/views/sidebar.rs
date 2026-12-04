@@ -134,6 +134,7 @@ fn list(workspace: &Workspace, theme: &Theme, rail: bool, cx: &mut Context<Works
             .when(!rail, |row| row.child(div().flex_1().child(copy::CONNECTIONS)))
             .on_click(cx.listener(|this, _, _, cx| this.select_connections(cx))),
     );
+    list = credentials(workspace, theme, rail, list, cx);
     let alerts_selected = workspace.selection == Selection::Alerts;
     let unseen = workspace.unseen_alerts();
     let critical = workspace.snapshot.alerts.iter().any(|alert| !alert.acknowledged && alert.severity == hestia_proto::Severity::Critical);
@@ -195,6 +196,18 @@ fn list(workspace: &Workspace, theme: &Theme, rail: bool, cx: &mut Context<Works
         }
     }
     list
+}
+
+/// The Credentials row.
+fn credentials(workspace: &Workspace, theme: &Theme, rail: bool, list: Stateful<Div>, cx: &mut Context<Workspace>) -> Stateful<Div> {
+    let selected = workspace.selection == Selection::Credentials;
+    list.child(
+        row(theme, "credentials", selected, rail)
+            .when(rail, |row| row.tooltip(tip(copy::CREDENTIALS_PAGE)))
+            .child(icon(Icon::Key, ICON_SM, if selected { theme.text_primary } else { theme.text_muted }))
+            .when(!rail, |row| row.child(div().flex_1().child(copy::CREDENTIALS_PAGE)))
+            .on_click(cx.listener(|this, _, _, cx| this.select_credentials(cx))),
+    )
 }
 
 /// The Sessions row, with how many are running.

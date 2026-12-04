@@ -13,7 +13,10 @@ use crate::assets::Icon;
 use crate::theme::{FONT_MONO, FONT_SANS, Theme};
 use crate::workspace::theme;
 
-pub use super::glyphs::{brand_mark, kind_icon, metric_label};
+mod icons;
+
+pub use super::glyphs::{adapter_glyph, brand_mark, kind_icon, metric_label};
+pub use icons::{card_title, empty_state, tile, with_icon};
 
 /// A glyph beside small text, such as a reading's label.
 pub const ICON_XS: f32 = 13.0;
@@ -29,6 +32,32 @@ const SWITCH_WIDTH: f32 = 30.0;
 const SWITCH_PAD: f32 = 2.0;
 /// How long a pane's motion takes, as `--duration-normal`.
 pub const DURATION_NORMAL: Duration = Duration::from_millis(200);
+/// One turn of the busy arrow.
+const SPIN: Duration = Duration::from_millis(900);
+/// The busy arrow's size, beside a button's words.
+const SPINNER_SIZE: f32 = 14.0;
+/// How faded a busy button is.
+const BUSY_OPACITY: f32 = 0.75;
+
+/// A turning arrow, for while something runs.
+pub fn spinner(id: impl Into<ElementId>, size: f32, color: Hsla) -> impl IntoElement {
+    icon(Icon::Refresh, size, color).with_animation(id, Animation::new(SPIN).repeat(), |arrow, turn| {
+        arrow.with_transformation(Transformation::rotate(radians(turn * std::f32::consts::TAU)))
+    })
+}
+
+/// The primary button while its request runs: faded, not clickable, with a turning arrow before its words.
+pub fn button_primary_busy(theme: &Theme, id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    let id = id.into();
+    button_shell(id.clone())
+        .cursor_default()
+        .opacity(BUSY_OPACITY)
+        .bg(theme.action_primary)
+        .text_color(theme.action_primary_text)
+        .shadow(theme.shadow_plate())
+        .child(spinner(ElementId::NamedChild(std::sync::Arc::new(id), "spin".into()), SPINNER_SIZE, theme.action_primary_text))
+        .child(label.into())
+}
 
 /// An icon, tinted.
 pub fn icon(icon: Icon, size: f32, color: Hsla) -> Svg {
@@ -105,6 +134,11 @@ pub fn button_quiet(theme: &Theme, id: impl Into<ElementId>, label: impl Into<Sh
 }
 
 fn button_base(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    button_shell(id).child(label.into())
+}
+
+/// A button's shape and type, without its contents.
+fn button_shell(id: impl Into<ElementId>) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
@@ -117,7 +151,6 @@ fn button_base(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stat
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .child(label.into())
 }
 
 /// A tooltip: short words on the dark plate, as buun-mail's, and the shortcut as key chips when there is one. It

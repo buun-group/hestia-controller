@@ -10,11 +10,12 @@ use gpui::{
 use hestia_core::{Metric, ResourceId, Unit};
 use hestia_proto::Series;
 
+use crate::assets::Icon;
 use crate::copy;
 use crate::format;
 use crate::history::RANGES;
 use crate::theme::{FONT_MONO, Theme};
-use crate::views::kit::{card, card_heading, metric_label, mono};
+use crate::views::kit::{card, card_title, empty_state, metric_label, mono};
 use crate::workspace::Workspace;
 
 /// A chart's height.
@@ -41,7 +42,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, readings: &
     }
     let history = &workspace.history;
     let mine = history.resource.as_ref() == Some(id);
-    let header = div().flex().items_center().justify_between().child(card_heading(theme, copy::HISTORY)).child(ranges(history.hours, theme, cx));
+    let header = div().flex().items_center().justify_between().child(card_title(theme, Icon::History, copy::HISTORY)).child(ranges(history.hours, theme, cx));
     let mut body = card(theme).child(header);
     if let Some(problem) = history.problem.as_ref().filter(|_| mine) {
         return Some(body.child(div().text_sm().text_color(theme.danger).child(problem.clone())));
@@ -56,7 +57,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, readings: &
         drawn += 1;
         grid = grid.child(chart(theme, metric, series, history.hours));
     }
-    body = if drawn == 0 { body.child(div().text_sm().text_color(theme.text_muted).child(copy::HISTORY_EMPTY)) } else { body.child(grid) };
+    body = if drawn == 0 { body.child(empty_state(theme, Icon::History, copy::HISTORY_EMPTY)) } else { body.child(grid) };
     Some(body)
 }
 

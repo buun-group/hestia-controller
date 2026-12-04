@@ -5,6 +5,7 @@ use hestia_core::ProviderKind;
 
 mod brands;
 mod fleet;
+mod guides;
 mod jobs;
 mod kinds;
 mod notifications;
@@ -15,6 +16,7 @@ mod terminal;
 
 pub use brands::*;
 pub use fleet::*;
+pub use guides::*;
 pub use jobs::*;
 pub use kinds::{agent_kind, agent_kind_hint, approval_status, health, provider_kind, resource_kind, step_kind, step_outcome, theme_preference};
 pub use notifications::*;

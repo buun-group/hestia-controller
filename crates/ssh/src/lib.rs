@@ -32,7 +32,7 @@ const KEEPALIVE: Duration = Duration::from_secs(30);
 #[derive(Debug, thiserror::Error)]
 pub enum SshError {
     /// The machine did not answer.
-    #[error("could not reach {host}: {reason}. Check the address and port, and that SSH runs there.")]
+    #[error("could not reach {host}: {reason}. Check the address and port, and that SSH runs there")]
     Unreachable {
         /// The address tried.
         host: String,

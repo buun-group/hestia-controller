@@ -4,11 +4,12 @@
 use gpui::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 use hestia_proto::{AgentRun, RunStatus};
 
+use crate::assets::Icon;
 use crate::chrome::Section;
 use crate::copy;
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
-use crate::views::kit::{button_primary, button_quiet, card, card_heading, mono, pill};
+use crate::views::kit::{ICON_SM, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, pill, tile, with_icon};
 use crate::workspace::Workspace;
 
 /// The runs listed in each card.
@@ -26,9 +27,9 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     let sessions: Vec<&AgentRun> = runs.iter().filter(|run| run.interactive).take(SHOWN).collect();
     let agents: Vec<&AgentRun> = runs.iter().filter(|run| !run.interactive).take(SHOWN).collect();
     let mut page = div().flex().flex_col().gap(px(20.0)).child(header).child(new_session(workspace, theme, cx));
-    let mut list = card(theme).gap(px(6.0)).child(card_heading(theme, copy::SESSION_LIST));
+    let mut list = card(theme).gap(px(4.0)).child(card_title(theme, Icon::Terminal, copy::SESSION_LIST));
     if sessions.is_empty() {
-        list = list.child(div().text_sm().text_color(theme.text_secondary).child(copy::SESSION_NONE));
+        list = list.child(empty_state(theme, Icon::Terminal, copy::SESSION_NONE));
     }
     for run in sessions {
         list = list.child(run_row(theme, run, cx));
@@ -36,8 +37,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     page = page.child(list);
     if !agents.is_empty() {
         let mut alone = card(theme)
-            .gap(px(6.0))
-            .child(card_heading(theme, copy::SESSION_AGENTS))
+            .gap(px(4.0))
+            .child(card_title(theme, Icon::Agent, copy::SESSION_AGENTS))
             .child(div().text_xs().text_color(theme.text_muted).child(copy::SESSION_AGENTS_HINT));
         for run in agents {
             alone = alone.child(run_row(theme, run, cx));
@@ -49,15 +50,21 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
 
 /// The new session card: the fields, the machine, Start; or how to set up when nothing is ready.
 fn new_session(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
-    let mut panel = card(theme).gap(px(14.0)).child(card_heading(theme, copy::SESSION_NEW));
+    let mut panel = card(theme).gap(px(14.0)).child(card_title(theme, Icon::Start, copy::SESSION_NEW));
     let loaded = workspace.fleet.loaded.as_ref();
     let ready = loaded.is_some_and(|loaded| loaded.claude_key && loaded.git_key && !loaded.settings.workers.is_empty());
     if !ready {
         return panel.child(
-            div().flex().items_center().gap(px(12.0)).child(div().flex_1().text_sm().text_color(theme.text_secondary).child(copy::SESSION_SET_UP)).child(
-                button_quiet(theme, "sessions-settings", copy::SESSION_OPEN_SETTINGS)
-                    .on_click(cx.listener(|this, _, _, cx| this.open_settings(Section::Agents, cx))),
-            ),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.0))
+                .child(tile(theme, Icon::Key, theme.text_muted))
+                .child(div().flex_1().text_sm().text_color(theme.text_secondary).child(copy::SESSION_SET_UP))
+                .child(
+                    button_quiet(theme, "sessions-settings", copy::SESSION_OPEN_SETTINGS)
+                        .on_click(cx.listener(|this, _, _, cx| this.open_settings(Section::Agents, cx))),
+                ),
         );
     }
     let Some(form) = &workspace.sessions.form else { return panel };
@@ -89,12 +96,12 @@ fn new_session(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>
     let starting = workspace.sessions.starting;
     panel
         .child(field(theme, copy::SESSION_MACHINE, machines))
-        .child(
-            div().flex().items_center().gap(px(12.0)).child(
-                button_primary(theme, "session-start", if starting { copy::SESSION_STARTING } else { copy::SESSION_START })
-                    .when(!starting, |button| button.on_click(cx.listener(|this, _, _, cx| this.start_session(cx)))),
-            ),
-        )
+        .child(div().flex().items_center().gap(px(12.0)).child(if starting {
+            button_primary_busy(theme, "session-start", copy::SESSION_STARTING)
+        } else {
+            with_icon(button_primary(theme, "session-start", copy::SESSION_START), Icon::Start, theme.action_primary_text)
+                .on_click(cx.listener(|this, _, _, cx| this.start_session(cx)))
+        }))
         .children(workspace.sessions.problem.clone().map(|error| problem(theme, error)))
 }
 
@@ -103,6 +110,9 @@ fn chip(theme: &Theme, id: &str, label: String, chosen: bool, machine: Option<St
     let hover = theme.alpha_6;
     div()
         .id(SharedString::from(id.to_owned()))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
         .px(px(10.0))
         .py(px(4.0))
         .rounded(px(999.0))
@@ -112,7 +122,9 @@ fn chip(theme: &Theme, id: &str, label: String, chosen: bool, machine: Option<St
         .border_color(if chosen { theme.text_primary } else { theme.border_faint })
         .text_color(if chosen { theme.text_primary } else { theme.text_secondary })
         .hover(move |style| style.bg(hover))
+        .when(chosen, |chip| chip.bg(theme.alpha_4))
         .on_click(cx.listener(move |this, _, _, cx| this.choose_session_machine(machine.clone(), cx)))
+        .child(icon(if chosen { Icon::Check } else { Icon::Desktop }, ICON_SM - 2.0, if chosen { theme.text_primary } else { theme.text_muted }))
         .child(label)
 }
 
@@ -128,12 +140,15 @@ fn run_row(theme: &Theme, run: &AgentRun, cx: &mut Context<Workspace>) -> impl I
     let openable = run.interactive && run.status == RunStatus::Running;
     let (id, opened) = (run.id, run.clone());
     let report = run.report.clone().filter(|report| !report.is_empty() && !live);
+    let glyph = if run.interactive { Icon::Terminal } else { Icon::Agent };
     div()
         .flex()
         .items_center()
         .gap(px(12.0))
-        .py(px(6.0))
-        .child(pill(copy::run_status(run.status), ink, wash))
+        .py(px(8.0))
+        .border_t_1()
+        .border_color(theme.border_faint)
+        .child(tile(theme, glyph, ink))
         .child(
             div()
                 .flex()
@@ -142,18 +157,30 @@ fn run_row(theme: &Theme, run: &AgentRun, cx: &mut Context<Workspace>) -> impl I
                 .min_w_0()
                 .gap(px(2.0))
                 .child(div().truncate().text_color(theme.text_primary).child(copy::session_label(&run.task, &run.repo)))
-                .child(mono(copy::run_place(&run.provider, &run.branch)).text_xs().text_color(theme.text_muted))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.0))
+                        .child(icon(Icon::Branch, ICON_SM - 3.0, theme.text_muted))
+                        .child(mono(copy::run_place(&run.provider, &run.branch)).text_xs().truncate().text_color(theme.text_muted)),
+                )
                 .children(report.map(|report| div().text_xs().truncate().text_color(theme.text_secondary).child(report))),
         )
+        .child(pill(copy::run_status(run.status), ink, wash))
         .when(openable, |row| {
             row.child(
-                button_primary(theme, SharedString::from(format!("session-open-{id}")), copy::SESSION_OPEN)
-                    .on_click(cx.listener(move |this, _, window, cx| this.attach_session(&opened, window, cx))),
+                with_icon(
+                    button_primary(theme, SharedString::from(format!("session-open-{id}")), copy::SESSION_OPEN),
+                    Icon::Terminal,
+                    theme.action_primary_text,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| this.attach_session(&opened, window, cx))),
             )
         })
         .when(live, |row| {
             row.child(
-                button_quiet(theme, SharedString::from(format!("session-stop-{id}")), copy::SESSION_STOP)
+                with_icon(button_quiet(theme, SharedString::from(format!("session-stop-{id}")), copy::SESSION_STOP), Icon::Stop, theme.text_secondary)
                     .on_click(cx.listener(move |this, _, _, cx| this.cancel_run(id, cx))),
             )
         })

@@ -1,5 +1,5 @@
 //! The look: Buun Group's design tokens, ported from `@buun-group/ui` (via buun-mail's `tokens.css`) under the same
-//! names, so the two read alike. Only this file (and `theme/terminal.rs`, its terminal palette) writes a colour.
+//! names, so the two read alike. Only this file (and `theme/terminal.rs` and `theme/syntax.rs`, its palettes) writes a colour.
 //!
 //! 1. Neutral is alpha: `alpha_N` is black at N% in light and white at N% in dark.
 //! 2. Depth is a pressed sheet: a hairline of light on top, shade under it, a soft shadow beneath.
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::art::Logo;
 
 mod brands;
+mod syntax;
 mod terminal;
 
 pub use brands::BRANDS;

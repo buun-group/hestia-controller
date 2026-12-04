@@ -23,6 +23,12 @@ pub(crate) use bundled;
 const ICONS: &[(&str, &[u8])] = bundled![
     "icons/arrow-clockwise.svg",
     "icons/arrow-elbow-down-left.svg",
+    "icons/git-branch.svg",
+    "icons/windows-logo.svg",
+    "icons/broadcast.svg",
+    "icons/key.svg",
+    "icons/play.svg",
+    "icons/stop.svg",
     "icons/bell-simple.svg",
     "icons/slack-logo.svg",
     "icons/webhooks-logo.svg",
@@ -163,6 +169,12 @@ mod tests {
             Icon::Runner,
             Icon::Import,
             Icon::Help,
+            Icon::Branch,
+            Icon::Windows,
+            Icon::Broadcast,
+            Icon::Key,
+            Icon::Start,
+            Icon::Stop,
             Icon::Update,
         ];
         for icon in all {

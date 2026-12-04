@@ -136,6 +136,8 @@ pub struct Terminals {
     pub quick: Vec<QuickCommand>,
     /// The terminal whose quick command menu is open.
     pub menu: Option<u64>,
+    /// The menu's tab: none for the owner's own commands, else a built-in set in `copy::PRESET_GROUPS`.
+    pub group: Option<usize>,
     /// The new quick command form, while open.
     pub form: Option<QuickForm>,
     /// Why the last quick command change failed.

@@ -26,6 +26,7 @@ impl Default for Terminals {
             back: None,
             quick: Vec::new(),
             menu: None,
+            group: None,
             form: None,
             quick_error: None,
             next: 0,

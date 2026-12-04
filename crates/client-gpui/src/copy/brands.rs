@@ -88,6 +88,7 @@ fn glyph_name(icon: Icon) -> &'static str {
         Icon::Device => "Phone",
         Icon::Home => "Home",
         Icon::Agent => "Robot",
+        Icon::Windows => "Windows",
         _ => "Icon",
     }
 }

@@ -51,25 +51,8 @@ pub fn quick_menu(workspace: &Workspace, theme: &Theme, id: u64, cx: &mut Contex
         return None;
     }
     let terminals = &workspace.terminals;
-    let hover = theme.alpha_6;
-    let chips = terminals.quick.iter().map(|quick| {
-        let command = quick.command.clone();
-        div()
-            .id(SharedString::from(format!("quick-{id}-{}", quick.id)))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .px(px(10.0))
-            .py(px(5.0))
-            .rounded(px(6.0))
-            .bg(theme.alpha_4)
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
-            .tooltip(tip(quick.command.clone()))
-            .child(chosen_mark(theme, quick.icon.as_deref(), None, Icon::Terminal, CHIP_ICON, theme.text_secondary))
-            .child(div().text_sm().text_color(theme.text_primary).child(quick.label.clone()))
-            .on_click(cx.listener(move |this, _, window, cx| this.insert_quick(id, &command, window, cx)))
-    });
+    // With nothing saved yet, the menu opens on the first built-in set rather than an empty tab.
+    let group = terminals.group.or_else(|| terminals.quick.is_empty().then_some(0)).filter(|group| *group < copy::PRESET_GROUPS.len());
     let mut menu =
         div().flex().flex_col().gap(px(10.0)).p(px(12.0)).rounded(px(10.0)).bg(theme.surface_card).border_1().border_color(theme.border_faint).child(
             div()
@@ -81,15 +64,76 @@ pub fn quick_menu(workspace: &Workspace, theme: &Theme, id: u64, cx: &mut Contex
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_quick_form(cx))),
                 ),
         );
-    menu = if terminals.quick.is_empty() {
-        menu.child(div().text_sm().text_color(theme.text_muted).child(copy::QUICK_EMPTY))
-    } else {
-        menu.child(div().flex().flex_wrap().gap(px(6.0)).children(chips))
-    };
+    menu = menu.child(tabs(theme, group, cx));
+    menu =
+        match group {
+            Some(group) => {
+                let set = &copy::PRESET_GROUPS[group];
+                menu.child(div().flex().flex_wrap().gap(px(6.0)).children(set.presets.iter().enumerate().map(|(nth, preset)| {
+                    chip(theme, SharedString::from(format!("preset-{id}-{group}-{nth}")), Some(set.mark), preset.label, preset.command, id, cx)
+                })))
+            }
+            None if terminals.quick.is_empty() => menu.child(div().text_sm().text_color(theme.text_muted).child(copy::QUICK_EMPTY)),
+            None => menu.child(div().flex().flex_wrap().gap(px(6.0)).children(terminals.quick.iter().map(|quick| {
+                chip(theme, SharedString::from(format!("quick-{id}-{}", quick.id)), quick.icon.as_deref(), &quick.label, &quick.command, id, cx)
+            }))),
+        };
     if terminals.form.is_some() {
         menu = menu.child(form(workspace, theme, cx));
     }
     Some(menu.children(terminals.quick_error.clone().map(|error| problem(theme, error))))
+}
+
+/// The tabs: the owner's own commands, then each built-in set with its icon. `group` is the one shown.
+fn tabs(theme: &Theme, group: Option<usize>, cx: &mut Context<Workspace>) -> Div {
+    let tab = |key: SharedString, mark: Option<&str>, words: &'static str, on: bool, pick: Option<usize>, cx: &mut Context<Workspace>| {
+        let hover = theme.alpha_6;
+        div()
+            .id(key)
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(10.0))
+            .h(px(26.0))
+            .rounded(px(6.0))
+            .cursor_pointer()
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(if on { theme.text_primary } else { theme.text_muted })
+            .when(on, |tab| tab.bg(theme.surface_card).shadow(theme.shadow_card()))
+            .when(!on, |tab| tab.hover(move |style| style.bg(hover)))
+            .child(chosen_mark(theme, mark, None, Icon::Pin, CHIP_ICON, theme.text_secondary))
+            .child(words)
+            .on_click(cx.listener(move |this, _, _, cx| this.choose_quick_group(pick, cx)))
+    };
+    let saved = tab("quick-tab-saved".into(), None, copy::QUICK_SAVED, group.is_none(), None, cx);
+    let sets: Vec<_> = copy::PRESET_GROUPS
+        .iter()
+        .enumerate()
+        .map(|(nth, set)| tab(SharedString::from(format!("quick-tab-{nth}")), Some(set.mark), set.name, group == Some(nth), Some(nth), cx))
+        .collect();
+    div().flex().flex_wrap().gap(px(2.0)).p(px(2.0)).rounded(px(8.0)).bg(theme.alpha_4).child(saved).children(sets)
+}
+
+/// One command to pick: its icon and name, with the line in its tooltip; picking it types the line into terminal `id`.
+fn chip(theme: &Theme, key: SharedString, mark: Option<&str>, label: &str, command: &str, id: u64, cx: &mut Context<Workspace>) -> gpui::Stateful<Div> {
+    let hover = theme.alpha_6;
+    let line = command.to_owned();
+    div()
+        .id(key)
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .px(px(10.0))
+        .py(px(5.0))
+        .rounded(px(6.0))
+        .bg(theme.alpha_4)
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .tooltip(tip(command.to_owned()))
+        .child(chosen_mark(theme, mark, None, Icon::Terminal, CHIP_ICON, theme.text_secondary))
+        .child(div().text_sm().text_color(theme.text_primary).child(label.to_owned()))
+        .on_click(cx.listener(move |this, _, window, cx| this.insert_quick(id, &line, window, cx)))
 }
 
 /// The new quick command form, and the saved ones to remove.

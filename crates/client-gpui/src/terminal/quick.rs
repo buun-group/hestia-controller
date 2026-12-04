@@ -62,6 +62,12 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Shows the menu's tab `group`: none for the owner's own commands, else a built-in set.
+    pub fn choose_quick_group(&mut self, group: Option<usize>, cx: &mut Context<Self>) {
+        self.terminals.group = group;
+        cx.notify();
+    }
+
     /// Opens the new quick command form, or closes it.
     pub fn toggle_quick_form(&mut self, cx: &mut Context<Self>) {
         self.terminals.form = match self.terminals.form {

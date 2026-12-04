@@ -154,6 +154,13 @@ impl Workspace {
                 match saved {
                     Ok(UpdateDownload { path, opens }) => {
                         let path = PathBuf::from(path);
+                        if opens && crate::launch::install_quietly(&path) {
+                            // The setup closes this window anyway; going first lets it copy at once.
+                            this.chrome.prefs.dismissed_update = Some(version.clone());
+                            this.save_prefs(cx);
+                            cx.quit();
+                            return;
+                        }
                         let text = if opens {
                             cx.open_with_system(&path);
                             copy::update_opened(&version)

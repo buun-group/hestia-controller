@@ -24,6 +24,7 @@ mod mcp;
 mod notify;
 mod paths;
 mod poller;
+mod quick;
 mod registry;
 mod reporters;
 mod reveal;

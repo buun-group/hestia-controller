@@ -83,11 +83,27 @@ impl Render for Workspace {
             _ => None,
         };
         let full = shown_terminal.is_some() && self.terminals.full;
+        let place = if full { terminal::Place::Full } else { terminal::Place::Page };
         let main = if let Some(id) = shown_terminal {
-            corners.round(div(), Corners::BOTTOM_RIGHT).flex_1().min_w_0().h_full().child(terminal::render(self, &theme, id, window, cx)).into_any_element()
+            corners
+                .round(div(), Corners::BOTTOM_RIGHT)
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .child(terminal::render(self, &theme, id, place, window, cx))
+                .into_any_element()
         } else {
             self.page(&theme, corners, cx)
         };
+        // A terminal in the panel sits under whatever page is shown, and stays while the person moves between pages.
+        let docked = self.terminals.docked.filter(|id| shown_terminal != Some(*id)).and_then(|id| terminal::panel(self, &theme, id, window, cx));
+        let main = match docked {
+            Some(panel) if !full => {
+                div().flex().flex_col().flex_1().min_w_0().h_full().child(div().flex().flex_1().min_h_0().child(main)).child(panel).into_any_element()
+            }
+            _ => main,
+        };
+        let window_height = f32::from(window.viewport_size().height);
 
         let app = corners
             .round(div(), Corners::ALL)
@@ -120,6 +136,13 @@ impl Render for Workspace {
                     .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| this.resize_to(f32::from(event.position.x), cx)))
                     .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_resize(cx)))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_resize(cx)))
+            })
+            // The panel's edge is grabbed there; follow the pointer from here too.
+            .when(self.terminals.resizing, |app| {
+                app.cursor_row_resize()
+                    .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| this.panel_resize_to(f32::from(event.position.y), window_height, cx)))
+                    .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_panel_resize(cx)))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_panel_resize(cx)))
             })
             .font_family(FONT_SANS)
             .text_sm()

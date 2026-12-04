@@ -54,6 +54,7 @@ pub async fn open(
     if !upgrade.eq_ignore_ascii_case(frame::PROTOCOL) {
         return Err(ApiError(StatusCode::UPGRADE_REQUIRED, format!("open a terminal with Upgrade: {}.", frame::PROTOCOL)));
     }
+    crate::quick::admit(&state, &headers, &format!("session {id}")).await?;
     let store = state.store.clone();
     let run = blocking(move || runs::get(&store, id)).await?.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("there is no run {id}.")))?;
     if !run.interactive {

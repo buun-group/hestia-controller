@@ -23,6 +23,48 @@ pub const TERMINAL_NEEDS_HTTP: &str =
 pub const TERMINAL_ENDED: &str = "Session ended";
 /// Opens the same login again.
 pub const RECONNECT: &str = "Reconnect";
+/// Moves a terminal to the panel at the foot of the window.
+pub const DOCK_TERMINAL: &str = "Move to the bottom panel";
+/// Opens the panel's terminal as a page again.
+pub const UNDOCK_TERMINAL: &str = "Open as a page";
+/// Folds the panel to its bar.
+pub const COLLAPSE_PANEL: &str = "Fold down";
+/// Opens a folded panel.
+pub const EXPAND_PANEL: &str = "Open the panel";
+/// The panel's top edge, which drags.
+pub const DRAG_PANEL: &str = "Drag to resize";
+/// The quick command menu's button.
+pub const QUICK_COMMANDS: &str = "Quick commands";
+/// With no quick commands saved.
+pub const QUICK_EMPTY: &str = "No quick commands yet. Save a line you type often, and it goes in with one click.";
+/// Starts a new quick command.
+pub const QUICK_NEW: &str = "New command";
+/// The new quick command's name field.
+pub const QUICK_NAME: &str = "Name, such as Pods";
+/// The new quick command's line field.
+pub const QUICK_COMMAND: &str = "Command, such as kubectl get pods -A";
+/// Under the quick command form.
+pub const QUICK_HINT: &str = "It goes in without Enter, so you read it first. Never put a password or key in one: it is kept as typed.";
+/// Keeps the new quick command.
+pub const QUICK_SAVE: &str = "Save command";
+/// Forgets a quick command.
+pub const QUICK_FORGET: &str = "Remove";
+/// A locked terminal's heading.
+pub const TERMINAL_LOCKED: &str = "Terminal locked";
+/// A locked terminal's button.
+pub const UNLOCK: &str = "Unlock";
+/// Under a locked terminal's field.
+pub const UNLOCK_HINT: &str = "Your reveal code opens it. The code is sent once and never kept here; every try is audited.";
+/// The terminal lock in Settings.
+pub const TERMINAL_LOCK: &str = "Terminal lock";
+/// Under its heading.
+pub const TERMINAL_LOCK_LEAD: &str = "Ask for your reveal code before any terminal opens, so nobody at this window can open a shell on your machines.";
+/// Its state.
+pub const TERMINAL_LOCK_ON: &str = "On: terminals ask for the code";
+pub const TERMINAL_LOCK_OFF: &str = "Off: terminals open in one click";
+/// Its buttons, which need the code.
+pub const LOCK_TERMINALS: &str = "Lock terminals";
+pub const UNLOCK_TERMINALS: &str = "Turn off the lock";
 /// The hint under a terminal's header, for copy and paste.
 pub const TERMINAL_KEYS: &str = "Ctrl+Shift+C copies the selection, Ctrl+Shift+V pastes";
 

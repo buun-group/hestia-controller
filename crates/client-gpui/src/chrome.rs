@@ -133,6 +133,7 @@ impl Workspace {
         self.chrome.settings_open = true;
         self.chrome.section = section;
         self.load_reveal(cx);
+        self.load_terminal_lock(cx);
         if section == Section::Notifications {
             self.load_channels(cx);
         }

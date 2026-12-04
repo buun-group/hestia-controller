@@ -6,6 +6,7 @@ mod channels;
 mod credentials;
 mod fleet;
 mod history;
+mod quick;
 mod saved;
 mod shells;
 mod stream;
@@ -63,6 +64,9 @@ pub enum ClientError {
     /// The daemon answered with an error of its own.
     #[error("{0}")]
     Refused(String),
+    /// Terminals are locked, and the reveal code was not given.
+    #[error("{0}")]
+    Locked(String),
     /// The daemon's answer could not be read.
     #[error("controllerd sent an answer this client cannot read ({0}). Are the daemon and client the same version?")]
     Unreadable(String),

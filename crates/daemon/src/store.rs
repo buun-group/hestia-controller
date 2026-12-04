@@ -112,6 +112,17 @@ CREATE TABLE IF NOT EXISTS notify_channel (
     last_sent_at INTEGER,
     last_error TEXT
 );
+CREATE TABLE IF NOT EXISTS quick_command (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    command TEXT NOT NULL,
+    icon TEXT,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS terminal_lock (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    locked INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS fleet_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     settings TEXT NOT NULL

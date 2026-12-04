@@ -11,7 +11,7 @@ use crate::copy;
 use crate::shells::{Form, Method, Stage};
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
-use crate::views::kit::{ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono};
+use crate::views::kit::{ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, with_icon};
 use crate::views::saved;
 use crate::workspace::Workspace;
 
@@ -67,8 +67,12 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
                         )
                     })
                     .child(
-                        button_primary(theme, SharedString::from(format!("open-{}", shell.id)), copy::OPEN_TERMINAL)
-                            .on_click(cx.listener(move |this, _, window, cx| this.open_terminal(open.clone(), window, cx))),
+                        with_icon(
+                            button_primary(theme, SharedString::from(format!("open-{}", shell.id)), copy::OPEN_TERMINAL),
+                            Icon::Terminal,
+                            theme.action_primary_text,
+                        )
+                        .on_click(cx.listener(move |this, _, window, cx| this.open_terminal(open.clone(), window, cx))),
                     ),
             );
         list = list.children(saved::under_row(workspace, theme, &target, cx));
@@ -87,7 +91,7 @@ pub fn for_resource(workspace: &Workspace, theme: &Theme, resource: &Resource, c
         let open = shell.clone();
         return Some(
             row.child(
-                button_primary(theme, "detail-terminal", copy::OPEN_TERMINAL)
+                with_icon(button_primary(theme, "detail-terminal", copy::OPEN_TERMINAL), Icon::Terminal, theme.action_primary_text)
                     .on_click(cx.listener(move |this, _, window, cx| this.open_terminal(open.clone(), window, cx))),
             ),
         );

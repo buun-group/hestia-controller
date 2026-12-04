@@ -39,7 +39,14 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
         Section::General => general(workspace, theme, cx).into_any_element(),
         Section::Notifications => super::notify::render(workspace, theme, cx).into_any_element(),
         Section::Updates => updates(workspace, theme, cx).into_any_element(),
-        Section::Security => reveal_code(workspace, theme, cx).into_any_element(),
+        Section::Security => div()
+            .flex()
+            .flex_col()
+            .gap(px(20.0))
+            .child(reveal_code(workspace, theme, cx))
+            .child(divider(theme))
+            .child(terminal_lock(workspace, theme, cx))
+            .into_any_element(),
         Section::Agents => super::fleet::render(workspace, theme, cx).into_any_element(),
     };
     let dialog = div()
@@ -238,6 +245,42 @@ fn reveal_code(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>
         Ok(()) => div().text_xs().text_color(theme.success).child(copy::CODE_SAVED),
         Err(error) => problem(theme, error),
     }))
+}
+
+/// The terminal lock: on or off, and the code field that turns it over. It needs a reveal code set first.
+fn terminal_lock(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let reveal = &workspace.reveal;
+    let set = reveal.status.as_ref().is_some_and(|status| status.set);
+    let on = reveal.terminal_locked.unwrap_or(false);
+    let (state, ink, wash) =
+        if on { (copy::TERMINAL_LOCK_ON, theme.success, theme.success_bg) } else { (copy::TERMINAL_LOCK_OFF, theme.text_muted, theme.alpha_6) };
+    let mut section = div()
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .max_w(px(420.0))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(icon(Icon::Lock, ICON_SM, theme.text_secondary))
+                .child(div().flex_1().font_weight(FontWeight::MEDIUM).text_color(theme.text_primary).child(copy::TERMINAL_LOCK))
+                .child(pill(state, ink, wash)),
+        )
+        .child(div().text_xs().text_color(theme.text_muted).child(copy::TERMINAL_LOCK_LEAD));
+    if !set {
+        return section.child(div().text_sm().text_color(theme.text_secondary).child(copy::SET_CODE_FIRST));
+    }
+    if let Some(code) = &reveal.lock_field {
+        section = section.child(
+            div().flex().items_end().gap(px(8.0)).child(div().flex_1().child(field(theme, copy::ENTER_CODE, code.clone()))).child(
+                button_primary(theme, "terminal-lock", if on { copy::UNLOCK_TERMINALS } else { copy::LOCK_TERMINALS })
+                    .on_click(cx.listener(|this, _, _, cx| this.flip_terminal_lock(cx))),
+            ),
+        );
+    }
+    section.children(reveal.lock_error.clone().map(|error| problem(theme, error)))
 }
 
 /// A setting's row: its name and hint on the left; the caller adds the control on the right.

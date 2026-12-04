@@ -56,6 +56,7 @@ pub async fn open(
     if !upgrade.eq_ignore_ascii_case(frame::PROTOCOL) {
         return Err(ApiError(StatusCode::UPGRADE_REQUIRED, format!("open a terminal with Upgrade: {}.", frame::PROTOCOL)));
     }
+    crate::quick::admit(&state, &headers, &format!("login {id}")).await?;
     // A machine connection's own login first, then a saved one.
     let (info, target) = if let Some(found) = crate::linked::find(&state, &id).await? {
         found

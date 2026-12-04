@@ -29,6 +29,9 @@ const ICONS: &[(&str, &[u8])] = bundled![
     "icons/key.svg",
     "icons/play.svg",
     "icons/stop.svg",
+    "icons/caret-up.svg",
+    "icons/lock-simple.svg",
+    "icons/square-half-bottom.svg",
     "icons/bell-simple.svg",
     "icons/slack-logo.svg",
     "icons/webhooks-logo.svg",
@@ -175,6 +178,9 @@ mod tests {
             Icon::Key,
             Icon::Start,
             Icon::Stop,
+            Icon::CaretUp,
+            Icon::Lock,
+            Icon::Dock,
             Icon::Update,
         ];
         for icon in all {

@@ -11,6 +11,7 @@ mod fleet;
 mod history;
 mod manifest;
 mod notifications;
+mod quick;
 mod saved;
 mod shells;
 
@@ -29,6 +30,7 @@ use hestia_core::{ActionId, ActionResult, ActionSpec, Health, Metric, ProviderIn
 pub use history::{HISTORY_MAX_HOURS, HistoryRequest, HistoryResponse, Series};
 pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
 pub use notifications::{ChannelInfo, ChannelKind, ChannelRequest, ChannelTestRequest, ChannelTestResponse, ChannelsResponse, Level};
+pub use quick::{QUICK_COMMAND_MAX, QUICK_LABEL_MAX, QuickCommand, QuickRequest, QuickResponse, TERMINAL_CODE, TerminalLock, TerminalLockRequest};
 pub use saved::{ICON_MAX, IconRequest, REVEAL_CODE_MIN, RevealCodeRequest, RevealRequest, RevealResponse, RevealStatus, Saved, valid_icon};
 use serde::{Deserialize, Serialize};
 pub use shells::{LINKED_SHELL, LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, frame};
@@ -91,6 +93,14 @@ pub mod routes {
     /// `GET` with `Upgrade: hestia-terminal`: opens a terminal on a saved login. Query `cols` and `rows`. Answers
     /// `101 Switching Protocols`, then carries [`super::frame`]s; or an error body when the login fails.
     pub const TERMINAL: &str = "/v1/shells/{id}/terminal";
+    /// `GET`: whether terminals ask for the reveal code, as [`super::TerminalLock`]; `PUT`: turns that on or off,
+    /// from [`super::TerminalLockRequest`], with the code. While on, a terminal open carries the code in
+    /// [`super::TERMINAL_CODE`], or is answered `423 Locked`.
+    pub const TERMINAL_LOCK: &str = "/v1/terminal/lock";
+    /// `GET`: every quick command, as [`super::QuickResponse`]; `POST`: keeps one, from [`super::QuickRequest`].
+    pub const QUICK: &str = "/v1/quick";
+    /// `DELETE`: forgets a quick command.
+    pub const QUICK_ONE: &str = "/v1/quick/{id}";
     /// `PUT`: sets the icon a connection or SSH login shows, from [`super::IconRequest`].
     pub const ICONS: &str = "/v1/icons";
     /// `GET`: whether a reveal code is set, as [`super::RevealStatus`]; `PUT`: sets or changes it, from

@@ -25,7 +25,7 @@ mod tls;
 /// The shortest reporter key: as strong as 128 random bits in hex.
 pub const KEY_MIN: usize = 32;
 /// The largest report: the script's output limit, with room for its JSON quoting.
-const BODY_LIMIT: usize = 1024 * 1024;
+const BODY_LIMIT: usize = 2 * hestia_provider_host::OUTPUT_LIMIT;
 
 /// What the report route needs.
 #[derive(Clone)]

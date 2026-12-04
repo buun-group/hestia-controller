@@ -9,6 +9,7 @@ mod attach;
 mod docker;
 mod here;
 pub use here::read_here;
+pub use probe::OUTPUT_LIMIT;
 pub mod inbox;
 mod keyprint;
 mod kube;

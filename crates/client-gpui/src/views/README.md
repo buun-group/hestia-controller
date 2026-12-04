@@ -52,6 +52,7 @@ Code here follows:
 | `mark.rs` | The Hestia mark, still, in its moves (Refreshing, Updating) and the startup intro (arrives, then breathes), and the logo: the mark as the H, then "estia"; still when Reduce motion is on |
 | `offline.rs` | The main pane before the daemon first answers: why, and for a refused key the likely cause, steps, Try again and Copy address |
 | `notify.rs` | Settings, Notifications: the desktop switch, the channels with their last result, Send test and Remove, the add form |
+| `ports.rs` | The SSH form's port field: type a port or pick a common one (SSH, RDP, VNC, WinRM, Telnet) from its list; a port that is not SSH says so |
 | `shells.rs` | SSH logins: the card on the connections page (Open terminal, Forget), the form (New key, Key file, Password; test, the host key, Trust and save), and the Open terminal or Set up SSH row on a machine's page |
 | `terminal.rs` | An open terminal: header (title, state, Reconnect, full screen, close) over the grid, which takes every key; drag to select, Ctrl+Shift+C and V, wheel scrolls back. Full screen hides the title bar and sidebar. `terminal/grid.rs` reads alacritty's cells into runs and paints each at its own column |
 | `glyphs.rs` | A resource's logo (its `brand`, from the adapters' logos or the picker's Simple Icons) or its kind's glyph; the glyph on a reading's label (GPU, CPU, temperature) |

@@ -47,7 +47,15 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
 }
 
 pub(super) fn problem(theme: &Theme, error: String) -> Div {
-    div().flex().items_center().gap(px(8.0)).text_color(theme.danger).child(icon(Icon::Warning, ICON_SM, theme.danger)).child(error)
+    div()
+        .flex()
+        .items_start()
+        .gap(px(8.0))
+        .w_full()
+        .min_w_0()
+        .text_color(theme.danger)
+        .child(div().flex_none().pt(px(2.0)).child(icon(Icon::Warning, ICON_SM, theme.danger)))
+        .child(div().flex_1().min_w_0().child(error))
 }
 
 /// One tile per adapter the daemon can connect.

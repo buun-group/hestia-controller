@@ -4,6 +4,20 @@
 pub const TERMINALS: &str = "Terminals";
 /// The button that opens a terminal on a machine.
 pub const OPEN_TERMINAL: &str = "Open terminal";
+/// The tooltip on a button that opens a Windows machine's terminal straight into WSL.
+pub const OPEN_IN_WSL_HINT: &str = "Opens the distribution's own shell over the machine's SSH login, in place of PowerShell";
+
+/// The button that opens a terminal straight into WSL distribution `distro`.
+#[must_use]
+pub fn open_in_wsl(distro: &str) -> String {
+    format!("Open {distro}")
+}
+
+/// A terminal's name when it runs in WSL distribution `distro` on `machine`.
+#[must_use]
+pub fn wsl_terminal_name(distro: &str, machine: &str) -> String {
+    format!("{distro} on {machine}")
+}
 /// The button that starts saving an SSH login for a machine.
 pub const SET_UP_SSH: &str = "Set up SSH";
 /// Fills the window with the terminal, or gives the window back.

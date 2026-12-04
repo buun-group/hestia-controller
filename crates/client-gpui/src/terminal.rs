@@ -97,6 +97,8 @@ pub struct Session {
     pub shell: ShellInfo,
     /// The session it attaches to, when it is one rather than a login.
     pub run: Option<i64>,
+    /// On a Windows machine, the WSL distribution it opens in place of PowerShell.
+    pub wsl: Option<String>,
     /// The grid: screen, scrollback, cursor, modes.
     pub term: Term<Listener>,
     parser: Processor<StdSyncHandler>,
@@ -165,6 +167,7 @@ impl Session {
             id,
             shell,
             run: None,
+            wsl: None,
             term,
             parser: Processor::new(),
             listener,
@@ -204,16 +207,22 @@ impl Session {
 impl Workspace {
     /// Opens a terminal on `shell`, or shows the one already open on it.
     pub fn open_terminal(&mut self, shell: ShellInfo, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_tab(shell, None, window, cx);
+        self.open_tab(shell, None, None, window, cx);
+    }
+
+    /// Opens a terminal on `shell`'s Windows machine straight into WSL distribution `distro`, or shows the one open.
+    pub fn open_wsl_terminal(&mut self, shell: ShellInfo, distro: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_tab(shell, None, Some(distro), window, cx);
     }
 
     /// Opens a terminal attached to session `run`, named by `shell`, or shows the one already open on it.
     pub fn open_run_terminal(&mut self, shell: ShellInfo, run: i64, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_tab(shell, Some(run), window, cx);
+        self.open_tab(shell, Some(run), None, window, cx);
     }
 
-    fn open_tab(&mut self, shell: ShellInfo, run: Option<i64>, window: &mut Window, cx: &mut Context<Self>) {
-        let live = self.terminals.sessions.iter().find(|session| session.shell.id == shell.id && !matches!(session.stage, Stage::Ended(_)));
+    fn open_tab(&mut self, shell: ShellInfo, run: Option<i64>, wsl: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let live =
+            self.terminals.sessions.iter().find(|session| session.shell.id == shell.id && session.wsl == wsl && !matches!(session.stage, Stage::Ended(_)));
         let id = if let Some(session) = live {
             session.id
         } else {
@@ -221,6 +230,7 @@ impl Workspace {
             let id = self.terminals.next;
             let mut session = Session::new(id, shell, cx.focus_handle());
             session.run = run;
+            session.wsl = wsl;
             self.terminals.sessions.push(session);
             id
         };

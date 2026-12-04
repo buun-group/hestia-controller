@@ -14,7 +14,7 @@ impl Workspace {
         let Some(api) = self.api.clone() else { return };
         let Some(session) = self.terminal_mut(id) else { return };
         session.stage = Stage::Opening;
-        let (shell, run, grid) = (session.shell.id.clone(), session.run, session.grid);
+        let (shell, run, grid, wsl) = (session.shell.id.clone(), session.run, session.grid, session.wsl.clone());
         let asked = code.is_some();
         cx.spawn(async move |this, cx| {
             let opened = cx
@@ -22,7 +22,7 @@ impl Workspace {
                 .spawn(async move {
                     match run {
                         Some(run) => api.open_run_terminal(run, grid.cols, grid.rows, code.as_deref()),
-                        None => api.open_terminal(&shell, grid.cols, grid.rows, code.as_deref()),
+                        None => api.open_terminal(&shell, grid.cols, grid.rows, code.as_deref(), wsl.as_deref()),
                     }
                 })
                 .await;

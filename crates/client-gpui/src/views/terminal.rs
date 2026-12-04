@@ -53,7 +53,10 @@ pub(super) fn stage_pill(session: &Session, theme: &Theme) -> gpui::Div {
 
 /// The terminal's name: the title the shell set, else the login's.
 pub(super) fn name(session: &Session) -> String {
-    session.title.clone().filter(|title| !title.is_empty()).unwrap_or_else(|| session.shell.label.clone())
+    session.title.clone().filter(|title| !title.is_empty()).unwrap_or_else(|| match &session.wsl {
+        Some(distro) => copy::wsl_terminal_name(distro, &session.shell.label),
+        None => session.shell.label.clone(),
+    })
 }
 
 /// The slim row over the grid: the shell's title or the login's name, where it stands, and the controls for `place`.

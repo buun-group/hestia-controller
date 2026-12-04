@@ -33,7 +33,9 @@ pub use notifications::{ChannelInfo, ChannelKind, ChannelRequest, ChannelTestReq
 pub use quick::{QUICK_COMMAND_MAX, QUICK_LABEL_MAX, QuickCommand, QuickRequest, QuickResponse, TERMINAL_CODE, TerminalLock, TerminalLockRequest};
 pub use saved::{ICON_MAX, IconRequest, REVEAL_CODE_MIN, RevealCodeRequest, RevealRequest, RevealResponse, RevealStatus, Saved, valid_icon};
 use serde::{Deserialize, Serialize};
-pub use shells::{LINKED_SHELL, LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, frame};
+pub use shells::{
+    LINKED_SHELL, LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, WSL_DISTRO_MAX, frame, valid_distro,
+};
 
 /// The API's routes. Paths with `{id}` take a URL-encoded [`ResourceId`].
 pub mod routes {
@@ -91,7 +93,8 @@ pub mod routes {
     /// `DELETE`: forgets a saved credential and its key. Connections added with it keep their own copy.
     pub const CREDENTIAL: &str = "/v1/credentials/{id}";
     /// `GET` with `Upgrade: hestia-terminal`: opens a terminal on a saved login. Query `cols` and `rows`. Answers
-    /// `101 Switching Protocols`, then carries [`super::frame`]s; or an error body when the login fails.
+    /// `101 Switching Protocols`, then carries [`super::frame`]s; or an error body when the login fails. On a Windows
+    /// machine, query `wsl` names a WSL distribution to open in place of PowerShell ([`super::valid_distro`]).
     pub const TERMINAL: &str = "/v1/shells/{id}/terminal";
     /// `GET`: whether terminals ask for the reveal code, as [`super::TerminalLock`]; `PUT`: turns that on or off,
     /// from [`super::TerminalLockRequest`], with the code. While on, a terminal open carries the code in

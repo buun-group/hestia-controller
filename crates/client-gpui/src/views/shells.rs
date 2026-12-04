@@ -3,8 +3,8 @@
 //! started from there.
 
 use gpui::{Context, Div, FontWeight, ParentElement, SharedString, Styled, div, prelude::*, px};
-use hestia_core::Resource;
-use hestia_proto::{LoginKind, Saved};
+use hestia_core::{Resource, ResourceId};
+use hestia_proto::{LoginKind, Saved, ShellInfo};
 
 use crate::assets::Icon;
 use crate::copy;
@@ -12,10 +12,13 @@ use crate::shells::{Form, Method, Stage};
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
 use crate::views::kit::{
-    ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, skeleton_rows, with_icon,
+    ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, skeleton_rows, tip, with_icon,
 };
 use crate::views::saved;
 use crate::workspace::Workspace;
+
+/// How the host adapter names a WSL distribution under its Windows machine: `wsl/<name>`.
+const WSL_LOCAL: &str = "wsl/";
 
 /// The connections page's SSH logins card: the form while it is open for no machine in particular, else the list.
 pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> Div {
@@ -91,19 +94,50 @@ pub fn for_resource(workspace: &Workspace, theme: &Theme, resource: &Resource, c
     if let Some(form) = workspace.shells.form.as_ref().filter(|form| form.resource.as_ref() == Some(&resource.id)) {
         return Some(form_card(theme, form, cx));
     }
-    let row = div().flex().items_center().gap(px(8.0));
+    let row = div().flex().flex_wrap().items_center().gap(px(8.0));
+    // A WSL distribution has no login of its own: it opens over its Windows machine's.
+    if let Some(distro) = wsl_distro(resource)
+        && let Some(shell) = resource.parent.as_ref().and_then(|parent| workspace.shell_for(parent))
+    {
+        return Some(row.child(wsl_button(theme, shell, distro, true, cx)));
+    }
     if let Some(shell) = workspace.shell_for(&resource.id) {
         let open = shell.clone();
+        let distros: Vec<_> = workspace
+            .find(&resource.id)
+            .map(|(provider, _)| provider.resources.iter().filter(|child| child.parent.as_ref() == Some(&resource.id)).filter_map(wsl_distro).collect())
+            .unwrap_or_default();
         return Some(
             row.child(
                 with_icon(button_primary(theme, "detail-terminal", copy::OPEN_TERMINAL), Icon::Terminal, theme.action_primary_text)
                     .on_click(cx.listener(move |this, _, window, cx| this.open_terminal(open.clone(), window, cx))),
-            ),
+            )
+            .children(distros.into_iter().map(|distro| wsl_button(theme, shell, distro, false, cx))),
         );
     }
     crate::shells::address(resource)?;
     let target = resource.clone();
     Some(row.child(button_quiet(theme, "detail-ssh", copy::SET_UP_SSH).on_click(cx.listener(move |this, _, _, cx| this.open_shell_form(Some(&target), cx)))))
+}
+
+/// The distribution `resource` stands for when it is one of a Windows machine's WSL distributions, by a name
+/// `wsl.exe` takes.
+fn wsl_distro(resource: &Resource) -> Option<&str> {
+    let local = resource.id.as_str().split_once(ResourceId::SEPARATOR)?.1;
+    local.strip_prefix(WSL_LOCAL).filter(|distro| hestia_proto::valid_distro(distro))
+}
+
+/// A button that opens `shell`'s machine straight into WSL distribution `distro`; the dark plate when `primary`.
+fn wsl_button(theme: &Theme, shell: &ShellInfo, distro: &str, primary: bool, cx: &mut Context<Workspace>) -> gpui::Stateful<Div> {
+    let (open, name) = (shell.clone(), distro.to_owned());
+    let words = copy::open_in_wsl(distro);
+    let key = SharedString::from(format!("detail-wsl-{distro}"));
+    let button = if primary {
+        with_icon(button_primary(theme, key, words), Icon::Terminal, theme.action_primary_text)
+    } else {
+        with_icon(button_quiet(theme, key, words), Icon::Terminal, theme.text_secondary)
+    };
+    button.tooltip(tip(copy::OPEN_IN_WSL_HINT)).on_click(cx.listener(move |this, _, window, cx| this.open_wsl_terminal(open.clone(), name.clone(), window, cx)))
 }
 
 /// The form that saves a login.

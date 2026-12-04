@@ -38,6 +38,14 @@ pub struct SizeQuery {
     pub cols: u16,
     /// Rows.
     pub rows: u16,
+    /// On a Windows machine, the WSL distribution to open in place of PowerShell.
+    #[serde(default)]
+    pub wsl: Option<String>,
+}
+
+/// What a terminal into a WSL distribution runs: the distribution's own shell, started in its home folder.
+fn wsl_command(distro: &str) -> String {
+    format!("wsl.exe -d {distro} --cd ~")
 }
 
 pub(crate) fn clamp(cols: u16, rows: u16) -> Size {
@@ -71,9 +79,21 @@ pub async fn open(
         let target = shells::saved_target(&info, secret);
         (info, target)
     };
-    let shell = hestia_ssh::open(&target, clamp(size.cols, size.rows)).await.map_err(|error| shells::refused(&error))?;
+    let size_cells = clamp(size.cols, size.rows);
+    let shell = match size.wsl.as_deref() {
+        Some(distro) if !hestia_proto::valid_distro(distro) => {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                format!("{distro:?} is not a WSL distribution name: letters, digits, dots, dashes and underscores only."),
+            ));
+        }
+        Some(distro) => hestia_ssh::open_command(&target, size_cells, &wsl_command(distro)).await,
+        None => hestia_ssh::open(&target, size_cells).await,
+    }
+    .map_err(|error| shells::refused(&error))?;
+    let inside = size.wsl.as_deref().map(|distro| format!(", in WSL {distro}")).unwrap_or_default();
     let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or(UNKNOWN_ACTOR).to_owned();
-    audit(&state, &info, &actor, format!("Opened a terminal as {}@{}.", info.user, info.host)).await;
+    audit(&state, &info, &actor, format!("Opened a terminal as {}@{}{inside}.", info.user, info.host)).await;
     let upgraded = hyper::upgrade::on(&mut request);
     tokio::spawn(async move {
         let started = Instant::now();

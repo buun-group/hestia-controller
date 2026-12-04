@@ -17,17 +17,19 @@ use crate::config::ProviderConfig;
 use crate::error::DaemonError;
 
 mod specs;
+mod through;
 
 pub use specs::specs;
 
 /// The adapters this build has.
-const ADAPTERS: [&str; 6] = [
+const ADAPTERS: [&str; 7] = [
     "mock",
     hestia_provider_unifi::ADAPTER,
     hestia_provider_proxmox::ADAPTER,
     hestia_provider_kubernetes::ADAPTER,
     hestia_provider_github::ADAPTER,
     hestia_provider_host::ADAPTER,
+    hestia_provider_host::WINDOWS_ADAPTER,
 ];
 /// Adapters that talk to a public cloud API, whose certificate a public authority vouches for, so none is pinned.
 const PUBLIC: [&str; 1] = [hestia_provider_github::ADAPTER];
@@ -67,7 +69,7 @@ pub fn read_fingerprint(text: &str) -> Option<String> {
 
 /// True when a connection needs a key or password: every one but the machine the daemon runs on.
 pub fn needs_secret(adapter: &str, url: &str) -> bool {
-    !(adapter == hestia_provider_host::ADAPTER && hestia_provider_host::is_local(url))
+    !([hestia_provider_host::ADAPTER, hestia_provider_host::WINDOWS_ADAPTER].contains(&adapter) && hestia_provider_host::is_local(url))
 }
 
 /// Every provider at one moment, in order.
@@ -132,6 +134,17 @@ pub struct Device<'a> {
     pub trust: Arc<Trust>,
 }
 
+/// Connects a real device, through a tunnel over `via` when it is given, for a device only that machine can see.
+///
+/// # Errors
+/// As [`connect`], and when the tunnel cannot open.
+pub fn connect_through(device: Device<'_>, via: Option<hestia_ssh::Target>) -> Result<Arc<dyn Provider>, DaemonError> {
+    let Some(via) = via else { return connect(device) };
+    let (tunnel, url) = through::open(device.url, via)?;
+    let provider = connect(Device { url: &url, ..device })?;
+    Ok(through::keep(provider, tunnel))
+}
+
 /// Connects a real device.
 ///
 /// # Errors
@@ -188,7 +201,7 @@ pub fn connect(device: Device<'_>) -> Result<Arc<dyn Provider>, DaemonError> {
             };
             Ok(Arc::new(GithubProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
         }
-        hestia_provider_host::ADAPTER => {
+        hestia_provider_host::ADAPTER | hestia_provider_host::WINDOWS_ADAPTER => {
             let settings = hestia_provider_host::Settings {
                 id: device.id.to_owned(),
                 label: device.label.to_owned(),
@@ -196,6 +209,7 @@ pub fn connect(device: Device<'_>) -> Result<Arc<dyn Provider>, DaemonError> {
                 user: device.account.map(str::to_owned),
                 secret: device.secret.to_owned(),
                 trust: device.trust,
+                windows: device.adapter == hestia_provider_host::WINDOWS_ADAPTER,
             };
             Ok(Arc::new(HostProvider::new(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?))
         }

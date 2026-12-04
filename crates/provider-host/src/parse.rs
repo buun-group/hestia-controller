@@ -11,7 +11,7 @@ const MILLI: f64 = 1000.0;
 /// nvidia-smi gives memory in mebibytes.
 const MIB: f64 = 1024.0 * 1024.0;
 /// Interfaces that are not the machine's own link: loopback, bridges, container and tunnel ends.
-const VIRTUAL: [&str; 9] = ["lo", "veth", "cni", "flannel", "docker", "br-", "virbr", "vxlan", "kube"];
+const VIRTUAL: [&str; 10] = ["lo", "veth", "cni", "flannel", "docker", "br-", "virbr", "vxlan", "kube", "vEthernet"];
 /// Mount points that are the system's plumbing, not the owner's storage: always full or read-only by design.
 const PLUMBING: [&str; 7] = ["/boot/efi", "/snap", "/usr/", "/init", "/mnt/wsl", "/run/", "/var/lib/docker"];
 /// Devices that are images or pseudo file systems, not disks.
@@ -48,6 +48,8 @@ pub struct Reading {
     pub gpus: Vec<Gpu>,
     /// Running Docker containers.
     pub containers: Vec<Container>,
+    /// A Windows machine's WSL distributions.
+    pub wsl: Vec<crate::windows::Distro>,
 }
 
 /// Memory, in bytes.
@@ -164,7 +166,9 @@ fn number<T: std::str::FromStr + Default>(text: Option<&&str>) -> T {
 /// Reads the script's output. Missing sections leave their parts empty.
 #[must_use]
 pub fn reading(output: &str) -> Reading {
-    let found = sections(output);
+    // Windows ends its lines with a carriage return too.
+    let output = output.replace('\r', "");
+    let found = sections(&output);
     let lines = |name: &str| found.get(name).cloned().unwrap_or_default();
     let host = lines("host");
     let mut reading = Reading {
@@ -248,6 +252,7 @@ pub fn reading(output: &str) -> Reading {
             }
         })
         .collect();
+    reading.wsl = crate::windows::distros(&lines("wsl"));
     reading
 }
 

@@ -62,5 +62,16 @@ pub fn specs() -> Vec<AdapterSpec> {
             help: "Reads CPU, memory, disks, temperature, NVIDIA GPUs and Docker containers; it changes nothing. Write local for the machine the daemon runs on (no key needed), or ssh://host for another. Make a key pair in Connections, SSH, and add its public half to the user's ~/.ssh/authorized_keys. Docker readings need the user in the docker group.".to_owned(),
             brand: Some("linux".to_owned()),
         },
+        AdapterSpec {
+            id: hestia_provider_host::WINDOWS_ADAPTER.to_owned(),
+            label: "Windows machine".to_owned(),
+            kind: ProviderKind::Compute,
+            url_example: "ssh://192.168.1.215".to_owned(),
+            account: Some("User".to_owned()),
+            account_example: Some("Administrator".to_owned()),
+            secret: "SSH private key or password".to_owned(),
+            help: "Reads CPU, memory, drives, NVIDIA GPUs, Docker Desktop containers and WSL distributions with PowerShell; it changes nothing. On the Windows machine, open Settings, System, Optional features, add OpenSSH Server, then run Start-Service sshd and Set-Service sshd -StartupType Automatic in an admin PowerShell. To watch a k3s inside WSL, add a Kubernetes connection that goes through this machine's SSH login.".to_owned(),
+            brand: None,
+        },
     ]
 }

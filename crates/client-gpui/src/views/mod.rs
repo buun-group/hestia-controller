@@ -29,6 +29,7 @@ mod settings;
 mod shells;
 pub(crate) mod sidebar;
 mod terminal;
+mod through;
 mod titlebar;
 mod tree;
 mod update;

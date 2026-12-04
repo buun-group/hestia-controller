@@ -10,6 +10,7 @@ pub mod fake;
 mod keys;
 mod run;
 mod shell;
+mod tunnel;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -20,6 +21,7 @@ use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 pub use keys::{KeyPair, new_key, public_key};
 pub use run::{Finished, Ran, run, run_with};
 pub use shell::{Output, Reader, Shell, Size, Writer};
+pub use tunnel::{Tunnel, forward};
 
 /// How long connecting and logging in may take before the machine is reported unreachable.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);

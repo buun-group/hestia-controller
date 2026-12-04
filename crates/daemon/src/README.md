@@ -21,6 +21,7 @@ Code here follows:
 | `config.rs` | `config.toml`'s shape and its safety checks |
 | `registry.rs` | The only place that knows which adapters exist: builds them from `[providers]` and from the app's connections, and holds the live list |
 | `registry/specs.rs` | The words the app's add form shows for each adapter: address, account, key, where to find them |
+| `registry/through.rs` | A device reached through a saved SSH login: opens the tunnel, points the adapter at it, and keeps it for as long as the provider lives |
 | `connections.rs` | The owner's routes for connections: test (learns the certificate), add (tested with the trusted one), re-pin, remove; restores them at startup |
 | `saved.rs` | The `connection` table: devices added in the app, without keys |
 | `shells.rs` | The owner's routes for SSH logins: make a key pair (held in memory until kept), test (learns the host key), keep (tested with the trusted one), remove |

@@ -38,7 +38,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
         )
         .children(page.error.clone().map(|error| problem(theme, error)))
         .child(match &page.form {
-            Some(form) => form_card(theme, form, cx).into_any_element(),
+            Some(form) => form_card(workspace, theme, form, cx).into_any_element(),
             None => choices(workspace, theme, cx).into_any_element(),
         })
         .child(crate::views::import::render(workspace, theme, cx))
@@ -98,7 +98,7 @@ pub(super) fn field(theme: &Theme, label: impl Into<SharedString>, input: impl I
 }
 
 /// The add form, then what the test found and the certificate to trust.
-fn form_card(theme: &Theme, form: &Form, cx: &mut Context<Workspace>) -> Div {
+fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context<Workspace>) -> Div {
     let busy = matches!(form.stage, Stage::Testing | Stage::Adding);
     let mut body = card(theme)
         .child(card_heading(theme, copy::ADD_DEVICE))
@@ -118,6 +118,7 @@ fn form_card(theme: &Theme, form: &Form, cx: &mut Context<Workspace>) -> Div {
     if let Some(account) = &form.adapter.account {
         body = body.child(field(theme, account.clone(), form.account.clone()));
     }
+    body = body.children(super::through::field(workspace, theme, form, cx));
     body = body.child(field(theme, form.adapter.secret.clone(), form.secret.clone())).children(form.error.clone().map(|error| problem(theme, error)));
 
     if let Stage::Tested(found) = &form.stage {
@@ -199,7 +200,11 @@ fn row(workspace: &Workspace, theme: &Theme, info: &ConnectionInfo, health: Heal
                 .on_click(cx.listener(move |this, _, _, cx| this.remove_connection(forget.clone(), cx))),
         );
     }
-    let detail = [info.url.clone(), info.account.clone()].into_iter().flatten().collect::<Vec<_>>().join("  ");
+    let through = info.via.as_deref().map(|via| {
+        let login = workspace.shells.list.iter().find(|login| login.id == via).map_or(via, |login| login.label.as_str());
+        copy::through_login(login)
+    });
+    let detail = [info.url.clone(), info.account.clone(), through].into_iter().flatten().collect::<Vec<_>>().join("  ");
     div()
         .flex()
         .flex_col()

@@ -82,3 +82,33 @@ fn fingerprints_compare_with_or_without_their_prefix() {
     assert!(same_fingerprint("SHA256:abc", " abc "));
     assert!(!same_fingerprint("SHA256:abc", "SHA256:abd"));
 }
+
+#[tokio::test]
+async fn a_tunnel_carries_connections_to_the_far_side() -> Result<(), Box<dyn std::error::Error>> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    // The service on the far side: answers each connection with what it was sent, upper-cased.
+    let service = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let service_port = service.local_addr()?.port();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = service.accept().await {
+            tokio::spawn(async move {
+                let mut buffer = [0u8; 64];
+                if let Ok(read) = stream.read(&mut buffer).await {
+                    let _ = stream.write_all(&buffer[..read].to_ascii_uppercase()).await;
+                }
+            });
+        }
+    });
+    let fake = fake::start(None).await?;
+    let pinned = target(&fake, Login::Password(fake::PASSWORD.to_owned()), Some(fake.fingerprint.clone()));
+    let tunnel = forward(pinned, "127.0.0.1".to_owned(), service_port)?;
+    // Two connections: the second reuses the kept login.
+    for word in ["ping", "again"] {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", tunnel.port)).await?;
+        stream.write_all(word.as_bytes()).await?;
+        let mut answer = vec![0u8; word.len()];
+        stream.read_exact(&mut answer).await?;
+        assert_eq!(answer, word.to_ascii_uppercase().into_bytes());
+    }
+    Ok(())
+}

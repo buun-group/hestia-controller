@@ -11,6 +11,7 @@ mod keyprint;
 mod map;
 mod parse;
 mod probe;
+mod windows;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -24,6 +25,8 @@ use parse::Reading;
 
 /// The adapter's name in `config.toml` and the API.
 pub const ADAPTER: &str = "host";
+/// The adapter for a Windows machine, read with PowerShell over its built-in OpenSSH server.
+pub const WINDOWS_ADAPTER: &str = "windows";
 /// The address that means the machine the daemon runs on.
 pub const LOCAL: &str = "local";
 /// The scheme of a machine reached over SSH.
@@ -49,6 +52,8 @@ pub struct Settings {
     pub secret: String,
     /// The host key to accept, in hex, and where to record the one shown.
     pub trust: Arc<Trust>,
+    /// True for a Windows machine: PowerShell reads it instead of a POSIX shell, and it runs no sandboxes.
+    pub windows: bool,
 }
 
 /// Where the readings come from.
@@ -72,6 +77,20 @@ pub struct HostProvider {
     source: Source,
     trust: Arc<Trust>,
     readings: Mutex<Readings>,
+    windows: bool,
+}
+
+/// Runs the Windows script here, feeding it on standard input as OpenSSH would.
+fn local_windows() -> std::io::Result<std::process::Output> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut words = probe::WINDOWS_COMMAND.split_whitespace();
+    let program = words.next().unwrap_or_default();
+    let mut child = Command::new(program).args(words).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    if let Some(mut input) = child.stdin.take() {
+        input.write_all(probe::WINDOWS_SCRIPT.as_bytes())?;
+    }
+    child.wait_with_output()
 }
 
 /// True when `url` is the machine the daemon runs on, which needs no key and no pin.
@@ -118,9 +137,10 @@ impl HostProvider {
             };
             Source::Ssh(Target { host, port, user, login, fingerprint })
         };
+        let (adapter, brand) = if settings.windows { (WINDOWS_ADAPTER, windows::WINDOWS_BRAND) } else { (ADAPTER, map::LINUX_BRAND) };
         let info =
-            ProviderInfo { id: settings.id, kind: ProviderKind::Compute, label: settings.label, adapter: ADAPTER.to_owned(), brand: Some("linux".to_owned()) };
-        Ok(Self { info, source, trust: settings.trust, readings: Mutex::new(Readings::default()) })
+            ProviderInfo { id: settings.id, kind: ProviderKind::Compute, label: settings.label, adapter: adapter.to_owned(), brand: Some(brand.to_owned()) };
+        Ok(Self { info, source, trust: settings.trust, readings: Mutex::new(Readings::default()), windows: settings.windows })
     }
 
     fn failed(&self, error: &SshError) -> ProviderError {
@@ -137,7 +157,12 @@ impl HostProvider {
         match &self.source {
             Source::Local => {
                 let provider = self.info.id.clone();
-                let ran = tokio::task::spawn_blocking(|| std::process::Command::new("sh").arg("-c").arg(probe::SCRIPT).output()).await;
+                // The daemon on Windows reads its own machine with PowerShell, as it reads one over SSH.
+                let ran = if cfg!(windows) {
+                    tokio::task::spawn_blocking(local_windows).await
+                } else {
+                    tokio::task::spawn_blocking(|| std::process::Command::new("sh").arg("-c").arg(probe::SCRIPT).output()).await
+                };
                 match ran {
                     Ok(Ok(output)) => Ok(String::from_utf8_lossy(&output.stdout[..output.stdout.len().min(probe::OUTPUT_LIMIT)]).into_owned()),
                     Ok(Err(error)) => Err(ProviderError::Unsupported { provider, what: format!("reading this machine needs a POSIX shell: {error}") }),
@@ -145,7 +170,12 @@ impl HostProvider {
                 }
             }
             Source::Ssh(target) => {
-                let ran = hestia_ssh::run(target, probe::SCRIPT, probe::OUTPUT_LIMIT).await;
+                let ran = if self.windows {
+                    let input = Some(probe::WINDOWS_SCRIPT.as_bytes());
+                    hestia_ssh::run_with(target, probe::WINDOWS_COMMAND, input, probe::OUTPUT_LIMIT, probe::WINDOWS_TIMEOUT).await.map(|finished| finished.ran)
+                } else {
+                    hestia_ssh::run(target, probe::SCRIPT, probe::OUTPUT_LIMIT).await
+                };
                 if let Some(seen) = match &ran {
                     Ok(ran) => keyprint::to_hex(&ran.fingerprint),
                     Err(SshError::HostKeyChanged { shown, .. }) => keyprint::to_hex(shown),
@@ -173,7 +203,11 @@ impl HostProvider {
         if fresh.hostname.is_empty() && fresh.cpu_ticks.1 == 0 {
             return Err(ProviderError::Protocol {
                 provider: self.info.id.clone(),
-                reason: "the machine printed nothing Hestia can read. Is it Linux?".to_owned(),
+                reason: if self.windows {
+                    "the machine printed nothing Hestia can read. Is it Windows with OpenSSH Server running?".to_owned()
+                } else {
+                    "the machine printed nothing Hestia can read. Is it Linux?".to_owned()
+                },
             });
         }
         let mut readings = self.readings.lock().unwrap_or_else(PoisonError::into_inner);
@@ -188,7 +222,8 @@ impl Provider for HostProvider {
     fn info(&self) -> ProviderInfo {
         // The logo follows the distribution once the machine has been read: Ubuntu's for Ubuntu, Tux before.
         let readings = self.readings.lock().unwrap_or_else(PoisonError::into_inner);
-        let distro = readings.now.as_ref().map_or(map::LINUX_BRAND, |(_, now)| map::distro_brand(&now.distro));
+        let before = if self.windows { windows::WINDOWS_BRAND } else { map::LINUX_BRAND };
+        let distro = readings.now.as_ref().map_or(before, |(_, now)| map::distro_brand(&now.distro));
         ProviderInfo { brand: Some(distro.to_owned()), ..self.info.clone() }
     }
 
@@ -216,6 +251,7 @@ impl Provider for HostProvider {
     }
 
     fn sandboxes(&self) -> Option<&dyn hestia_core::Sandboxes> {
-        Some(self)
+        // Sandboxes are Docker on Linux, driven with POSIX shell scripts; a Windows machine lends none.
+        (!self.windows).then_some(self as &dyn hestia_core::Sandboxes)
     }
 }

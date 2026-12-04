@@ -1,0 +1,47 @@
+@@host
+WIN-LAB
+Microsoft Windows 11 Pro
+10.0.26200
+windows
+@@cpus
+32
+@@stat
+cpu 134405531688244941 0 0 2689923090820 0 0 0 0
+@@mem
+MemTotal: 64604876 kB
+MemAvailable: 7883904 kB
+SwapTotal: 64604876 kB
+SwapFree: 49753356 kB
+@@uptime
+309697
+@@df
+Filesystem 1-blocks Used Available Capacity Mounted
+C: 999111520256 914471800832 84639719424 0% C:\
+G: 1000186310656 927184568320 73001742336 0% G:\
+D: 4000768323584 733731049472 3267037274112 0% D:\
+@@net
+Inter-|
+ face |
+vEthernet (Default Switch): 0 0 0 0 0 0 0 0 18704153 0 0 0 0 0 0 0
+Ethernet: 126345364351 0 0 0 0 0 0 0 13920758390 0 0 0 0 0 0 0
+vEthernet (WSL): 50199316311 0 0 0 0 0 0 0 106973183483 0 0 0 0 0 0 0
+Wi-Fi 3: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+VPN: 0 0 0 0 0 0 0 0 4279228 0 0 0 0 0 0 0
+Wi-Fi: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+@@gpu
+NVIDIA GeForce RTX 5080, 9, 4243, 16303, 51.04
+@@docker
+{"BlockIO":"268MB / 21MB","CPUPerc":"0.00%","MemPerc":"0.11%","MemUsage":"53.64MiB / 47.04GiB","Name":"gh-runner-1","NetIO":"0B / 0B","PIDs":"11"}
+{"BlockIO":"3.54GB / 2.9GB","CPUPerc":"0.66%","MemPerc":"0.43%","MemUsage":"207MiB / 47.04GiB","Name":"postgres","NetIO":"105MB / 359MB","PIDs":"16"}
+{"BlockIO":"503MB / 42.2MB","CPUPerc":"0.01%","MemPerc":"0.07%","MemUsage":"36.12MiB / 47.04GiB","Name":"cache","NetIO":"1.7kB / 126B","PIDs":"9"}
+{"BlockIO":"66.7MB / 8.94MB","CPUPerc":"0.00%","MemPerc":"0.03%","MemUsage":"16.05MiB / 47.04GiB","Name":"web","NetIO":"1.7kB / 126B","PIDs":"6"}
+@@started
+/gh-runner-1 2026-12-03T03:05:28.825992255Z
+/postgres 2026-12-01T00:46:39.256513846Z
+/cache 2026-11-30T11:42:38.392040991Z
+/web 2026-11-30T11:42:38.378419118Z
+@@wsl
+  NAME              STATE           VERSION
+* Ubuntu-22.04      Running         2
+  docker-desktop    Running         2
+@@end

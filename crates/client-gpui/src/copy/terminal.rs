@@ -112,6 +112,18 @@ pub const FORGET: &str = "Forget";
 /// A saved login's row: press again.
 pub const FORGET_CONFIRM: &str = "Press again to forget";
 
+/// The connection form: the SSH login to reach the device through.
+pub const THROUGH_FIELD: &str = "Reach it through";
+/// The choice to connect straight to the address.
+pub const THROUGH_DIRECT: &str = "Directly";
+/// What going through a login means.
+pub const THROUGH_HINT: &str = "Pick an SSH login when only that machine can see the device, such as a k3s inside WSL on a Windows machine. Write the address as that machine sees it, such as https://127.0.0.1:6443.";
+/// A connection's row: the login it goes through.
+#[must_use]
+pub fn through_login(login: &str) -> String {
+    format!("through {login}")
+}
+
 /// A login's default name, after the machine it opens.
 #[must_use]
 pub fn login_name(user: &str, host: &str) -> String {

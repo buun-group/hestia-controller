@@ -68,6 +68,9 @@ pub struct ConnectionInfo {
     /// The icon the owner chose, such as `logo:terraform`; none for its adapter's logo.
     #[serde(default)]
     pub icon: Option<String>,
+    /// The saved SSH login it is reached through, if any.
+    #[serde(default)]
+    pub via: Option<String>,
 }
 
 /// The answer to `GET /v1/connections`.
@@ -92,6 +95,9 @@ pub struct ConnectionRequest {
     pub secret: String,
     /// The certificate to accept. A test without one learns it; an add over HTTPS needs the one its test showed.
     pub fingerprint: Option<String>,
+    /// A saved SSH login to reach the device through, for one only that machine can see.
+    #[serde(default)]
+    pub via: Option<String>,
 }
 
 /// The answer to `POST /v1/connections/test`.

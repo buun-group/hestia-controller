@@ -11,7 +11,7 @@ use crate::copy;
 use crate::shells::{Form, Method, Stage};
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
-use crate::views::kit::{ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_heading, icon, mono};
+use crate::views::kit::{ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono};
 use crate::views::saved;
 use crate::workspace::Workspace;
 
@@ -26,13 +26,13 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
             div()
                 .flex()
                 .items_center()
-                .child(div().flex_1().child(card_heading(theme, copy::SSH_LOGINS)))
+                .child(div().flex_1().child(card_title(theme, Icon::Terminal, copy::SSH_LOGINS)))
                 .child(button_quiet(theme, "ssh-add", copy::ADD_SSH).on_click(cx.listener(|this, _, _, cx| this.open_shell_form(None, cx)))),
         )
         .child(div().text_xs().text_color(theme.text_muted).child(copy::SSH_LEAD))
         .children(shells.error.clone().map(|error| problem(theme, error)));
     if shells.list.is_empty() {
-        return list.child(div().text_color(theme.text_muted).child(copy::SSH_EMPTY));
+        return list.child(empty_state(theme, Icon::Terminal, copy::SSH_EMPTY));
     }
     for shell in &shells.list {
         let (open, forget) = (shell.clone(), shell.id.clone());
@@ -160,7 +160,7 @@ fn form_body(theme: &Theme, form: &Form, choices: Div, busy: bool, cx: &mut Cont
     };
 
     let mut body = card(theme)
-        .child(card_heading(theme, copy::SSH_FORM_TITLE))
+        .child(card_title(theme, Icon::Key, copy::SSH_FORM_TITLE))
         .child(field(theme, copy::FIELD_NAME, form.label.clone()))
         .child(div().flex().gap(px(12.0)).child(field(theme, copy::FIELD_HOST, form.host.clone()).flex_1()).child(field(
             theme,

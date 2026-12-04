@@ -61,4 +61,4 @@ Code here follows:
 | `sessions.rs` | The Sessions page: New session (repository, branch, first message, machine), the sessions with Open and Stop, agents working alone |
 | `environments.rs` | The Sessions page's environments card: each repository's setup command and variable names with Remove, and the fields to keep one |
 | `jobs.rs` | The Active jobs page: each resource at work, its logo, where it runs, its kind, how long, its CPU and memory; a click opens it |
-| `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, motion durations |
+| `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, the busy arrow and busy primary button, motion durations; `kit/icons.rs` the icon-led pieces: card headings with an icon, buttons with an icon, a row's icon square, the dashed empty state |

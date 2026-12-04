@@ -31,6 +31,7 @@ Code here follows:
 | `actions.rs` | Running actions: the selected resource's actions, the confirmation a destructive one waits for, the outcome |
 | `github.rs` | Sign in with GitHub for compute agents: starts the device flow, opens GitHub with the code on the clipboard, watches until approved; the token never reaches the window |
 | `guide.rs` | The setup guide dialog's state: which device's guide is open and at which step |
+| `highlight.rs` | Colouring for the guides' commands: splits a line of shell, PowerShell or TOML into commands, flags, strings, variables, comments and operators; `theme/syntax.rs` colours them |
 | `fleet.rs` | Compute agents: the settings section's state; lending machines, the limits, sending the Claude and git tokens once (the field is emptied after), stopping a run |
 | `drawer.rs` | The sidebar as a drawer: its dragged width (kept in `prefs.json`), the pin that keeps it open or folds it, and folding every device shut or open at once |
 | `chrome.rs` | The window's own state: sidebar collapsed or peeking, settings popover, theme, Reduce motion, folds; the choices kept in `prefs.json` in the platform's config folder |
@@ -54,7 +55,7 @@ Code here follows:
 | `import.rs` | Importing a manifest: choose a file (or type its path where there is no file picker), the daemon's plan, apply with a second press for changes |
 | `input.rs` | A one-line text field on GPUI's input handler: typing, IME, selection, clipboard; masked fields show dots and refuse copy |
 | `line.rs` | The text field's painted line (text, selection, caret) and its box |
-| `theme.rs` | Buun Group tokens for light and dark, and the card, plate, well and dialog shadows; `theme/terminal.rs` the terminal's sixteen ANSI colours per theme, xterm's 256 and the selection wash; `theme/brands.rs` the brand logos the picker offers and their colours |
+| `theme.rs` | Buun Group tokens for light and dark, and the card, plate, well and dialog shadows; `theme/terminal.rs` the terminal's sixteen ANSI colours per theme, xterm's 256 and the selection wash; `theme/syntax.rs` the guide commands' colours, from the same ANSI hues; `theme/brands.rs` the brand logos the picker offers and their colours |
 | `assets.rs` | Bundled Geist fonts, Phosphor icons, the Hestia mark's halves and wordmark (from `pnpm brand`) and the Buun Group logo; `Icon`, in `assets/icon.rs` |
 | `art.rs` | The Hestia mark, the Buun Group logo, the grain, and product logos (Simple Icons, CC0) by brand, tinted by `Theme::logo` |
 | `format.rs` | Sizes, rates, temperatures, durations and ages as text |

@@ -18,8 +18,22 @@ pub fn brand_mark(theme: &Theme, brand: Option<&str>, fallback: Icon, size: f32,
     }
     match brand.and_then(|slug| BRANDS.iter().find(|(each, _)| *each == slug)) {
         Some((slug, _)) => svg().path(Mark::logo_path(slug)).size(px(size)).flex_none().text_color(theme.brand(slug)),
-        None => icon(fallback, size, ink),
+        None => icon(brand.and_then(unbranded).unwrap_or(fallback), size, ink),
     }
+}
+
+/// The glyph for an adapter or brand that has no logo: Windows (Simple Icons carries none) and hestia-reporter.
+fn unbranded(slug: &str) -> Option<Icon> {
+    match slug {
+        "windows" => Some(Icon::Windows),
+        "reporter" => Some(Icon::Broadcast),
+        _ => None,
+    }
+}
+
+/// The glyph an adapter's tile shows when it has no logo.
+pub fn adapter_glyph(adapter: &str) -> Icon {
+    unbranded(adapter).unwrap_or(Icon::Connection)
 }
 
 /// The glyph a reading's label carries, picked by its key and unit so every adapter's readings get it: a graphics

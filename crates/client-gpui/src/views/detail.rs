@@ -7,7 +7,9 @@ use hestia_core::ResourceId;
 use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, brand_mark, button_danger, button_primary, card, card_heading, health_pill, icon, icon_button, kind_icon, mono, tip};
+use crate::views::kit::{
+    ICON_SM, brand_mark, button_danger, button_primary, card, card_title, empty_state, health_pill, icon, icon_button, kind_icon, mono, tip,
+};
 use crate::views::mark::{self, Motion};
 use crate::views::overview::reading;
 use crate::workspace::{Actions, Workspace};
@@ -50,12 +52,12 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
         )
         .child(health_pill(theme, resource.health, copy::health(resource.health)));
 
-    let mut readings_card = card(theme).flex_1().min_w(px(280.0)).child(card_heading(theme, copy::READINGS));
+    let mut readings_card = card(theme).flex_1().min_w(px(280.0)).child(card_title(theme, Icon::Cpu, copy::READINGS));
     for metric in &readings {
         readings_card = readings_card.child(reading(theme, metric));
     }
 
-    let mut details = card(theme).flex_1().min_w(px(280.0)).child(card_heading(theme, copy::DETAILS));
+    let mut details = card(theme).flex_1().min_w(px(280.0)).child(card_title(theme, Icon::Code, copy::DETAILS));
     for (label, value) in &resource.properties {
         details = details.child(fact(theme, label, value, cx));
     }
@@ -104,11 +106,11 @@ fn fact(theme: &Theme, label: &str, value: &str, cx: &mut Context<Workspace>) ->
 }
 
 fn actions_card(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Context<Workspace>) -> impl IntoElement {
-    let mut body = card(theme).child(card_heading(theme, copy::ACTIONS));
+    let mut body = card(theme).child(card_title(theme, Icon::Action, copy::ACTIONS));
     body = match &workspace.actions {
         Actions::Loading => body.child(div().text_color(theme.text_muted).child(copy::ACTIONS_LOADING)),
         Actions::Failed(error) => body.child(div().text_color(theme.danger).child(error.clone())),
-        Actions::Ready(actions) if actions.is_empty() => body.child(div().text_color(theme.text_muted).child(copy::ACTIONS_EMPTY)),
+        Actions::Ready(actions) if actions.is_empty() => body.child(empty_state(theme, Icon::Action, copy::ACTIONS_EMPTY)),
         Actions::Ready(actions) => {
             let mut row = div().flex().flex_wrap().gap(px(8.0));
             for spec in actions {

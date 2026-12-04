@@ -10,7 +10,7 @@ use crate::format;
 use crate::notifications::ChannelForm;
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
-use crate::views::kit::{ICON_MD, ICON_SM, brand_mark, button_primary, button_quiet, icon, pill, switch};
+use crate::views::kit::{ICON_MD, ICON_SM, brand_mark, button_primary, button_quiet, empty_state, icon, pill, switch};
 use crate::views::settings::{divider, row, segmented};
 use crate::workspace::Workspace;
 
@@ -27,7 +27,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     let now = workspace.snapshot.polled_at;
     let mut list = div().flex().flex_col();
     if state.channels.is_empty() && state.form.is_none() {
-        list = list.child(div().py(px(6.0)).text_sm().text_color(theme.text_muted).child(copy::CHANNELS_NONE));
+        list = list.child(empty_state(theme, Icon::Bell, copy::CHANNELS_NONE));
     }
     for channel in &state.channels {
         list = list.child(channel_row(theme, channel, now, cx));

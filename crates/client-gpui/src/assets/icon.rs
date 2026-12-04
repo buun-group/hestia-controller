@@ -133,6 +133,18 @@ pub enum Icon {
     FoldAll,
     /// Arrows parting, to unfold every group.
     UnfoldAll,
+    /// A git branch.
+    Branch,
+    /// A Windows machine: Phosphor's glyph, since Simple Icons has no Windows logo.
+    Windows,
+    /// A machine that reports in by itself (hestia-reporter).
+    Broadcast,
+    /// A key, for secret variables.
+    Key,
+    /// Start something running.
+    Start,
+    /// Stop something running.
+    Stop,
 }
 
 impl Icon {
@@ -205,6 +217,12 @@ impl Icon {
             Self::Pin => "icons/push-pin.svg",
             Self::FoldAll => "icons/arrows-in-line-vertical.svg",
             Self::UnfoldAll => "icons/arrows-out-line-vertical.svg",
+            Self::Branch => "icons/git-branch.svg",
+            Self::Windows => "icons/windows-logo.svg",
+            Self::Broadcast => "icons/broadcast.svg",
+            Self::Key => "icons/key.svg",
+            Self::Start => "icons/play.svg",
+            Self::Stop => "icons/stop.svg",
         }
     }
 }

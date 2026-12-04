@@ -9,7 +9,7 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::format;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, brand_mark, button_danger, button_primary, button_quiet, card, card_heading, icon, mono, pill};
+use crate::views::kit::{ICON_SM, brand_mark, button_danger, button_primary, button_quiet, card, card_heading, card_title, empty_state, icon, mono, pill};
 use crate::workspace::Workspace;
 
 /// A kind's logo on its connect button.
@@ -91,7 +91,7 @@ fn connect(theme: &Theme, cx: &mut Context<Workspace>) -> Div {
                 .on_click(cx.listener(move |this, _, _, cx| this.connect_agent(kind, cx))),
         );
     }
-    card(theme).child(card_heading(theme, copy::CONNECT_AGENT)).child(choices)
+    card(theme).child(card_title(theme, Icon::Agent, copy::CONNECT_AGENT)).child(choices)
 }
 
 /// The setup for the agent just made, with its token, shown this once.
@@ -99,7 +99,7 @@ fn setup(theme: &Theme, issued: &Issued, cx: &mut Context<Workspace>) -> Div {
     let snippet = crate::agents::snippet(issued.kind, &issued.made.endpoint, &issued.made.token);
     let (copy_icon, copy_label) = if issued.copied { (Icon::Check, copy::COPIED) } else { (Icon::Copy, copy::COPY_SETUP) };
     card(theme)
-        .child(card_heading(theme, copy::TOKEN_TITLE))
+        .child(card_title(theme, Icon::Key, copy::TOKEN_TITLE))
         .child(
             div()
                 .flex()
@@ -138,9 +138,9 @@ fn setup(theme: &Theme, issued: &Issued, cx: &mut Context<Workspace>) -> Div {
 
 /// The agents allowed in, each with Revoke.
 fn connected(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> Div {
-    let mut list = card(theme).child(card_heading(theme, copy::CONNECTED_AGENTS));
+    let mut list = card(theme).child(card_title(theme, Icon::Agent, copy::CONNECTED_AGENTS));
     if workspace.agents.list.is_empty() {
-        return list.child(div().text_color(theme.text_muted).child(copy::AGENTS_EMPTY));
+        return list.child(empty_state(theme, Icon::Agent, copy::AGENTS_EMPTY));
     }
     let now = workspace.snapshot.polled_at;
     for agent in &workspace.agents.list {
@@ -174,7 +174,7 @@ fn decided(workspace: &Workspace, theme: &Theme) -> Div {
     let mut list = card(theme)
         .child(div().flex().items_center().gap(px(8.0)).child(icon(Icon::History, ICON_SM, theme.text_muted)).child(card_heading(theme, copy::DECIDED)));
     if done.is_empty() {
-        return list.child(div().text_color(theme.text_muted).child(copy::ACTIVITY_EMPTY));
+        return list.child(empty_state(theme, Icon::History, copy::ACTIVITY_EMPTY));
     }
     let now = workspace.snapshot.polled_at;
     for approval in done {

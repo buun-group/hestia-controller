@@ -9,7 +9,7 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::format;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, button_primary, card, card_heading, gauge, gauge_ink, health_pill, icon, metric_label, mono};
+use crate::views::kit::{ICON_SM, button_primary, card, card_heading, card_title, empty_state, gauge, gauge_ink, health_pill, icon, metric_label, mono};
 use crate::views::sidebar::family_rank;
 use crate::workspace::Workspace;
 
@@ -63,9 +63,13 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
 
 /// What shows before any device is connected: what to do first.
 fn empty(theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
-    card(theme).gap(px(12.0)).child(card_heading(theme, copy::EMPTY_TITLE)).child(div().text_color(theme.text_secondary).child(copy::EMPTY_LEAD)).child(
-        div().flex().child(button_primary(theme, "empty-add-device", copy::EMPTY_ADD).on_click(cx.listener(|this, _, _, cx| this.select_connections(cx)))),
-    )
+    card(theme)
+        .gap(px(12.0))
+        .child(card_title(theme, Icon::Connection, copy::EMPTY_TITLE))
+        .child(div().text_color(theme.text_secondary).child(copy::EMPTY_LEAD))
+        .child(
+            div().flex().child(button_primary(theme, "empty-add-device", copy::EMPTY_ADD).on_click(cx.listener(|this, _, _, cx| this.select_connections(cx)))),
+        )
 }
 
 /// A summary tile: a label over a big number.
@@ -141,7 +145,7 @@ fn activity(workspace: &Workspace, theme: &Theme) -> impl IntoElement {
     let mut list = card(theme)
         .child(div().flex().items_center().gap(px(8.0)).child(icon(Icon::History, ICON_SM, theme.text_muted)).child(card_heading(theme, copy::ACTIVITY)));
     if workspace.audit.is_empty() {
-        return list.child(div().text_color(theme.text_muted).child(copy::ACTIVITY_EMPTY));
+        return list.child(empty_state(theme, Icon::History, copy::ACTIVITY_EMPTY));
     }
     let now = workspace.snapshot.polled_at;
     for entry in &workspace.audit {

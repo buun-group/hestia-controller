@@ -10,7 +10,8 @@ use crate::connections::{Form, Stage, shown_fingerprint};
 use crate::copy;
 use crate::theme::Theme;
 use crate::views::kit::{
-    ICON_SM, brand_mark, button_danger, button_primary, button_primary_busy, button_quiet, card, card_heading, health_pill, icon, mono, pill,
+    ICON_SM, adapter_glyph, brand_mark, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, health_pill, icon,
+    mono, pill,
 };
 
 use crate::views::saved;
@@ -86,12 +87,12 @@ fn choices(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) ->
                 .hover(move |style| style.bg(hover))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.text_primary)
-                .child(brand_mark(theme, adapter.brand.as_deref(), Icon::Add, ICON_LOGO, theme.text_secondary))
+                .child(brand_mark(theme, adapter.brand.as_deref(), adapter_glyph(&adapter.id), ICON_LOGO, theme.text_secondary))
                 .child(adapter.label.clone())
                 .on_click(cx.listener(move |this, _, _, cx| this.open_form(chosen.clone(), cx))),
         );
     }
-    card(theme).child(card_heading(theme, copy::ADD_DEVICE)).child(tiles)
+    card(theme).child(card_title(theme, Icon::Add, copy::ADD_DEVICE)).child(tiles)
 }
 
 pub(super) fn field(theme: &Theme, label: impl Into<SharedString>, input: impl IntoElement) -> Div {
@@ -107,7 +108,7 @@ pub(super) fn field(theme: &Theme, label: impl Into<SharedString>, input: impl I
 fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context<Workspace>) -> Div {
     let busy = matches!(form.stage, Stage::Testing | Stage::Adding);
     let mut body = card(theme)
-        .child(card_heading(theme, copy::ADD_DEVICE))
+        .child(card_title(theme, Icon::Add, copy::ADD_DEVICE))
         .child(
             div()
                 .flex()
@@ -115,7 +116,7 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
                 .gap(px(8.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.text_primary)
-                .child(brand_mark(theme, form.adapter.brand.as_deref(), Icon::Connection, ICON_LOGO, theme.text_secondary))
+                .child(brand_mark(theme, form.adapter.brand.as_deref(), adapter_glyph(&form.adapter.id), ICON_LOGO, theme.text_secondary))
                 .child(div().flex_1().child(form.adapter.label.clone()))
                 .when(copy::guide(&form.adapter.id).is_some(), |row| {
                     let adapter = form.adapter.id.clone();
@@ -178,9 +179,9 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
 /// Every connection, with its health from the latest poll.
 fn list(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> Div {
     let page = &workspace.connections;
-    let mut list = card(theme).child(card_heading(theme, copy::YOUR_CONNECTIONS));
+    let mut list = card(theme).child(card_title(theme, Icon::Connection, copy::YOUR_CONNECTIONS));
     if page.list.is_empty() {
-        return list.child(div().text_color(theme.text_muted).child(copy::CONNECTIONS_EMPTY));
+        return list.child(empty_state(theme, Icon::Connection, copy::CONNECTIONS_EMPTY));
     }
     for info in &page.list {
         let polled = workspace.snapshot.providers.iter().find(|provider| provider.info.id == info.id);

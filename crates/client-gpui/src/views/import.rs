@@ -8,12 +8,12 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::import::{Import, Stage};
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, button_danger, button_primary, button_quiet, card, card_heading, icon, mono, pill};
+use crate::views::kit::{ICON_SM, button_danger, button_primary, button_quiet, card, card_title, icon, mono, pill};
 use crate::workspace::Workspace;
 
 /// The card.
 pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> Div {
-    let mut body = card(theme).child(card_heading(theme, copy::IMPORT_TITLE));
+    let mut body = card(theme).child(card_title(theme, Icon::Import, copy::IMPORT_TITLE));
     let Some(import) = &workspace.import else {
         let path = workspace.connections.manifest_path.clone();
         return body.child(div().text_sm().text_color(theme.text_muted).child(copy::IMPORT_LEAD)).child(

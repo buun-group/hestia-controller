@@ -20,6 +20,7 @@ mod fleet;
 mod format;
 mod github;
 mod guide;
+mod highlight;
 mod history;
 mod import;
 mod input;

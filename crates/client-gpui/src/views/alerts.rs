@@ -8,7 +8,7 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::format;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_MD, ICON_SM, button_quiet, card, card_heading, icon, pill};
+use crate::views::kit::{ICON_MD, ICON_SM, button_quiet, card, card_title, empty_state, icon, pill};
 use crate::workspace::Workspace;
 
 /// The alerts page.
@@ -33,7 +33,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
             row.child(button_quiet(theme, "ack-all", copy::MARK_ALL_SEEN).on_click(cx.listener(|this, _, _, cx| this.ack_alerts(None, cx))))
         });
 
-    let mut now_card = card(theme).child(card_heading(theme, copy::ALERTS_OPEN));
+    let mut now_card = card(theme).child(card_title(theme, Icon::Warning, copy::ALERTS_OPEN));
     if open.is_empty() {
         now_card = now_card.child(
             div()
@@ -50,11 +50,11 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     }
 
     let resolved: Vec<&Alert> = workspace.alerts.log.iter().filter(|alert| alert.resolved_at.is_some()).collect();
-    let mut past = card(theme).child(card_heading(theme, copy::ALERTS_RESOLVED));
+    let mut past = card(theme).child(card_title(theme, Icon::CheckCircle, copy::ALERTS_RESOLVED));
     if let Some(problem) = &workspace.alerts.problem {
         past = past.child(div().text_sm().text_color(theme.danger).child(problem.clone()));
     } else if resolved.is_empty() {
-        past = past.child(div().text_sm().text_color(theme.text_muted).child(copy::ALERTS_RESOLVED_NONE));
+        past = past.child(empty_state(theme, Icon::CheckCircle, copy::ALERTS_RESOLVED_NONE));
     }
     for alert in resolved {
         past = past.child(row(theme, alert, now, cx));

@@ -1,13 +1,14 @@
 //! The setup guide dialog: one step at a time, with a row of dots for where you are, the command in a block with a
 //! Copy button, and Back and Next. Opened from the add form; the form stays behind it, filled in.
 
-use gpui::{Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{Context, Div, FontWeight, HighlightStyle, IntoElement, ParentElement, Styled, StyledText, div, prelude::*, px};
 
 use crate::assets::Icon;
 use crate::copy::{self, Code};
-use crate::theme::Theme;
+use crate::highlight;
+use crate::theme::{FONT_MONO, Theme};
 use crate::views::frame::Corners;
-use crate::views::kit::{ICON_SM, button_primary, button_quiet, icon, mono};
+use crate::views::kit::{ICON_SM, button_primary, button_quiet, icon};
 use crate::workspace::Workspace;
 
 /// The dialog's width.
@@ -149,6 +150,16 @@ fn block(theme: &Theme, code: &Code, cx: &mut Context<Workspace>) -> Div {
             div()
                 .px(px(12.0))
                 .py(px(10.0))
-                .children(code.text.lines().map(|line| mono(SharedString::from(line.to_owned())).text_xs().text_color(theme.text_primary))),
+                .font_family(FONT_MONO)
+                .text_xs()
+                .text_color(theme.text_primary)
+                .children(code.text.lines().map(|line| div().child(coloured(theme, line)))),
         )
+}
+
+/// One line of a command, each part in its colour.
+fn coloured(theme: &Theme, line: &'static str) -> StyledText {
+    let spans =
+        highlight::line(line).into_iter().map(|(range, token)| (range, HighlightStyle { color: Some(theme.syntax(token)), ..HighlightStyle::default() }));
+    StyledText::new(line).with_highlights(spans)
 }

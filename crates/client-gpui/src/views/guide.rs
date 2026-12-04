@@ -110,7 +110,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, corners: Corners, cx: &mut C
 
 /// A command in a block, with where to run it and a Copy button.
 fn block(theme: &Theme, code: &Code, cx: &mut Context<Workspace>) -> Div {
-    let text = code.text.to_owned();
+    // A closing newline, so the last line runs when pasted instead of waiting at the prompt to join the next paste.
+    let text = format!("{}\n", code.text);
     div()
         .flex()
         .flex_col()

@@ -19,6 +19,7 @@ Code here follows:
 |---|---|
 | `quick.rs` | The terminal lock (the reveal code before any terminal opens, checked and audited like a reveal) and quick commands, lines the terminal types in one click |
 | `linked.rs` | A Linux or Windows machine connection's own SSH login, offered as a terminal (`connection:<id>`) so its page opens one without a second login; read from the connection each time |
+| `monitor.rs` | Installs `hestia-reporter` on a login's machine over SSH and adds its reporter connection with a new key, sent on the script's standard input; a failed install takes the connection away; both audited |
 | `main.rs` | Starts everything: config, token, secrets key, providers, store, poller, API, graceful shutdown; `--forget-reveal-code` clears the reveal code and exits; with no `--config` it uses `paths.rs` |
 | `config.rs` | `config.toml`'s shape and its safety checks |
 | `registry.rs` | The only place that knows which adapters exist: builds them from `[providers]` and from the app's connections, and holds the live list |

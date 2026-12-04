@@ -6,6 +6,7 @@ mod channels;
 mod credentials;
 mod fleet;
 mod history;
+mod monitor;
 mod quick;
 mod saved;
 mod shells;

@@ -90,6 +90,9 @@ pub struct ReporterEndpoint {
     pub port: u16,
     /// The SHA-256 of the port's certificate, in hex, for the reporter to pin.
     pub fingerprint: String,
+    /// The address other machines reach the daemon at, from `[reporters] address`; none when it is not set.
+    #[serde(default)]
+    pub address: Option<String>,
 }
 
 /// What `hestia-reporter` sends to `POST /v1/report/{id}`, with the connection's key as the bearer token.

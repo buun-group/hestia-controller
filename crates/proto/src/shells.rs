@@ -88,6 +88,16 @@ pub struct ShellInfo {
 /// a terminal with the connection's key, and goes with the connection.
 pub const LINKED_SHELL: &str = "connection:";
 
+/// The answer to `POST /v1/shells/{id}/monitor`: the reporter connection made for the machine, and the end of what
+/// the install printed. It never carries the connection's key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonitorResponse {
+    /// The new reporter connection.
+    pub connection: crate::ConnectionInfo,
+    /// The last lines the install printed.
+    pub output: String,
+}
+
 /// The longest WSL distribution name a terminal opens into.
 pub const WSL_DISTRO_MAX: usize = 64;
 

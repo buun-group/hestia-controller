@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use hestia_core::{ActionId, ResourceId};
 use hestia_core::{TermOutput, TermReader, TermWriter};
 use hestia_proto::{ACTOR, ShellInfo, frame};
-use hestia_ssh::{Output, Size};
+use hestia_ssh::{Output, Size, Target};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -52,6 +52,24 @@ pub(crate) fn clamp(cols: u16, rows: u16) -> Size {
     Size { cols: cols.clamp(1, MAX_CELLS), rows: rows.clamp(1, MAX_CELLS) }
 }
 
+/// Login `id` and how to reach its machine: a machine connection's own login first, then a saved one.
+///
+/// # Errors
+/// When there is no such login, or its secret is gone.
+pub(crate) async fn login(state: &AppState, id: &str) -> Result<(ShellInfo, Target), ApiError> {
+    if let Some(found) = crate::linked::find(state, id).await? {
+        return Ok(found);
+    }
+    let (store, row_id) = (state.store.clone(), id.to_owned());
+    let info = blocking(move || hosts::get(&store, &row_id)).await?.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("there is no SSH login {id}.")))?;
+    let secret = state
+        .secrets
+        .get(&hosts::secret_id(id))
+        .ok_or_else(|| ApiError(StatusCode::CONFLICT, format!("{id} has no secret kept. Remove the login and add it again.")))?;
+    let target = shells::saved_target(&info, secret);
+    Ok((info, target))
+}
+
 /// Opens a terminal on login `id`.
 pub async fn open(
     State(state): State<AppState>,
@@ -65,20 +83,7 @@ pub async fn open(
         return Err(ApiError(StatusCode::UPGRADE_REQUIRED, format!("open a terminal with Upgrade: {}.", frame::PROTOCOL)));
     }
     crate::quick::admit(&state, &headers, &format!("login {id}")).await?;
-    // A machine connection's own login first, then a saved one.
-    let (info, target) = if let Some(found) = crate::linked::find(&state, &id).await? {
-        found
-    } else {
-        let (store, row_id) = (state.store.clone(), id.clone());
-        let info =
-            blocking(move || hosts::get(&store, &row_id)).await?.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("there is no SSH login {id}.")))?;
-        let secret = state
-            .secrets
-            .get(&hosts::secret_id(&id))
-            .ok_or_else(|| ApiError(StatusCode::CONFLICT, format!("{id} has no secret kept. Remove the login and add it again.")))?;
-        let target = shells::saved_target(&info, secret);
-        (info, target)
-    };
+    let (info, target) = login(&state, &id).await?;
     let size_cells = clamp(size.cols, size.rows);
     let shell = match size.wsl.as_deref() {
         Some(distro) if !hestia_proto::valid_distro(distro) => {

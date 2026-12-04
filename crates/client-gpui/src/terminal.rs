@@ -20,8 +20,11 @@ use crate::api::TerminalWriter;
 mod dock;
 mod input;
 mod link;
+mod monitor;
 mod quick;
+
 use crate::workspace::{Selection, Workspace};
+pub use monitor::{Install, InstallStage};
 
 /// Lines kept above the screen.
 const SCROLLBACK: usize = 10_000;
@@ -144,6 +147,8 @@ pub struct Terminals {
     pub form: Option<QuickForm>,
     /// Why the last quick command change failed.
     pub quick_error: Option<String>,
+    /// The Install monitoring card, while open over a terminal.
+    pub install: Option<Install>,
     next: u64,
 }
 

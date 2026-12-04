@@ -21,6 +21,7 @@ mod import;
 mod linked;
 mod manifest;
 mod mcp;
+mod monitor;
 mod notify;
 mod paths;
 mod poller;
@@ -140,7 +141,7 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
     let mcp_endpoint = format!("http://{}{}", config.api.bind, hestia_proto::routes::MCP);
     let count = registry.current().len();
     let reporter = match &config.reporters {
-        Some(reporters) => Some(std::sync::Arc::new(reporters::start(reporters.bind, store.clone(), secrets.clone()).await?)),
+        Some(reporters) => Some(std::sync::Arc::new(reporters::start(reporters.bind, reporters.address.clone(), store.clone(), secrets.clone()).await?)),
         None => None,
     };
     let state = api::AppState {

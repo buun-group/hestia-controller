@@ -10,7 +10,7 @@ mod docker;
 mod here;
 pub use here::read_here;
 pub use map::HOST;
-pub use probe::OUTPUT_LIMIT;
+pub use probe::{OUTPUT_LIMIT, WINDOWS_COMMAND};
 pub mod inbox;
 mod keyprint;
 mod kube;

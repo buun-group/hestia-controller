@@ -88,6 +88,7 @@ pub fn router(state: AppState) -> Router {
         .route(routes::CREDENTIALS, get(credentials::list).post(credentials::add))
         .route(routes::CREDENTIAL, delete(credentials::remove))
         .route(routes::TERMINAL, get(terminal::open))
+        .route(routes::SHELL_MONITOR, post(crate::monitor::install))
         .route(routes::TERMINAL_LOCK, get(crate::quick::lock_status).put(crate::quick::set_lock))
         .route(routes::QUICK, get(crate::quick::list).post(crate::quick::add))
         .route(routes::QUICK_ONE, delete(crate::quick::remove))

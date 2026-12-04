@@ -4,6 +4,29 @@
 pub const TERMINALS: &str = "Terminals";
 /// The button that opens a terminal on a machine.
 pub const OPEN_TERMINAL: &str = "Open terminal";
+/// The terminal's button, and its card's title, for installing the reporter on the machine.
+pub const INSTALL_MONITORING: &str = "Install monitoring";
+/// While the daemon installs.
+pub const INSTALLING: &str = "Installing. The download and first report can take a minute.";
+/// The card, when terminals are locked.
+pub const INSTALL_NEEDS_CODE: &str = "Terminals are locked. Enter your reveal code to install.";
+/// What the card says before the install, for machine `machine`.
+#[must_use]
+pub fn install_monitoring_body(machine: &str) -> String {
+    format!(
+        "Installs hestia-reporter on {machine} over this login. It downloads the newest release from GitHub, checks it against the release's checksums, and starts it with the user's session. A reporter connection is added with a new key that stays on the daemon. On Windows the login needs to be an administrator."
+    )
+}
+/// After the install, with the new connection's name and the install's last line.
+#[must_use]
+pub fn monitoring_installed(connection: &str, last: &str) -> String {
+    if last.is_empty() {
+        format!("Monitoring is on. Its readings show as {connection} within a minute.")
+    } else {
+        format!("Monitoring is on. Its readings show as {connection} within a minute. The install said: {last}")
+    }
+}
+
 /// The tooltip on a button that opens a Windows machine's terminal straight into WSL.
 pub const OPEN_IN_WSL_HINT: &str = "Opens the distribution's own shell over the machine's SSH login, in place of PowerShell";
 

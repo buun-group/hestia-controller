@@ -112,6 +112,8 @@ When the daemon cannot log in to the machine, `hestia-reporter` on the machine s
 
    It sends one report to check the daemon takes it, saves its settings (owner only, in `%LOCALAPPDATA%\Hestia`), and registers a task that starts it, without a window, at the user's logon. On Linux it registers a systemd user unit instead.
 
+With a saved SSH login to the machine, steps 2 to 4 are one button: open its terminal and press **Install monitoring** (the broadcast icon) in the terminal's header. The daemon makes the reporter connection with a new key and runs the install over that login, with the key on the script's standard input, so it never shows in a process list or reaches the window. The login needs to be an administrator on Windows. A failed install takes the connection away again, and both outcomes are in the audit log. The daemon finds its own address on the route to the machine; when that is not one the machine can reach, such as a daemon inside WSL with NAT, set it under `[reporters]` as `address = "192.168.1.10"`. While terminals are locked, the button asks for the reveal code.
+
 The machine shows by its name until the first report, and as silent when no report has come for a minute. `hestia-reporter once` sends one report and says how it went; `hestia-reporter uninstall` stops it and removes its settings.
 
 ## When it goes wrong

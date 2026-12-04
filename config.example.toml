@@ -21,6 +21,9 @@ token_env = "HESTIA_API_TOKEN"
 # for a reporter connection, with that connection's key. Leave it out to keep the daemon on loopback alone.
 # [reporters]
 # bind = "0.0.0.0:7421"
+# The address other machines reach this one at, for the terminal's Install monitoring button. Left out, the daemon
+# uses its own address on the route to each machine; set it when that is not reachable, such as inside WSL with NAT.
+# address = "192.168.1.10"
 
 [storage]
 # Where controllerd keeps hestia.db (the audit log and seven days of metric history) and any generated token.

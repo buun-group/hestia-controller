@@ -3,6 +3,7 @@
 //! grid measures itself as it lays out, and the terminal follows its size.
 
 mod grid;
+mod install;
 mod menu;
 mod panel;
 
@@ -74,6 +75,14 @@ fn header(session: &Session, theme: &Theme, place: Place, cx: &mut Context<Works
         .when(matches!(session.stage, Stage::Ended(_)), |row| {
             row.child(button_quiet(theme, ("reconnect", id), copy::RECONNECT).on_click(cx.listener(move |this, _, _, cx| this.reconnect_terminal(id, cx))))
         })
+        // A login's own terminal only: not a session it attaches to, nor a WSL distribution inside the machine.
+        .when(session.run.is_none() && session.wsl.is_none() && session.stage == Stage::Open, |row| {
+            row.child(
+                icon_button(theme, ("install", id), Icon::Broadcast)
+                    .tooltip(tip(copy::INSTALL_MONITORING))
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_install(id, cx))),
+            )
+        })
         .child(
             icon_button(theme, ("quick", id), Icon::Action)
                 .tooltip(tip(copy::QUICK_COMMANDS))
@@ -130,6 +139,18 @@ fn banner(theme: &Theme, why: &str) -> gpui::Div {
         .child(format!("{}: {why}", copy::TERMINAL_ENDED))
 }
 
+/// What opens over `session`'s grid: the quick command menu and the Install monitoring card, each fading in.
+fn overlays(workspace: &Workspace, theme: &Theme, session: &Session, still: bool, cx: &mut Context<Workspace>) -> Vec<gpui::AnyElement> {
+    let id = session.id;
+    [
+        menu::quick_menu(workspace, theme, id, cx).map(|menu| appear(menu, ("quick-menu", id), still)),
+        install::install_card(workspace, theme, session, cx).map(|card| appear(card, ("install-card", id), still)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 /// Terminal `id`, drawn at `place`; fills the pane it is given.
 pub fn render(workspace: &Workspace, theme: &Theme, id: u64, place: Place, window: &mut Window, cx: &mut Context<Workspace>) -> gpui::AnyElement {
     let Some(session) = workspace.terminal(id) else {
@@ -138,7 +159,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: u64, place: Place, windo
     let full = place == Place::Full;
     let header = header(session, theme, place, cx);
     let still = workspace.chrome.prefs.reduce_motion;
-    let menu = menu::quick_menu(workspace, theme, id, cx).map(|menu| appear(menu, ("quick-menu", id), still));
+    let menu = overlays(workspace, theme, session, still, cx);
     let focused = session.focus.is_focused(window);
     let frame = Frame::of(&session.term, theme, focused);
     let cell = grid::cell(window);

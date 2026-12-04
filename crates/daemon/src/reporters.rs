@@ -51,7 +51,7 @@ pub fn check_key(key: &str) -> Result<(), DaemonError> {
 ///
 /// # Errors
 /// When the port cannot be had or the certificate cannot be made.
-pub async fn start(bind: SocketAddr, store: Store, secrets: Secrets) -> Result<ReporterEndpoint, DaemonError> {
+pub async fn start(bind: SocketAddr, address: Option<String>, store: Store, secrets: Secrets) -> Result<ReporterEndpoint, DaemonError> {
     let (cert, key) = tls::identity(&secrets)?;
     let fingerprint = hestia_net::fingerprint(&cert);
     let tcp = tokio::net::TcpListener::bind(bind).await.map_err(|source| DaemonError::Listen { addr: bind, source })?;
@@ -64,7 +64,7 @@ pub async fn start(bind: SocketAddr, store: Store, secrets: Secrets) -> Result<R
         }
     });
     tracing::info!(addr = %bind, %fingerprint, "reporter port listening");
-    Ok(ReporterEndpoint { port, fingerprint })
+    Ok(ReporterEndpoint { port, fingerprint, address })
 }
 
 /// `POST /v1/report/{id}`: keeps the readings when the key is that reporter connection's.

@@ -34,7 +34,8 @@ pub use quick::{QUICK_COMMAND_MAX, QUICK_LABEL_MAX, QuickCommand, QuickRequest, 
 pub use saved::{ICON_MAX, IconRequest, REVEAL_CODE_MIN, RevealCodeRequest, RevealRequest, RevealResponse, RevealStatus, Saved, valid_icon};
 use serde::{Deserialize, Serialize};
 pub use shells::{
-    LINKED_SHELL, LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, WSL_DISTRO_MAX, frame, valid_distro,
+    LINKED_SHELL, LoginKind, MonitorResponse, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, WSL_DISTRO_MAX, frame,
+    valid_distro,
 };
 
 /// The API's routes. Paths with `{id}` take a URL-encoded [`ResourceId`].
@@ -96,6 +97,9 @@ pub mod routes {
     /// `101 Switching Protocols`, then carries [`super::frame`]s; or an error body when the login fails. On a Windows
     /// machine, query `wsl` names a WSL distribution to open in place of PowerShell ([`super::valid_distro`]).
     pub const TERMINAL: &str = "/v1/shells/{id}/terminal";
+    /// `POST`: installs `hestia-reporter` on login `{id}`'s machine over that login, and adds its reporter connection
+    /// with a new key the daemon keeps ([`super::MonitorResponse`]). Takes the reveal code while terminals are locked.
+    pub const SHELL_MONITOR: &str = "/v1/shells/{id}/monitor";
     /// `GET`: whether terminals ask for the reveal code, as [`super::TerminalLock`]; `PUT`: turns that on or off,
     /// from [`super::TerminalLockRequest`], with the code. While on, a terminal open carries the code in
     /// [`super::TERMINAL_CODE`], or is answered `423 Locked`.

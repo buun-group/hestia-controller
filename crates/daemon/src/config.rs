@@ -61,6 +61,10 @@ pub struct ApiConfig {
 pub struct ReportersConfig {
     /// Where the reporter port listens, such as `0.0.0.0:7421`. It answers only HTTPS, and only reports.
     pub bind: SocketAddr,
+    /// The address other machines reach this one at, such as `192.168.1.10` or `hestia.lan`, for installs the daemon
+    /// runs itself. Left out, the daemon uses its own address on the route to each machine.
+    #[serde(default)]
+    pub address: Option<String>,
 }
 
 /// The `[storage]` table.

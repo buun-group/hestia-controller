@@ -29,6 +29,7 @@ impl Default for Terminals {
             group: None,
             form: None,
             quick_error: None,
+            install: None,
             next: 0,
         }
     }

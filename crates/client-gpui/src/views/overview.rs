@@ -10,7 +10,8 @@ use crate::copy;
 use crate::format;
 use crate::theme::Theme;
 use crate::views::kit::{
-    ICON_SM, button_primary, card, card_heading, card_title, empty_state, gauge, gauge_ink, health_pill, icon, metric_label, mono, skeleton, skeleton_lines,
+    ICON_SM, appear, button_primary, card, card_heading, card_title, empty_state, gauge, gauge_ink, health_pill, icon, metric_label, mono, skeleton,
+    skeleton_lines,
 };
 use crate::views::sidebar::family_rank;
 use crate::workspace::Workspace;
@@ -39,7 +40,10 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     ordered.sort_by_key(|provider| family_rank(provider.info.kind));
     let mut cards = div().flex().flex_wrap().gap(px(16.0));
     for provider in ordered {
-        cards = cards.child(provider_card(theme, provider, workspace.chrome.prefs.reduce_motion, cx));
+        let still = workspace.chrome.prefs.reduce_motion;
+        let card = provider_card(theme, provider, still, cx);
+        // Each card fades in once, as it takes over from the skeletons.
+        cards = cards.child(appear(card, gpui::ElementId::Name(format!("provider-in-{}", provider.info.id).into()), still));
     }
 
     div()
@@ -104,7 +108,7 @@ fn tile(theme: &Theme, waiting: Option<bool>, label: &'static str, value: usize,
 }
 
 /// One provider: its name and health, and the readings of its top-level resource.
-fn provider_card(theme: &Theme, provider: &ProviderSnapshot, still: bool, cx: &mut Context<Workspace>) -> impl IntoElement {
+fn provider_card(theme: &Theme, provider: &ProviderSnapshot, still: bool, cx: &mut Context<Workspace>) -> gpui::Stateful<Div> {
     let top = provider.resources.iter().find(|resource| resource.parent.is_none());
     let headline: Vec<&Metric> =
         top.map(|top| provider.metrics.iter().filter(|metric| metric.resource == top.id).take(HEADLINE_READINGS).collect()).unwrap_or_default();

@@ -77,6 +77,12 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Puts the panel back to its default height, for a double click on its edge.
+    pub fn reset_panel_height(&mut self, cx: &mut Context<Self>) {
+        self.terminals.height = PANEL_HEIGHT;
+        cx.notify();
+    }
+
     /// Ends the drag.
     pub fn end_panel_resize(&mut self, cx: &mut Context<Self>) {
         self.terminals.resizing = false;

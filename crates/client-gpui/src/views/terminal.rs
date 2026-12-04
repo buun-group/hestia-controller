@@ -4,6 +4,9 @@
 
 mod grid;
 mod menu;
+mod panel;
+
+pub use panel::panel;
 
 use gpui::{
     Context, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, ScrollEvent, Styled, Window, canvas, div,
@@ -15,14 +18,10 @@ use crate::copy;
 use crate::keys;
 use crate::terminal::{Session, Stage};
 use crate::theme::{FONT_MONO, Theme};
-use crate::views::kit::{ICON_SM, button_quiet, icon_button, pill, tip};
+use crate::views::kit::{ICON_SM, appear, button_quiet, icon_button, pill, tip};
 use crate::workspace::Workspace;
 use grid::Frame;
 
-/// The folded panel's bar height.
-const PANEL_BAR: f32 = 38.0;
-/// The panel's drag edge.
-const PANEL_EDGE: f32 = 5.0;
 /// The gap between the grid and its well's edge.
 const WELL_PAD: f32 = 10.0;
 /// The keys that copy and paste, with Ctrl and Shift held.
@@ -41,7 +40,7 @@ pub enum Place {
 }
 
 /// Where a terminal stands, in words and colours.
-fn stage_pill(session: &Session, theme: &Theme) -> gpui::Div {
+pub(super) fn stage_pill(session: &Session, theme: &Theme) -> gpui::Div {
     let shell = &session.shell;
     let (words, ink, wash) = match &session.stage {
         Stage::Waiting | Stage::Opening => (copy::TERMINAL_OPENING.to_owned(), theme.text_muted, theme.alpha_6),
@@ -53,7 +52,7 @@ fn stage_pill(session: &Session, theme: &Theme) -> gpui::Div {
 }
 
 /// The terminal's name: the title the shell set, else the login's.
-fn name(session: &Session) -> String {
+pub(super) fn name(session: &Session) -> String {
     session.title.clone().filter(|title| !title.is_empty()).unwrap_or_else(|| session.shell.label.clone())
 }
 
@@ -135,7 +134,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: u64, place: Place, windo
     };
     let full = place == Place::Full;
     let header = header(session, theme, place, cx);
-    let menu = menu::quick_menu(workspace, theme, id, cx);
+    let still = workspace.chrome.prefs.reduce_motion;
+    let menu = menu::quick_menu(workspace, theme, id, cx).map(|menu| appear(menu, ("quick-menu", id), still));
     let focused = session.focus.is_focused(window);
     let frame = Frame::of(&session.term, theme, focused);
     let cell = grid::cell(window);
@@ -153,7 +153,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: u64, place: Place, windo
         _ => None,
     };
     let locked = match &session.stage {
-        Stage::Locked(why) => Some(menu::lock_card(theme, session, why.as_deref(), cx)),
+        Stage::Locked(why) => Some(appear(menu::lock_card(theme, session, why.as_deref(), cx), ("locked", id), still)),
         _ => None,
     };
     let well = div()
@@ -231,54 +231,4 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: u64, place: Place, windo
         .map(|page| if let Some(locked) = locked { page.child(locked) } else { page.child(well) })
         .when(place == Place::Page, |page| page.child(div().px(px(4.0)).text_xs().text_color(theme.text_muted).child(copy::TERMINAL_KEYS)))
         .into_any_element()
-}
-
-/// The panel at the foot of the window: its drag edge over the terminal, or the folded bar.
-pub fn panel(workspace: &Workspace, theme: &Theme, id: u64, window: &mut Window, cx: &mut Context<Workspace>) -> Option<gpui::AnyElement> {
-    let session = workspace.terminal(id)?;
-    let terminals = &workspace.terminals;
-    if terminals.collapsed {
-        let hover = theme.alpha_4;
-        let bar = div()
-            .id("panel-bar")
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(10.0))
-            .h(px(PANEL_BAR))
-            .px(px(14.0))
-            .border_t_1()
-            .border_color(theme.border_faint)
-            .bg(theme.surface_body)
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
-            .child(crate::views::saved::chosen_mark(theme, session.shell.icon.as_deref(), None, Icon::Terminal, ICON_SM, theme.text_secondary))
-            .child(div().flex_1().min_w_0().truncate().text_sm().text_color(theme.text_primary).child(name(session)))
-            .child(stage_pill(session, theme))
-            .child(icon_button(theme, "panel-open", Icon::CaretUp).tooltip(tip(copy::EXPAND_PANEL)))
-            .on_click(cx.listener(|this, _, window, cx| this.toggle_panel(window, cx)));
-        return Some(bar.into_any_element());
-    }
-    let edge_hover = theme.alpha_6;
-    let edge = div()
-        .id("panel-edge")
-        .flex_none()
-        .h(px(PANEL_EDGE))
-        .w_full()
-        .border_t_1()
-        .border_color(theme.border_faint)
-        .cursor_row_resize()
-        .hover(move |style| style.bg(edge_hover))
-        .tooltip(tip(copy::DRAG_PANEL))
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| this.start_panel_resize(cx)));
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .h(px(terminals.height))
-            .child(edge)
-            .child(div().flex_1().min_h_0().child(render(workspace, theme, id, Place::Panel, window, cx)))
-            .into_any_element(),
-    )
 }

@@ -193,6 +193,7 @@ pnpm demo       # the daemon and the window against a simulated lab
 | Command | What it does |
 |---|---|
 | `pnpm dev` | The daemon and the window together, with only the devices you connect |
+| `pnpm dev:watch` | The same, rebuilt and restarted each time you save a file under `crates/` (a build that fails keeps the last one running) |
 | `pnpm demo` | The same against a simulated UniFi gateway, Synology NAS and Proxmox host (`config.demo.toml`) |
 | `pnpm dev:daemon` | Only `controllerd` |
 | `pnpm dev:client` | Only the window (point it elsewhere with `HESTIA_URL` and `HESTIA_API_TOKEN`) |

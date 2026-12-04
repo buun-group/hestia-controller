@@ -35,8 +35,8 @@ pub const WINDOWS_SCRIPT: &str = r"$ErrorActionPreference = 'SilentlyContinue'; 
 '@@df'; 'Filesystem 1-blocks Used Available Capacity Mounted'; Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { '{0} {1} {2} {3} 0% {0}\' -f $_.DeviceID, $_.Size, ($_.Size - $_.FreeSpace), $_.FreeSpace }
 '@@net'; 'Inter-|'; ' face |'; Get-NetAdapterStatistics | ForEach-Object { '{0}: {1} 0 0 0 0 0 0 0 {2} 0 0 0 0 0 0 0' -f $_.Name, $_.ReceivedBytes, $_.SentBytes }
 '@@gpu'; if (Get-Command nvidia-smi) { nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits }
-'@@docker'; if (Get-Command docker) { docker stats --no-stream --format '{{json .}}' }
-'@@started'; if (Get-Command docker) { $ids = docker ps -q; if ($ids) { docker inspect --format '{{.Name}} {{.State.StartedAt}}' $ids } }
+'@@docker'; $w = $false; $d = $null; if (Get-Command docker) { $d = docker stats --no-stream --format '{{json .}}'; if ($LASTEXITCODE -ne 0) { $d = $null } }; if (-not $d -and (Get-Command wsl.exe)) { $null = wsl.exe --list --running --quiet; if ($LASTEXITCODE -eq 0) { $w = $true; $d = wsl.exe -e docker stats --no-stream --format '{{json .}}' } }; $d
+'@@started'; if ($w) { $ids = wsl.exe -e docker ps -q; if ($ids) { wsl.exe -e docker inspect --format '{{.Name}} {{.State.StartedAt}}' $ids } } elseif (Get-Command docker) { $ids = docker ps -q; if ($ids) { docker inspect --format '{{.Name}} {{.State.StartedAt}}' $ids } }
 '@@wsl'; if (Get-Command wsl.exe) { $env:WSL_UTF8 = '1'; wsl.exe --list --verbose }
 '@@end'
 

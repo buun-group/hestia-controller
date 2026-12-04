@@ -88,6 +88,8 @@ a newer release is out.
 | Kubernetes and k3s | Nodes, namespaces, workloads, troubled pods, running jobs and runner pods with their CPU and memory; restart, stop, start, cordon; server-side apply |
 | GitHub runners | Self-hosted runners for an organisation or repository: online, offline, busy; remove a dead one |
 | Linux machines | The daemon's own machine, or one over SSH: CPU, memory, disks, temperature, NVIDIA GPUs and Docker containers, so a CI box shows its runners working |
+| Windows machines | Over Windows' own OpenSSH server, nothing installed: CPU, memory, drives, NVIDIA GPUs, Docker Desktop containers and WSL distributions |
+| Through SSH | Reach a device only one machine can see, such as k3s inside WSL, through that machine's saved SSH login; its certificate is still pinned |
 | One model | Every device maps onto resources, metrics and actions, so a new adapter never needs a UI change |
 | Readings | Live CPU, memory, traffic and health, with seven days of history kept by the daemon |
 
@@ -210,7 +212,7 @@ side. The first build takes a few minutes; later ones take seconds.
 | [`crates/client-gpui`](crates/client-gpui) | `hestia`: the GPUI window |
 | [`crates/net`](crates/net) | The HTTPS client adapters share, with the certificate pinned inside the handshake |
 | [`crates/ssh`](crates/ssh) | The daemon's SSH client, host key pinned |
-| `crates/provider-*` | One crate per adapter: UniFi, Proxmox, Kubernetes, GitHub, Linux machines, and the mock lab |
+| `crates/provider-*` | One crate per adapter: UniFi, Proxmox, Kubernetes, GitHub, Linux and Windows machines, and the mock lab |
 | [`deploy`](deploy/README.md) | Running `controllerd` as a service by hand |
 | [`packaging`](packaging/README.md) | The installers: `Packager.toml` inputs, the systemd unit, the RPM's desktop entry |
 | [`docs`](docs) | Security, agents, manifests, troubleshooting |
@@ -290,6 +292,7 @@ More in [docs/troubleshooting.md](docs/troubleshooting.md).
 | [docs/agents.md](docs/agents.md) | Connecting Claude over MCP, the tools, approvals, agent tokens |
 | [docs/compute-agents.md](docs/compute-agents.md) | Claude sub-agents on your other machines: setup, tools, limits |
 | [docs/manifests.md](docs/manifests.md) | Setting things up in bulk from YAML |
+| [docs/windows.md](docs/windows.md) | Watching a Windows machine, and a k3s inside its WSL, over SSH |
 | [homelab-controller-brief.md](homelab-controller-brief.md) | The project brief: goals, reference environment, phases |
 | [CLAUDE.md](CLAUDE.md) | Rules for working in this repository |
 

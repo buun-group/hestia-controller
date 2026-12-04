@@ -50,7 +50,15 @@ pub fn network_rates(now: &Reading, then: Option<&Reading>) -> Option<(f64, f64)
     (seconds > 0.0).then(|| (delta(now.network.0, then.network.0) / seconds, delta(now.network.1, then.network.1) / seconds))
 }
 
-fn resource(provider: &str, local: &str, parent: Option<&str>, kind: ResourceKind, name: &str, health: Health, facts: Vec<(&str, String)>) -> Resource {
+pub(crate) fn resource(
+    provider: &str,
+    local: &str,
+    parent: Option<&str>,
+    kind: ResourceKind,
+    name: &str,
+    health: Health,
+    facts: Vec<(&str, String)>,
+) -> Resource {
     Resource {
         id: ResourceId::new(provider, local),
         parent: parent.map(|parent| ResourceId::new(provider, parent)),
@@ -90,7 +98,15 @@ pub fn resources(provider: &str, reading: &Reading) -> Vec<Resource> {
         ("CPU threads", reading.cpus.to_string()),
         ("GPU", gpus.join(", ")),
         ("Up", span(reading.uptime)),
-        ("Load", format!("{:.2} {:.2} {:.2}", reading.load.0, reading.load.1, reading.load.2)),
+        // Windows has no load average.
+        (
+            "Load",
+            if reading.distro == crate::windows::WINDOWS_BRAND {
+                String::new()
+            } else {
+                format!("{:.2} {:.2} {:.2}", reading.load.0, reading.load.1, reading.load.2)
+            },
+        ),
         ("Containers", if reading.containers.is_empty() { String::new() } else { reading.containers.len().to_string() }),
     ];
     let mut machine = resource(provider, HOST, None, ResourceKind::Host, name, Health::Healthy, facts);
@@ -147,6 +163,7 @@ pub fn resources(provider: &str, reading: &Reading) -> Vec<Resource> {
         }
         out.push(row);
     }
+    out.extend(crate::windows::resources(provider, reading));
     out
 }
 
@@ -158,6 +175,7 @@ pub fn distro_brand(distro: &str) -> &'static str {
         "arch" | "archarm" => "archlinux",
         "alpine" => "alpinelinux",
         "raspbian" => "raspberrypi",
+        "windows" => crate::windows::WINDOWS_BRAND,
         _ => LINUX_BRAND,
     }
 }

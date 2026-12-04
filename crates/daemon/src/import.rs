@@ -199,6 +199,7 @@ fn plan_connection(connection: &Connection, known: &[ConnectionInfo], who: &Who<
         account: connection.account.clone(),
         secret,
         fingerprint,
+        via: None,
     };
     Planned { step: step(StepKind::Connection, target, false, StepOutcome::Planned, "Will test it, then add it."), work: Work::Connect(request) }
 }

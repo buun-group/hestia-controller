@@ -35,3 +35,5 @@ Code here follows:
 | `docker.rs` | Sandboxes on the machine: Docker containers Hestia starts for one piece of work (a Claude agent) and removes after. Each command is a script on `sh -s` standard input, so secrets never reach a command line |
 | `map.rs` | A reading, and the one before it, into resources and metrics. Pure |
 | `keyprint.rs` | Host key fingerprints between OpenSSH's `SHA256:` base64 and Hestia's hex |
+| `windows.rs` | What only a Windows machine has: its WSL distributions, read from `wsl.exe --list --verbose`, as the machine's children. The Windows script itself is in `probe.rs`, printing the Linux shapes so `parse.rs` reads both |
+| `windows.txt` | A recorded Windows run, names changed: 32 threads, three drives, one GPU, Docker Desktop containers, two WSL distributions |

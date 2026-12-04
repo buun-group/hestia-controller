@@ -19,5 +19,31 @@ echo @@started; ids=$(timeout 8 docker ps -q 2>/dev/null); [ -n "$ids" ] && time
 echo @@end
 "#;
 
+/// The command that reads [`WINDOWS_SCRIPT`] from standard input on Windows, through OpenSSH's default shell.
+pub const WINDOWS_COMMAND: &str = "powershell -NoProfile -NonInteractive -Command -";
+
+/// The same readings on Windows, from Windows PowerShell 5.1 (built in), printed in the Linux script's shapes so one
+/// parser reads both: the CPU line carries idle and total 100 ns ticks, memory comes as `/proc/meminfo` lines, drives
+/// as `df` rows, adapters as `/proc/net/dev` rows. `@@wsl` lists the WSL distributions. Each statement sits on one line
+/// and the script ends with a blank line, which `-Command -` needs to run the last one.
+pub const WINDOWS_SCRIPT: &str = r"$ErrorActionPreference = 'SilentlyContinue'; $ProgressPreference = 'SilentlyContinue'; $os = Get-CimInstance Win32_OperatingSystem
+'@@host'; $env:COMPUTERNAME; $os.Caption; $os.Version; 'windows'
+'@@cpus'; $env:NUMBER_OF_PROCESSORS
+'@@stat'; $p = Get-CimInstance Win32_PerfRawData_PerfOS_Processor | Where-Object Name -eq '_Total'; if ($p) { 'cpu {0} 0 0 {1} 0 0 0 0' -f ($p.Timestamp_Sys100NS - $p.PercentProcessorTime), $p.PercentProcessorTime }
+'@@mem'; 'MemTotal: {0} kB' -f $os.TotalVisibleMemorySize; 'MemAvailable: {0} kB' -f $os.FreePhysicalMemory; 'SwapTotal: {0} kB' -f $os.SizeStoredInPagingFiles; 'SwapFree: {0} kB' -f $os.FreeSpaceInPagingFiles
+'@@uptime'; [int]((Get-Date) - $os.LastBootUpTime).TotalSeconds
+'@@df'; 'Filesystem 1-blocks Used Available Capacity Mounted'; Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { '{0} {1} {2} {3} 0% {0}\' -f $_.DeviceID, $_.Size, ($_.Size - $_.FreeSpace), $_.FreeSpace }
+'@@net'; 'Inter-|'; ' face |'; Get-NetAdapterStatistics | ForEach-Object { '{0}: {1} 0 0 0 0 0 0 0 {2} 0 0 0 0 0 0 0' -f $_.Name, $_.ReceivedBytes, $_.SentBytes }
+'@@gpu'; if (Get-Command nvidia-smi) { nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits }
+'@@docker'; if (Get-Command docker) { docker stats --no-stream --format '{{json .}}' }
+'@@started'; if (Get-Command docker) { $ids = docker ps -q; if ($ids) { docker inspect --format '{{.Name}} {{.State.StartedAt}}' $ids } }
+'@@wsl'; if (Get-Command wsl.exe) { $env:WSL_UTF8 = '1'; wsl.exe --list --verbose }
+'@@end'
+
+";
+
+/// How long the Windows script may run: PowerShell starts slowly and `docker stats` waits a moment.
+pub const WINDOWS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
+
 /// The most the script's output may be, in bytes: a machine with hundreds of containers still fits.
 pub const OUTPUT_LIMIT: usize = 512 * 1024;

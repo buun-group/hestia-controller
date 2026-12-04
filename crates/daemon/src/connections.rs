@@ -11,13 +11,14 @@ use axum::http::StatusCode;
 use hestia_core::Provider;
 use hestia_net::{Pin, Trust};
 use hestia_proto::{AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, TestResponse, TrustRequest};
+use hestia_ssh::Target;
 
 use crate::api::{ApiError, AppState, blocking};
 use crate::error::DaemonError;
 use crate::registry::{self, Device};
 use crate::secrets::Secrets;
 use crate::store::Store;
-use crate::{icons, poller, saved};
+use crate::{hosts, icons, poller, saved, shells};
 
 /// How long a test may take before it is reported as unreachable.
 const TEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -42,14 +43,15 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<ConnectionsRespo
 }
 
 /// `POST /v1/connections/test`: connects with the certificate given, or learns the one the device shows.
-pub async fn test(Json(request): Json<ConnectionRequest>) -> Result<Json<TestResponse>, ApiError> {
+pub async fn test(State(state): State<AppState>, Json(request): Json<ConnectionRequest>) -> Result<Json<TestResponse>, ApiError> {
     check(&request)?;
     let pin = match request.fingerprint.as_deref() {
         Some(text) => Pin::Exactly(fingerprint(text)?),
         None => Pin::Learn,
     };
     // A test runs under its label, so its errors name the device the owner typed; it is never kept.
-    let (_, answer) = probe(&request, request.label.trim(), pin).await?;
+    let through = resolve(&state, &request).await?;
+    let (_, answer) = probe(&request, request.label.trim(), pin, through).await?;
     Ok(Json(answer))
 }
 
@@ -76,7 +78,8 @@ pub async fn create(state: &AppState, request: &ConnectionRequest) -> Result<Con
     let taken: Vec<String> = state.providers.current().iter().map(|provider| provider.info().id).collect();
     let saved_ids = blocking(move || saved::list(&store)).await?.into_iter().map(|info| info.id);
     let id = unique_id(&request.label, &request.adapter, &taken.into_iter().chain(saved_ids).collect::<Vec<_>>());
-    let (provider, _) = probe(request, &id, pinned.clone().map_or(Pin::Learn, Pin::Exactly)).await?;
+    let through = resolve(state, request).await?;
+    let (provider, _) = probe(request, &id, pinned.clone().map_or(Pin::Learn, Pin::Exactly), through).await?;
 
     let info = ConnectionInfo {
         id: id.clone(),
@@ -88,6 +91,7 @@ pub async fn create(state: &AppState, request: &ConnectionRequest) -> Result<Con
         source: ConnectionSource::App,
         created_at: poller::now_ms(),
         icon: None,
+        via: via(request),
     };
     let (store, secrets, row, key) = (state.store.clone(), state.secrets.clone(), info.clone(), request.secret.trim().to_owned());
     blocking(move || {
@@ -115,8 +119,10 @@ pub async fn trust(State(state): State<AppState>, Path(id): Path<String>, Json(r
         account: info.account.clone(),
         secret,
         fingerprint: Some(pinned.clone()),
+        via: info.via.clone(),
     };
-    let (provider, _) = probe(&replay, &id, Pin::Exactly(pinned.clone())).await?;
+    let through = resolve(&state, &replay).await?;
+    let (provider, _) = probe(&replay, &id, Pin::Exactly(pinned.clone()), through).await?;
     let (store, row_id, row_fingerprint) = (state.store.clone(), id.clone(), pinned.clone());
     blocking(move || saved::set_fingerprint(&store, &row_id, &row_fingerprint)).await?;
     state.providers.put(provider);
@@ -169,7 +175,7 @@ pub fn restore(store: &Store, secrets: &Secrets, taken: &[String]) -> Result<Vec
             secret: &secret,
             trust: Trust::new(pin),
         };
-        match registry::connect(device) {
+        match route(store, secrets, info.via.as_deref()).and_then(|through| registry::connect_through(device, through)) {
             Ok(provider) => providers.push(provider),
             Err(error) => tracing::warn!(id = %info.id, %error, "connection skipped"),
         }
@@ -184,8 +190,33 @@ async fn find_saved(state: &AppState, id: &str) -> Result<ConnectionInfo, ApiErr
         .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("there is no connection {id} added in the app. One from config.toml is changed there.")))
 }
 
+/// The SSH login a request goes through, if it names one.
+fn via(request: &ConnectionRequest) -> Option<String> {
+    request.via.as_deref().map(str::trim).filter(|via| !via.is_empty()).map(str::to_owned)
+}
+
+/// The machine to tunnel through for saved login `via`, with its kept secret.
+///
+/// # Errors
+/// When there is no such login or its secret is gone.
+fn route(store: &Store, secrets: &Secrets, via: Option<&str>) -> Result<Option<Target>, DaemonError> {
+    let Some(via) = via else { return Ok(None) };
+    let info =
+        hosts::get(store, via)?.ok_or_else(|| DaemonError::Invalid(format!("there is no SSH login {via} to go through. Add it in Connections, SSH.")))?;
+    let secret = secrets
+        .get(&hosts::secret_id(via))
+        .ok_or_else(|| DaemonError::Invalid(format!("the SSH login {via} has no secret kept. Remove it and add it again.")))?;
+    Ok(Some(shells::saved_target(&info, secret)))
+}
+
+/// [`route`] for a request, off the async threads.
+async fn resolve(state: &AppState, request: &ConnectionRequest) -> Result<Option<Target>, ApiError> {
+    let (store, secrets, via) = (state.store.clone(), state.secrets.clone(), via(request));
+    blocking(move || route(&store, &secrets, via.as_deref())).await
+}
+
 /// Connects and reads the whole inventory once, answering the provider and what was found.
-async fn probe(request: &ConnectionRequest, id: &str, pin: Pin) -> Result<(Arc<dyn Provider>, TestResponse), ApiError> {
+async fn probe(request: &ConnectionRequest, id: &str, pin: Pin, through: Option<Target>) -> Result<(Arc<dyn Provider>, TestResponse), ApiError> {
     let trust = Trust::new(pin);
     let device = Device {
         id,
@@ -196,7 +227,7 @@ async fn probe(request: &ConnectionRequest, id: &str, pin: Pin) -> Result<(Arc<d
         secret: &request.secret,
         trust: Arc::clone(&trust),
     };
-    let provider = registry::connect(device).map_err(|error| ApiError(StatusCode::BAD_REQUEST, error.to_string()))?;
+    let provider = registry::connect_through(device, through).map_err(|error| ApiError(StatusCode::BAD_REQUEST, error.to_string()))?;
     let found = tokio::time::timeout(TEST_TIMEOUT, provider.inventory())
         .await
         .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, format!("the device did not answer within {} seconds.", TEST_TIMEOUT.as_secs())))?

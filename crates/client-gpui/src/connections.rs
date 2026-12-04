@@ -41,6 +41,8 @@ pub struct Form {
     pub stage: Stage,
     /// The last thing that went wrong.
     pub error: Option<String>,
+    /// The saved SSH login to reach the device through; none to connect straight to it.
+    pub via: Option<String>,
 }
 
 /// The connections page's state.
@@ -108,7 +110,7 @@ impl Workspace {
         let url = cx.new(|cx| TextInput::new(adapter.url_example.clone(), false, cx));
         let account = cx.new(|cx| TextInput::new(adapter.account_example.clone().unwrap_or_default(), false, cx));
         let secret = cx.new(|cx| TextInput::new(crate::copy::SECRET_PLACEHOLDER, true, cx));
-        self.connections.form = Some(Form { adapter, name, url, account, secret, stage: Stage::Editing, error: None });
+        self.connections.form = Some(Form { adapter, name, url, account, secret, stage: Stage::Editing, error: None, via: None });
         cx.notify();
     }
 
@@ -132,7 +134,17 @@ impl Workspace {
             account: (form.adapter.account.is_some() && !account.is_empty()).then_some(account),
             secret: form.secret.read(cx).text().to_owned(),
             fingerprint,
+            via: form.via.clone(),
         })
+    }
+
+    /// Picks the SSH login the form's device is reached through; none for straight to it. A new route needs a new test.
+    pub fn choose_through(&mut self, via: Option<String>, cx: &mut Context<Self>) {
+        if let Some(form) = self.connections.form.as_mut() {
+            form.via = via;
+            form.stage = Stage::Editing;
+        }
+        cx.notify();
     }
 
     /// Asks the daemon to try the form's connection, learning the device's certificate.

@@ -12,7 +12,7 @@ use crate::store::{Store, from_sql_ms, to_sql_ms};
 /// When the read fails.
 pub fn list(store: &Store) -> Result<Vec<ConnectionInfo>, DaemonError> {
     let connection = store.lock();
-    let mut statement = connection.prepare("SELECT id, adapter, label, url, account, fingerprint, created_at FROM connection ORDER BY created_at, id")?;
+    let mut statement = connection.prepare("SELECT id, adapter, label, url, account, fingerprint, created_at, via FROM connection ORDER BY created_at, id")?;
     let rows = statement.query_map([], row)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
@@ -23,7 +23,7 @@ pub fn list(store: &Store) -> Result<Vec<ConnectionInfo>, DaemonError> {
 /// When the read fails.
 pub fn get(store: &Store, id: &str) -> Result<Option<ConnectionInfo>, DaemonError> {
     let connection = store.lock();
-    Ok(connection.query_row("SELECT id, adapter, label, url, account, fingerprint, created_at FROM connection WHERE id = ?1", [id], row).optional()?)
+    Ok(connection.query_row("SELECT id, adapter, label, url, account, fingerprint, created_at, via FROM connection WHERE id = ?1", [id], row).optional()?)
 }
 
 /// Keeps a new connection.
@@ -32,8 +32,8 @@ pub fn get(store: &Store, id: &str) -> Result<Option<ConnectionInfo>, DaemonErro
 /// When the write fails, such as when the id is taken.
 pub fn insert(store: &Store, info: &ConnectionInfo) -> Result<(), DaemonError> {
     store.lock().execute(
-        "INSERT INTO connection (id, adapter, label, url, account, fingerprint, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![info.id, info.adapter, info.label, info.url, info.account, info.fingerprint, to_sql_ms(info.created_at)],
+        "INSERT INTO connection (id, adapter, label, url, account, fingerprint, created_at, via) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![info.id, info.adapter, info.label, info.url, info.account, info.fingerprint, to_sql_ms(info.created_at), info.via],
     )?;
     Ok(())
 }
@@ -66,6 +66,7 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionInfo> {
         source: ConnectionSource::App,
         created_at: from_sql_ms(row.get(6)?),
         icon: None,
+        via: row.get(7)?,
     })
 }
 
@@ -86,6 +87,7 @@ mod tests {
             source: ConnectionSource::App,
             created_at: 1,
             icon: None,
+            via: None,
         };
         insert(&store, &info)?;
         assert!(insert(&store, &info).is_err());

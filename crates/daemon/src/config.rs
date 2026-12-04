@@ -163,6 +163,7 @@ impl Config {
                 source: hestia_proto::ConnectionSource::Config,
                 created_at: 0,
                 icon: None,
+                via: None,
             })
             .collect()
     }

@@ -30,6 +30,7 @@ pub struct Fake {
 struct Handler {
     allowed: Option<PublicKey>,
     line: Vec<u8>,
+    tunnels: std::collections::HashSet<ChannelId>,
 }
 
 impl server::Server for Handler {
@@ -56,6 +57,29 @@ impl server::Handler for Handler {
 
     async fn channel_open_session(&mut self, _: Channel<Msg>, reply: server::ChannelOpenHandle, _: &mut Session) -> Result<(), Self::Error> {
         reply.accept().await;
+        Ok(())
+    }
+
+    /// A tunnel: connects to the address asked for, as a real server would, and carries the bytes both ways.
+    async fn channel_open_direct_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        host: &str,
+        port: u32,
+        _: &str,
+        _: u32,
+        reply: server::ChannelOpenHandle,
+        _: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let address = format!("{host}:{port}");
+        self.tunnels.insert(channel.id());
+        reply.accept().await;
+        tokio::spawn(async move {
+            if let Ok(mut far) = tokio::net::TcpStream::connect(address).await {
+                let mut near = channel.into_stream();
+                let _ = tokio::io::copy_bidirectional(&mut near, &mut far).await;
+            }
+        });
         Ok(())
     }
 
@@ -89,6 +113,10 @@ impl server::Handler for Handler {
     }
 
     async fn data(&mut self, channel: ChannelId, data: &[u8], session: &mut Session) -> Result<(), Self::Error> {
+        // A tunnel's bytes go to its own stream, not to the shell.
+        if self.tunnels.contains(&channel) {
+            return Ok(());
+        }
         session.data(channel, data.to_vec())?;
         for &byte in data {
             if byte != b'\r' {
@@ -117,7 +145,7 @@ pub async fn start(allowed: Option<PublicKey>) -> std::io::Result<Fake> {
     let config = Arc::new(server::Config { keys: vec![host], auth_rejection_time: std::time::Duration::ZERO, ..server::Config::default() });
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     let address = listener.local_addr()?;
-    let mut handler = Handler { allowed, line: Vec::new() };
+    let mut handler = Handler { allowed, line: Vec::new(), tunnels: std::collections::HashSet::new() };
     tokio::spawn(async move {
         let _ = handler.run_on_socket(config, &listener).await;
     });

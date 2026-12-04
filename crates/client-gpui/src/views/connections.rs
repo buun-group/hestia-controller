@@ -9,7 +9,9 @@ use crate::assets::Icon;
 use crate::connections::{Form, Stage, shown_fingerprint};
 use crate::copy;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, brand_mark, button_danger, button_primary, button_quiet, card, card_heading, health_pill, icon, mono, pill};
+use crate::views::kit::{
+    ICON_SM, brand_mark, button_danger, button_primary, button_primary_busy, button_quiet, card, card_heading, health_pill, icon, mono, pill,
+};
 
 use crate::views::saved;
 use crate::workspace::Workspace;
@@ -147,9 +149,9 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
 
     let primary = match &form.stage {
         Stage::Editing => button_primary(theme, "form-test", copy::TEST_CONNECTION).on_click(cx.listener(|this, _, _, cx| this.test_form(cx))),
-        Stage::Testing => button_primary(theme, "form-test", copy::TESTING).opacity(0.6),
+        Stage::Testing => button_primary_busy(theme, "form-test", copy::TESTING),
         Stage::Tested(_) => button_primary(theme, "form-add", copy::TRUST_AND_ADD).on_click(cx.listener(|this, _, _, cx| this.add_form(cx))),
-        Stage::Adding => button_primary(theme, "form-add", copy::ADDING).opacity(0.6),
+        Stage::Adding => button_primary_busy(theme, "form-add", copy::ADDING),
     };
     body.child(
         div()

@@ -11,7 +11,7 @@ use crate::copy;
 use crate::shells::{Form, Method, Stage};
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
-use crate::views::kit::{ICON_SM, button_danger, button_primary, button_quiet, card, card_heading, icon, mono};
+use crate::views::kit::{ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_heading, icon, mono};
 use crate::views::saved;
 use crate::workspace::Workspace;
 
@@ -206,9 +206,9 @@ fn form_body(theme: &Theme, form: &Form, choices: Div, busy: bool, cx: &mut Cont
 
     let primary = match &form.stage {
         Stage::Editing => button_primary(theme, "ssh-test", copy::TEST_LOGIN).on_click(cx.listener(|this, _, _, cx| this.test_shell_form(cx))),
-        Stage::Testing => button_primary(theme, "ssh-test", copy::TESTING).opacity(0.6),
+        Stage::Testing => button_primary_busy(theme, "ssh-test", copy::TESTING),
         Stage::Tested(_) => button_primary(theme, "ssh-save", copy::TRUST_SAVE).on_click(cx.listener(|this, _, window, cx| this.save_shell_form(window, cx))),
-        Stage::Saving => button_primary(theme, "ssh-save", copy::SAVING).opacity(0.6),
+        Stage::Saving => button_primary_busy(theme, "ssh-save", copy::SAVING),
     };
     body.child(
         div()

@@ -42,6 +42,10 @@ pub const WINDOWS_SCRIPT: &str = r"$ErrorActionPreference = 'SilentlyContinue'; 
 
 ";
 
+/// What runs a POSIX command on a Windows machine: its default WSL distribution, where Docker Desktop (or Docker
+/// itself) answers. Sandboxes on Windows run this way.
+pub const WSL: &str = "wsl.exe -e";
+
 /// How long the Windows script may run: PowerShell starts slowly and `docker stats` waits a moment.
 pub const WINDOWS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
 

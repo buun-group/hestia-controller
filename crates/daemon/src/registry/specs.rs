@@ -70,7 +70,7 @@ pub fn specs() -> Vec<AdapterSpec> {
             account: Some("User".to_owned()),
             account_example: Some("Administrator".to_owned()),
             secret: "SSH private key or password".to_owned(),
-            help: "Reads CPU, memory, drives, NVIDIA GPUs, Docker Desktop containers and WSL distributions with PowerShell; it changes nothing. On the Windows machine, open Settings, System, Optional features, add OpenSSH Server, then run Start-Service sshd and Set-Service sshd -StartupType Automatic in an admin PowerShell. To watch a k3s inside WSL, add a Kubernetes connection that goes through this machine's SSH login.".to_owned(),
+            help: "Reads CPU, memory, drives, NVIDIA GPUs, Docker Desktop containers and WSL distributions with PowerShell; it changes nothing. On the Windows machine, open Settings, System, Optional features, add OpenSSH Server, then run Start-Service sshd and Set-Service sshd -StartupType Automatic in an admin PowerShell. Compute agents' sandboxes run in its default WSL distribution. To watch a k3s inside WSL, add a Kubernetes connection that goes through this machine's SSH login.".to_owned(),
             brand: None,
         },
     ]

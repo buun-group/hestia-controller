@@ -26,7 +26,8 @@ impl HostProvider {
         }
         match &self.source {
             Source::Ssh(target) => {
-                let command = format!("docker exec -it -e TERM={TERM} {name} tmux attach -t {SESSION}");
+                let wsl = if self.windows { format!("{} ", crate::probe::WSL) } else { String::new() };
+                let command = format!("{wsl}docker exec -it -e TERM={TERM} {name} tmux attach -t {SESSION}");
                 let shell = hestia_ssh::open_command(target, Size { cols, rows }, &command).await.map_err(|error| self.failed(&error))?;
                 let (reader, writer) = shell.split();
                 Ok((Box::new(SshReader(reader)), Box::new(SshWriter(Mutex::new(Some(writer))))))

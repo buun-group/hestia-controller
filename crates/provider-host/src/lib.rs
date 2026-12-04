@@ -251,7 +251,9 @@ impl Provider for HostProvider {
     }
 
     fn sandboxes(&self) -> Option<&dyn hestia_core::Sandboxes> {
-        // Sandboxes are Docker on Linux, driven with POSIX shell scripts; a Windows machine lends none.
-        (!self.windows).then_some(self as &dyn hestia_core::Sandboxes)
+        // Sandboxes are Docker driven with POSIX shell scripts: a Windows machine over SSH runs them in its WSL; the
+        // daemon's own Windows machine has no shell for them.
+        let windows_here = self.windows && matches!(self.source, Source::Local);
+        (!windows_here).then_some(self as &dyn hestia_core::Sandboxes)
     }
 }

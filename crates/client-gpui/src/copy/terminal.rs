@@ -124,6 +124,16 @@ pub fn through_login(login: &str) -> String {
     format!("through {login}")
 }
 
+/// A Windows machine's row: open Remote Desktop to it.
+pub const REMOTE_DESKTOP: &str = "Remote Desktop";
+/// When the connection's address names no machine.
+pub const RDP_NO_HOST: &str = "This connection's address names no machine to open Remote Desktop to.";
+/// When no RDP client would start.
+#[must_use]
+pub fn rdp_failed(error: &str) -> String {
+    format!("Could not open Remote Desktop: {error}. On Linux, install Remmina or FreeRDP; on a Mac, Windows App from the App Store.")
+}
+
 /// A login's default name, after the machine it opens.
 #[must_use]
 pub fn login_name(user: &str, host: &str) -> String {

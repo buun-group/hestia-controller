@@ -29,6 +29,7 @@ mod line;
 mod marks;
 mod notifications;
 mod palette;
+mod remote;
 mod reveal;
 mod sessions;
 mod shells;

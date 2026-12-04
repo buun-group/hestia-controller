@@ -10,7 +10,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use hestia_core::{ProviderError, Result, Room, SANDBOX_PREFIX, SandboxSpec, SandboxState, Sandboxes, TermReader, TermWriter};
 
-use crate::{HostProvider, Source, keyprint, map};
+use crate::{HostProvider, Source, keyprint, map, probe};
 
 /// How long a quick Docker command may take.
 const QUICK: Duration = Duration::from_secs(30);
@@ -45,7 +45,9 @@ impl HostProvider {
                 }
             }
             Source::Ssh(target) => {
-                let finished = hestia_ssh::run_with(target, "sh -s", Some(script.as_bytes()), OUTPUT_LIMIT, timeout).await;
+                // On Windows the script runs in WSL, which passes standard input through.
+                let shell = if self.windows { format!("{} sh -s", probe::WSL) } else { "sh -s".to_owned() };
+                let finished = hestia_ssh::run_with(target, &shell, Some(script.as_bytes()), OUTPUT_LIMIT, timeout).await;
                 if let Ok(finished) = &finished
                     && let Some(seen) = keyprint::to_hex(&finished.ran.fingerprint)
                 {

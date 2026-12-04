@@ -8,6 +8,8 @@ Hestia watches a Windows machine over the OpenSSH server Windows ships with. Not
 - [Add the Windows machine](#add-the-windows-machine)
 - [Watch a k3s inside WSL](#watch-a-k3s-inside-wsl)
 - [What it reads](#what-it-reads)
+- [Lend it to compute agents](#lend-it-to-compute-agents)
+- [Remote Desktop](#remote-desktop)
 - [When it goes wrong](#when-it-goes-wrong)
 
 ## Set up the Windows machine
@@ -64,7 +66,21 @@ The same route works for any device only one machine can see: pick its login und
 | Containers | `docker stats`, when Docker Desktop runs |
 | WSL distributions | `wsl.exe --list --verbose`, shown under the machine, running or stopped |
 
-Windows has no load average, so the machine shows none. A Windows machine lends no sandboxes to compute agents: those need Docker on Linux. Lend a Linux machine, or the WSL distribution itself over its own SSH server.
+Windows has no load average, so the machine shows none.
+
+## Lend it to compute agents
+
+A Windows machine added over SSH can run compute agents' sandboxes. Hestia sends each Docker script to `wsl.exe -e sh -s`, so it runs in the default WSL distribution, where Docker Desktop's WSL integration (or Docker installed in the distribution) answers. Sessions attach the same way. Check it from another machine first:
+
+```sh
+ssh user@192.168.1.215 wsl.exe -e docker ps
+```
+
+If that prints the container list, open Settings, Compute agents in Hestia and lend the Windows machine like a Linux one. Set the default distribution with `wsl --set-default <name>`.
+
+## Remote Desktop
+
+A Windows machine's row in Connections has a **Remote Desktop** button. It opens your system's own RDP client on the machine's address: Remote Desktop Connection on Windows, Remmina or FreeRDP on Linux, Windows App on a Mac. The client asks for the Windows password; Hestia never sees it. Turn on Remote Desktop on the Windows machine in Settings, System, Remote Desktop (Windows Pro or better).
 
 ## When it goes wrong
 
@@ -74,4 +90,5 @@ Windows has no load average, so the machine shows none. A Windows machine lends 
 | The login is refused | For an administrator, the key goes in `administrators_authorized_keys` with the `icacls` line above |
 | `the machine printed nothing Hestia can read` | Run `powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem"` over SSH to see the error |
 | The k3s test times out | Inside WSL, check `curl -k https://127.0.0.1:6443/livez`; on Windows, `Test-NetConnection 127.0.0.1 -Port 6443` |
+| A sandbox fails with `wsl.exe` errors | Run `wsl.exe -e docker ps` over SSH; turn on Docker Desktop's WSL integration for the default distribution |
 | `would not open a tunnel` | Set `AllowTcpForwarding yes` in `C:\ProgramData\ssh\sshd_config` (it is the default), then `Restart-Service sshd` |

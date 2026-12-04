@@ -14,6 +14,8 @@ pub const HOST: &str = "host";
 pub const LINUX_BRAND: &str = "linux";
 /// A percent's whole.
 const PERCENT: f64 = 100.0;
+/// Bytes in a gibibyte, for the memory fact.
+const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 /// Container names that mark a CI runner.
 const RUNNER_MARKS: [&str; 2] = ["runner", "actions"];
 /// The logos of a container and of a runner container.
@@ -92,21 +94,18 @@ fn container_local(name: &str) -> String {
 pub fn resources(provider: &str, reading: &Reading) -> Vec<Resource> {
     let name = if reading.hostname.is_empty() { "This machine" } else { reading.hostname.as_str() };
     let gpus: Vec<&str> = reading.gpus.iter().map(|gpu| gpu.name.as_str()).collect();
+    let windows = reading.distro == crate::windows::WINDOWS_BRAND;
     let facts = vec![
         ("OS", reading.os.clone()),
-        ("Kernel", reading.kernel.clone()),
+        (if windows { "Version" } else { "Kernel" }, reading.kernel.clone()),
+        ("Address", reading.addresses.join(", ")),
+        ("CPU", reading.cpu_model.clone()),
         ("CPU threads", reading.cpus.to_string()),
+        ("Memory", if reading.memory.total > 0.0 { format!("{:.0} GB", reading.memory.total / GIB) } else { String::new() }),
         ("GPU", gpus.join(", ")),
         ("Up", span(reading.uptime)),
         // Windows has no load average.
-        (
-            "Load",
-            if reading.distro == crate::windows::WINDOWS_BRAND {
-                String::new()
-            } else {
-                format!("{:.2} {:.2} {:.2}", reading.load.0, reading.load.1, reading.load.2)
-            },
-        ),
+        ("Load", if windows { String::new() } else { format!("{:.2} {:.2} {:.2}", reading.load.0, reading.load.1, reading.load.2) }),
         ("Containers", if reading.containers.is_empty() { String::new() } else { reading.containers.len().to_string() }),
     ];
     let mut machine = resource(provider, HOST, None, ResourceKind::Host, name, Health::Healthy, facts);

@@ -8,7 +8,7 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
 use crate::views::kit::{
-    ICON_SM, brand_mark, button_danger, button_primary, card, card_title, empty_state, health_pill, icon, icon_button, kind_icon, mono, tip,
+    ICON_SM, ICON_XS, brand_mark, button_danger, button_primary, card, card_title, empty_state, fact_icon, health_pill, icon, icon_button, kind_icon, mono, tip,
 };
 use crate::views::mark::{self, Motion};
 use crate::views::overview::reading;
@@ -93,7 +93,17 @@ fn fact(theme: &Theme, label: &str, value: &str, cx: &mut Context<Workspace>) ->
         .border_t_1()
         .border_color(theme.border_faint)
         .text_sm()
-        .child(div().w(px(120.0)).flex_none().text_color(theme.text_muted).child(label.to_owned()))
+        .child(
+            div()
+                .w(px(140.0))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .text_color(theme.text_muted)
+                .child(icon(fact_icon(label), ICON_XS, theme.text_muted))
+                .child(label.to_owned()),
+        )
         .child(mono(value.to_owned()).flex_1().min_w_0().text_color(theme.text_primary))
         .child(
             div().absolute().right_0().top(px(2.0)).invisible().group_hover(group.clone(), gpui::Styled::visible).child(

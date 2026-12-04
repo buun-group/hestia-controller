@@ -11,6 +11,8 @@ const MILLI: f64 = 1000.0;
 /// nvidia-smi gives memory in mebibytes.
 const MIB: f64 = 1024.0 * 1024.0;
 /// Interfaces that are not the machine's own link: loopback, bridges, container and tunnel ends.
+/// The start of an address a link gives itself when no DHCP answered: never one to reach the machine on.
+const LINK_LOCAL: &str = "169.254.";
 const VIRTUAL: [&str; 10] = ["lo", "veth", "cni", "flannel", "docker", "br-", "virbr", "vxlan", "kube", "vEthernet"];
 /// Mount points that are the system's plumbing, not the owner's storage: always full or read-only by design.
 const PLUMBING: [&str; 7] = ["/boot/efi", "/snap", "/usr/", "/init", "/mnt/wsl", "/run/", "/var/lib/docker"];
@@ -30,6 +32,10 @@ pub struct Reading {
     pub distro: String,
     /// CPU threads.
     pub cpus: u32,
+    /// The CPU's model, such as `AMD Ryzen 9 7950X 16-Core Processor`.
+    pub cpu_model: String,
+    /// The machine's IPv4 addresses on its own links, link-local ones left out.
+    pub addresses: Vec<String>,
     /// Idle and total CPU time since boot, in the kernel's ticks.
     pub cpu_ticks: (u64, u64),
     /// Memory: total, available, swap total and swap free, in bytes.
@@ -177,6 +183,13 @@ pub fn reading(output: &str) -> Reading {
         kernel: host.get(2).map(|line| line.trim().to_owned()).unwrap_or_default(),
         distro: host.get(3).map(|line| line.trim().to_ascii_lowercase()).unwrap_or_default(),
         cpus: number(lines("cpus").first()),
+        cpu_model: lines("model").first().map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).unwrap_or_default(),
+        addresses: lines("ip")
+            .iter()
+            .flat_map(|line| line.split_whitespace())
+            .filter(|address| address.contains('.') && !address.starts_with(LINK_LOCAL))
+            .map(str::to_owned)
+            .collect(),
         ..Reading::default()
     };
     if let Some(line) = lines("stat").first() {

@@ -15,7 +15,7 @@ use crate::workspace::theme;
 
 mod icons;
 
-pub use super::glyphs::{adapter_glyph, brand_mark, kind_icon, metric_label};
+pub use super::glyphs::{adapter_glyph, brand_mark, fact_icon, kind_icon, metric_label};
 pub use icons::{card_title, empty_state, tile, with_icon};
 
 /// A glyph beside small text, such as a reading's label.

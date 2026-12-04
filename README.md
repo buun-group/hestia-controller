@@ -88,7 +88,7 @@ a newer release is out.
 | Kubernetes and k3s | Nodes, namespaces, workloads, troubled pods, running jobs and runner pods with their CPU and memory; restart, stop, start, cordon; server-side apply |
 | GitHub runners | Self-hosted runners for an organisation or repository: online, offline, busy; remove a dead one |
 | Linux machines | The daemon's own machine, or one over SSH: CPU, memory, disks, temperature, NVIDIA GPUs and Docker containers, so a CI box shows its runners working |
-| Windows machines | Over Windows' own OpenSSH server, nothing installed: CPU, memory, drives, NVIDIA GPUs, Docker Desktop containers and WSL distributions |
+| Windows machines | Over Windows' own OpenSSH server, nothing installed: CPU, memory, drives, NVIDIA GPUs, Docker Desktop containers and WSL distributions; Remote Desktop in one click; lend it to compute agents through WSL |
 | Through SSH | Reach a device only one machine can see, such as k3s inside WSL, through that machine's saved SSH login; its certificate is still pinned |
 | One model | Every device maps onto resources, metrics and actions, so a new adapter never needs a UI change |
 | Readings | Live CPU, memory, traffic and health, with seven days of history kept by the daemon |

@@ -18,6 +18,8 @@ use crate::workspace::Workspace;
 const ICON_LOGO: f32 = 18.0;
 /// The narrowest an adapter tile gets before the row wraps.
 const TILE_MIN: f32 = 200.0;
+/// The adapter of a Windows machine, whose row offers Remote Desktop.
+const WINDOWS_ADAPTER: &str = "windows";
 
 /// The page.
 pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
@@ -181,6 +183,14 @@ fn row(workspace: &Workspace, theme: &Theme, info: &ConnectionInfo, health: Heal
     let id = info.id.clone();
     let target = Saved::Connection(id.clone());
     let mut actions = div().flex().items_center().gap(px(8.0));
+    if info.adapter == WINDOWS_ADAPTER
+        && let Some(url) = info.url.clone()
+    {
+        actions = actions.child(
+            button_quiet(theme, SharedString::from(format!("rdp-{id}")), copy::REMOTE_DESKTOP)
+                .on_click(cx.listener(move |this, _, _, cx| this.open_remote_desktop(&url, cx))),
+        );
+    }
     if info.source == ConnectionSource::Config {
         actions = actions.child(pill(copy::FROM_CONFIG, theme.text_muted, theme.alpha_6));
     } else {

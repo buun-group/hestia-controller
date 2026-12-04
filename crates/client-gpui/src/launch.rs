@@ -55,7 +55,7 @@ pub fn start_detached() -> bool {
 }
 
 /// Keeps a child from opening a console window on Windows.
-fn quiet(command: &mut Command) -> &mut Command {
+pub(crate) fn quiet(command: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

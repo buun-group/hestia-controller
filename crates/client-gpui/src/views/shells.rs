@@ -11,7 +11,9 @@ use crate::copy;
 use crate::shells::{Form, Method, Stage};
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
-use crate::views::kit::{ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, with_icon};
+use crate::views::kit::{
+    ICON_SM, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, skeleton_rows, with_icon,
+};
 use crate::views::saved;
 use crate::workspace::Workspace;
 
@@ -31,6 +33,9 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
         )
         .child(div().text_xs().text_color(theme.text_muted).child(copy::SSH_LEAD))
         .children(shells.error.clone().map(|error| problem(theme, error)));
+    if !shells.loaded {
+        return list.child(skeleton_rows(theme, "ssh-wait", 2, workspace.chrome.prefs.reduce_motion));
+    }
     if shells.list.is_empty() {
         return list.child(empty_state(theme, Icon::Terminal, copy::SSH_EMPTY));
     }

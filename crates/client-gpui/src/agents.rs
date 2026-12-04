@@ -72,6 +72,8 @@ pub struct Issued {
 /// The agents page's state.
 #[derive(Default)]
 pub struct Agents {
+    /// True once the first fetch has answered, so the view shows skeletons until then.
+    pub loaded: bool,
     /// Agents allowed in, oldest first.
     pub list: Vec<AgentInfo>,
     /// The MCP endpoint, once the daemon said.
@@ -105,6 +107,7 @@ pub fn watch(cx: &mut Context<Workspace>) {
                 if let Ok((agents, approvals)) = fetched {
                     let updated = this.update(cx, |this, cx| {
                         this.agents.list = agents.agents;
+                        this.agents.loaded = true;
                         this.agents.endpoint = agents.endpoint;
                         this.agents.approvals = approvals;
                         cx.notify();

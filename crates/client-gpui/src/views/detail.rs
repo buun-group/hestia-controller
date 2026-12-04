@@ -9,7 +9,7 @@ use crate::copy;
 use crate::theme::Theme;
 use crate::views::kit::{
     ICON_SM, ICON_XS, brand_mark, button_danger, button_primary, card, card_title, empty_state, fact_icon, health_pill, icon, icon_button, kind_icon, mono,
-    refresh_button, tip, tip_keys,
+    refresh_button, skeleton_rows, tip, tip_keys,
 };
 use crate::views::mark::{self, Motion};
 use crate::views::overview::reading;
@@ -124,7 +124,7 @@ fn fact(theme: &Theme, label: &str, value: &str, cx: &mut Context<Workspace>) ->
 fn actions_card(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Context<Workspace>) -> impl IntoElement {
     let mut body = card(theme).child(card_title(theme, Icon::Action, copy::ACTIONS));
     body = match &workspace.actions {
-        Actions::Loading => body.child(div().text_color(theme.text_muted).child(copy::ACTIONS_LOADING)),
+        Actions::Loading => body.child(skeleton_rows(theme, "actions-wait", 2, workspace.chrome.prefs.reduce_motion)),
         Actions::Failed(error) => body.child(div().text_color(theme.danger).child(error.clone())),
         Actions::Ready(actions) if actions.is_empty() => body.child(empty_state(theme, Icon::Action, copy::ACTIONS_EMPTY)),
         Actions::Ready(actions) => {

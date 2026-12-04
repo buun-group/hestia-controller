@@ -14,9 +14,11 @@ use crate::theme::{FONT_MONO, FONT_SANS, Theme};
 use crate::workspace::theme;
 
 mod icons;
+mod skeleton;
 
 pub use super::glyphs::{adapter_glyph, brand_mark, fact_icon, kind_icon, metric_label};
 pub use icons::{card_title, empty_state, refresh_button, tile, with_icon};
+pub use skeleton::{skeleton, skeleton_lines, skeleton_rows};
 
 /// A glyph beside small text, such as a reading's label.
 pub const ICON_XS: f32 = 13.0;

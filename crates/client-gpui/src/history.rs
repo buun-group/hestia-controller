@@ -26,7 +26,8 @@ pub struct History {
     /// Why the last load failed.
     pub problem: Option<String>,
     loaded_at: Option<Instant>,
-    loading: bool,
+    /// True while a load is out.
+    pub loading: bool,
 }
 
 impl Default for History {

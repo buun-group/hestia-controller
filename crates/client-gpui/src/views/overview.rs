@@ -9,12 +9,18 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::format;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, button_primary, card, card_heading, card_title, empty_state, gauge, gauge_ink, health_pill, icon, metric_label, mono};
+use crate::views::kit::{
+    ICON_SM, button_primary, card, card_heading, card_title, empty_state, gauge, gauge_ink, health_pill, icon, metric_label, mono, skeleton, skeleton_lines,
+};
 use crate::views::sidebar::family_rank;
 use crate::workspace::Workspace;
 
 /// Readings shown per provider card.
 const HEADLINE_READINGS: usize = 3;
+/// The skeleton lines a provider card shows before its first poll answers.
+const WAITING_LINES: usize = 3;
+/// The outline cards the overview shows before the daemon's first poll.
+const WAITING_CARDS: usize = 3;
 
 /// The overview pane.
 pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
@@ -28,11 +34,12 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
         .filter(|resource| resource.kind == ResourceKind::Vm && resource.health == Health::Healthy)
         .count();
 
+    let waiting = (workspace.snapshot.polled_at == 0).then_some(workspace.chrome.prefs.reduce_motion);
     let mut ordered: Vec<&ProviderSnapshot> = providers.iter().collect();
     ordered.sort_by_key(|provider| family_rank(provider.info.kind));
     let mut cards = div().flex().flex_wrap().gap(px(16.0));
     for provider in ordered {
-        cards = cards.child(provider_card(theme, provider, cx));
+        cards = cards.child(provider_card(theme, provider, workspace.chrome.prefs.reduce_motion, cx));
     }
 
     div()
@@ -51,14 +58,28 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
             div()
                 .flex()
                 .gap(px(16.0))
-                .child(tile(theme, copy::TILE_PROVIDERS, providers.len(), theme.text_primary))
-                .child(tile(theme, copy::TILE_RESOURCES, resources, theme.text_primary))
-                .child(tile(theme, copy::TILE_ATTENTION, attention, if attention > 0 { theme.warning } else { theme.text_primary }))
-                .child(tile(theme, copy::TILE_VMS, vms, theme.text_primary)),
+                .child(tile(theme, waiting, copy::TILE_PROVIDERS, providers.len(), theme.text_primary))
+                .child(tile(theme, waiting, copy::TILE_RESOURCES, resources, theme.text_primary))
+                .child(tile(theme, waiting, copy::TILE_ATTENTION, attention, if attention > 0 { theme.warning } else { theme.text_primary }))
+                .child(tile(theme, waiting, copy::TILE_VMS, vms, theme.text_primary)),
         )
-        .when(providers.is_empty(), |pane| pane.child(empty(theme, cx)))
+        // Before the daemon's first poll there is nothing to count yet: show the shape of the cards, not the welcome.
+        .when(workspace.snapshot.polled_at == 0, |pane| pane.child(waiting_cards(theme, workspace.chrome.prefs.reduce_motion)))
+        .when(providers.is_empty() && workspace.snapshot.polled_at > 0, |pane| pane.child(empty(theme, cx)))
         .child(cards)
         .child(activity(workspace, theme))
+}
+
+/// Provider cards in outline, while the daemon's first poll runs.
+fn waiting_cards(theme: &Theme, still: bool) -> Div {
+    div().flex().flex_wrap().gap(px(16.0)).children((0..WAITING_CARDS).map(|nth| {
+        card(theme)
+            .w(px(300.0))
+            .flex_grow(1.0)
+            .gap(px(14.0))
+            .child(div().w(gpui::relative(0.5)).child(skeleton(theme, ("card-wait-title", nth), None, 14.0, still)))
+            .child(skeleton_lines(theme, &format!("card-wait-{nth}"), WAITING_LINES, still))
+    }))
 }
 
 /// What shows before any device is connected: what to do first.
@@ -73,16 +94,17 @@ fn empty(theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
 }
 
 /// A summary tile: a label over a big number.
-fn tile(theme: &Theme, label: &'static str, value: usize, ink: gpui::Hsla) -> Div {
-    card(theme)
-        .flex_1()
-        .gap(px(6.0))
-        .child(card_heading(theme, label))
-        .child(mono(value.to_string()).text_3xl().font_weight(FontWeight::MEDIUM).text_color(ink))
+fn tile(theme: &Theme, waiting: Option<bool>, label: &'static str, value: usize, ink: gpui::Hsla) -> Div {
+    let body = card(theme).flex_1().gap(px(6.0)).child(card_heading(theme, label));
+    match waiting {
+        // The number's place, pulsing, until the first poll answers; `still` under reduce motion.
+        Some(still) => body.child(div().py(px(6.0)).child(skeleton(theme, gpui::ElementId::Name(label.into()), Some(56.0), 24.0, still))),
+        None => body.child(mono(value.to_string()).text_3xl().font_weight(FontWeight::MEDIUM).text_color(ink)),
+    }
 }
 
 /// One provider: its name and health, and the readings of its top-level resource.
-fn provider_card(theme: &Theme, provider: &ProviderSnapshot, cx: &mut Context<Workspace>) -> impl IntoElement {
+fn provider_card(theme: &Theme, provider: &ProviderSnapshot, still: bool, cx: &mut Context<Workspace>) -> impl IntoElement {
     let top = provider.resources.iter().find(|resource| resource.parent.is_none());
     let headline: Vec<&Metric> =
         top.map(|top| provider.metrics.iter().filter(|metric| metric.resource == top.id).take(HEADLINE_READINGS).collect()).unwrap_or_default();
@@ -112,6 +134,10 @@ fn provider_card(theme: &Theme, provider: &ProviderSnapshot, cx: &mut Context<Wo
                 .child(icon(Icon::Warning, ICON_SM, theme.danger))
                 .child(format!("{}: {error}", copy::PROVIDER_DOWN)),
         );
+    }
+    // Not polled yet: the shape of its readings, until the first answer.
+    if provider.resources.is_empty() && provider.error.is_none() {
+        body = body.child(skeleton_lines(theme, &format!("provider-wait-{}", provider.info.id), WAITING_LINES, still));
     }
     for metric in headline {
         body = body.child(reading(theme, metric));

@@ -29,7 +29,7 @@ Code here follows:
 |---|---|
 | `mod.rs` | `Render` for the workspace: title bar, sidebar, main pane, confirmation; the startup loader and the offline state |
 | `titlebar.rs` | Mark (Refreshing while a refresh runs), sidebar toggle, the search pill that opens the command palette, refresh, settings, help (opens the repository), a green update button while a newer release is out (opens Settings at Updates), and window controls where the app draws them; every icon button has a tooltip |
-| `sidebar.rs` | Overview, AI agents (with the count waiting), Connections, Alerts (with the count not yet seen, red when one is critical), open Terminals (a dot while live), then providers by family with their resources as a folding tree; collapses to a rail that peeks open on hover |
+| `sidebar.rs` | The pages by category under headings with icons (`sidebar/nav.rs`: Overview; Monitoring with Alerts and Active jobs, counts or a dot; Automation with AI agents and Sessions; Setup with Connections and Credentials), open Terminals (a dot while live), then providers by family under their heading and icon, with their resources as a folding tree; collapses to a rail that peeks open on hover |
 | `tree.rs` | A provider's resources in tree order, folded children left out |
 | `fleet.rs` | Settings, Compute agents: the Claude and git tokens, the Linux machines lent with their caps, the limits per agent, the recent runs with Stop |
 | `footer.rs` | The sidebar's foot: the Buun Group logo, the version, and the tools to fold or unfold every device and pin the sidebar |
@@ -62,4 +62,4 @@ Code here follows:
 | `sessions.rs` | The Sessions page: New session (repository, branch, first message, machine), the sessions with Open and Stop, agents working alone |
 | `environments.rs` | The Sessions page's environments card: each repository's setup command and variable names with Remove, and the fields to keep one |
 | `jobs.rs` | The Active jobs page: each resource at work, its logo, where it runs, its kind, how long, its CPU and memory; a click opens it |
-| `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, the busy arrow and busy primary button, motion durations; `kit/icons.rs` the icon-led pieces: card headings with an icon, buttons with an icon, a row's icon square, the dashed empty state |
+| `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, the busy arrow and busy primary button, motion durations; `kit/icons.rs` the icon-led pieces: card headings with an icon, buttons with an icon, a row's icon square, the dashed empty state; `kit/skeleton.rs` skeleton blocks, lines and rows that pulse slowly while a page waits (still under reduce motion) |

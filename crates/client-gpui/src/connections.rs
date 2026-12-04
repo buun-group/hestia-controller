@@ -50,6 +50,8 @@ pub struct Form {
 /// The connections page's state.
 #[derive(Default)]
 pub struct Connections {
+    /// True once the first fetch has answered, so the view shows skeletons until then.
+    pub loaded: bool,
     /// Every connection, config first.
     pub list: Vec<ConnectionInfo>,
     /// What the app can connect.
@@ -95,6 +97,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let fetched = cx.background_executor().spawn(async move { Ok::<_, crate::api::ClientError>((api.adapters()?, api.connections()?)) }).await;
             let _ = this.update(cx, |this, cx| {
+                this.connections.loaded = true;
                 match fetched {
                     Ok((adapters, answer)) => {
                         this.connections.adapters = adapters;

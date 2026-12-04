@@ -12,6 +12,8 @@ use crate::workspace::Workspace;
 /// What the window knows of saved credentials.
 #[derive(Default)]
 pub struct Credentials {
+    /// True once the first fetch has answered, so the view shows skeletons until then.
+    pub loaded: bool,
     /// Every saved credential, without keys.
     pub list: Vec<CredentialInfo>,
     /// The form that keeps a new one, while open.
@@ -46,6 +48,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let fetched = cx.background_executor().spawn(async move { api.credentials() }).await;
             let _ = this.update(cx, |this, cx| {
+                this.credentials.loaded = true;
                 if let Ok(list) = fetched {
                     this.credentials.list = list;
                 }

@@ -9,7 +9,9 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::format;
 use crate::theme::Theme;
-use crate::views::kit::{ICON_SM, brand_mark, button_danger, button_primary, button_quiet, card, card_heading, card_title, empty_state, icon, mono, pill};
+use crate::views::kit::{
+    ICON_SM, brand_mark, button_danger, button_primary, button_quiet, card, card_heading, card_title, empty_state, icon, mono, pill, skeleton_rows,
+};
 use crate::workspace::Workspace;
 
 /// A kind's logo on its connect button.
@@ -139,6 +141,9 @@ fn setup(theme: &Theme, issued: &Issued, cx: &mut Context<Workspace>) -> Div {
 /// The agents allowed in, each with Revoke.
 fn connected(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> Div {
     let mut list = card(theme).child(card_title(theme, Icon::Agent, copy::CONNECTED_AGENTS));
+    if !workspace.agents.loaded {
+        return list.child(skeleton_rows(theme, "agents-wait", 2, workspace.chrome.prefs.reduce_motion));
+    }
     if workspace.agents.list.is_empty() {
         return list.child(empty_state(theme, Icon::Agent, copy::AGENTS_EMPTY));
     }

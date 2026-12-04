@@ -11,7 +11,7 @@ use crate::copy;
 use crate::theme::Theme;
 use crate::views::kit::{
     ICON_SM, adapter_glyph, brand_mark, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, health_pill, icon,
-    mono, pill,
+    mono, pill, skeleton_rows,
 };
 
 use crate::views::guide::code_block;
@@ -186,6 +186,9 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
 fn list(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> Div {
     let page = &workspace.connections;
     let mut list = card(theme).child(card_title(theme, Icon::Connection, copy::YOUR_CONNECTIONS));
+    if !page.loaded {
+        return list.child(skeleton_rows(theme, "connections-wait", 3, workspace.chrome.prefs.reduce_motion));
+    }
     if page.list.is_empty() {
         return list.child(empty_state(theme, Icon::Connection, copy::CONNECTIONS_EMPTY));
     }

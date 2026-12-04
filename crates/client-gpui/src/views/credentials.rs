@@ -8,7 +8,9 @@ use crate::connections::Form;
 use crate::copy;
 use crate::theme::Theme;
 use crate::views::connections::{field, problem};
-use crate::views::kit::{ICON_SM, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, tile, with_icon};
+use crate::views::kit::{
+    ICON_SM, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, icon, mono, skeleton_rows, tile, with_icon,
+};
 use crate::workspace::Workspace;
 
 /// The page: its heading, then the card.
@@ -37,7 +39,9 @@ fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> 
         .gap(px(10.0))
         .child(card_title(theme, Icon::Key, copy::CREDENTIALS))
         .child(div().text_xs().text_color(theme.text_muted).child(copy::CREDENTIALS_HINT));
-    if kept.list.is_empty() && kept.form.is_none() {
+    if !kept.loaded {
+        panel = panel.child(skeleton_rows(theme, "credentials-wait", 2, workspace.chrome.prefs.reduce_motion));
+    } else if kept.list.is_empty() && kept.form.is_none() {
         panel = panel.child(empty_state(theme, Icon::Key, copy::CREDENTIALS_NONE));
     }
     for info in &kept.list {

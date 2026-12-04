@@ -234,9 +234,9 @@ impl ApiClient {
     ///
     /// # Errors
     /// When the daemon cannot be reached or refuses.
-    pub fn connections(&self) -> Result<Vec<ConnectionInfo>, ClientError> {
+    pub fn connections(&self) -> Result<ConnectionsResponse, ClientError> {
         let response = self.agent.get(self.url(routes::CONNECTIONS)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?;
-        read::<ConnectionsResponse>(response).map(|answer| answer.connections)
+        read::<ConnectionsResponse>(response)
     }
 
     /// Tries a connection without keeping it, and answers the certificate the device showed.

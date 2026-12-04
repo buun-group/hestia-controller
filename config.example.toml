@@ -16,6 +16,12 @@ bind = "127.0.0.1:7420"
 # into storage.dir/api-token (readable by its owner only), which a client on the same machine picks up by itself.
 token_env = "HESTIA_API_TOKEN"
 
+# The reporter port, for machines that send their own readings with hestia-reporter (docs/windows.md). It may listen
+# beyond loopback because it answers only HTTPS, with a certificate the daemon makes once, and only one route: a report
+# for a reporter connection, with that connection's key. Leave it out to keep the daemon on loopback alone.
+# [reporters]
+# bind = "0.0.0.0:7421"
+
 [storage]
 # Where controllerd keeps hestia.db (the audit log and seven days of metric history) and any generated token.
 # Relative paths are from the directory controllerd starts in.

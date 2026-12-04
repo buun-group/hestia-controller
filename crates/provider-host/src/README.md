@@ -37,3 +37,5 @@ Code here follows:
 | `keyprint.rs` | Host key fingerprints between OpenSSH's `SHA256:` base64 and Hestia's hex |
 | `windows.rs` | What only a Windows machine has: its WSL distributions, read from `wsl.exe --list --verbose`, as the machine's children. The Windows script itself is in `probe.rs`, printing the Linux shapes so `parse.rs` reads both |
 | `windows.txt` | A recorded Windows run, names changed: 32 threads, three drives, one GPU, Docker Desktop containers, two WSL distributions |
+| `inbox.rs` | Readings a reporter sent, by connection id, for that connection's provider: the latest only, with when it came; silent after a minute |
+| `here.rs` | Reading the machine this code runs on (PowerShell on Windows, `sh` elsewhere), for the daemon's own machine and for `hestia-reporter` |

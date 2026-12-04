@@ -35,6 +35,9 @@ pub struct Config {
     /// Signing in to GitHub for compute agents.
     #[serde(default)]
     pub github: GithubConfig,
+    /// The reporter port, for machines that send their own readings; off when absent.
+    #[serde(default)]
+    pub reporters: Option<ReportersConfig>,
     /// Every provider, by id. The id prefixes its resources' ids, so never rename one that holds history.
     #[serde(default)]
     pub providers: BTreeMap<String, ProviderConfig>,
@@ -50,6 +53,14 @@ pub struct ApiConfig {
     /// directory, for a client on the same machine.
     #[serde(default = "default_token_env")]
     pub token_env: String,
+}
+
+/// The `[reporters]` table.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReportersConfig {
+    /// Where the reporter port listens, such as `0.0.0.0:7421`. It answers only HTTPS, and only reports.
+    pub bind: SocketAddr,
 }
 
 /// The `[storage]` table.

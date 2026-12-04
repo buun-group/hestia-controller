@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/proto", "crates/net", "crates/daemon", "crates/provider-mock", "crates/provider-proxmox", "crates/provider-kubernetes", "crates/provider-github", "crates/provider-host", "crates/provider-unifi", "crates/ssh", "crates/client-gpui"]
+members = ["crates/core", "crates/proto", "crates/net", "crates/daemon", "crates/provider-mock", "crates/provider-proxmox", "crates/provider-kubernetes", "crates/provider-github", "crates/provider-host", "crates/provider-unifi", "crates/ssh", "crates/client-gpui", "crates/reporter"]
 
 [workspace.package]
 version = "0.2.1"
@@ -22,6 +22,7 @@ hestia-provider-github = { path = "crates/provider-github" }
 hestia-provider-host = { path = "crates/provider-host" }
 hestia-provider-unifi = { path = "crates/provider-unifi" }
 hestia-ssh = { path = "crates/ssh" }
+hestia-reporter = { path = "crates/reporter" }
 # The terminal's engine (the grid, scrollback and escape sequences), as Zed's terminal uses it.
 alacritty_terminal = { version = "=0.26.0", default-features = false }
 async-trait = "=0.1.92"
@@ -34,6 +35,7 @@ hyper = { version = "=1.13.0", default-features = false, features = ["http1", "s
 hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
 gpui_platform ={ package = "gpui-pre-platform", version = "=0.3.14", features = ["font-kit", "wayland", "x11"] }
 notify-rust = "=4.19.0"
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
 ring = "=0.17.14"
 rusqlite = { version = "=0.42.0", features = ["bundled"] }
 # SSH for the terminal, on ring like rustls, so the workspace carries one crypto library.
@@ -44,6 +46,7 @@ serde_json = "=1.0.154"
 serde-saphyr = { version = "=2.2.0", default-features = false, features = ["deserialize"] }
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 # Builds the icon into hestia.exe (crates/client-gpui/build.rs); already in the tree through gpui.
 embed-resource = "=3.0.12"

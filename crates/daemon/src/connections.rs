@@ -39,7 +39,7 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<ConnectionsRespo
     let (saved, icons) = blocking(move || Ok((saved::list(&store)?, icons::all(&store)?))).await?;
     connections.extend(saved);
     icons::fill_connections(&mut connections, &icons);
-    Ok(Json(ConnectionsResponse { connections }))
+    Ok(Json(ConnectionsResponse { connections, reporter: state.reporter.as_deref().cloned() }))
 }
 
 /// `POST /v1/connections/test`: connects with the certificate given, or learns the one the device shows.
@@ -143,6 +143,7 @@ pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Re
     })
     .await?;
     state.providers.remove(&id);
+    hestia_provider_host::inbox::forget(&id);
     state.nudge.notify_one();
     tracing::info!(%id, "connection removed");
     Ok(StatusCode::NO_CONTENT)

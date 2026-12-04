@@ -73,5 +73,16 @@ pub fn specs() -> Vec<AdapterSpec> {
             help: "Reads CPU, memory, drives, NVIDIA GPUs, Docker Desktop containers and WSL distributions with PowerShell; it changes nothing. On the Windows machine, open Settings, System, Optional features, add OpenSSH Server, then run Start-Service sshd and Set-Service sshd -StartupType Automatic in an admin PowerShell. Compute agents' sandboxes run in its default WSL distribution. To watch a k3s inside WSL, add a Kubernetes connection that goes through this machine's SSH login.".to_owned(),
             brand: None,
         },
+        AdapterSpec {
+            id: hestia_provider_host::REPORTER_ADAPTER.to_owned(),
+            label: "Machine with hestia-reporter".to_owned(),
+            kind: ProviderKind::Compute,
+            url_example: "reporter://win-lab".to_owned(),
+            account: None,
+            account_example: None,
+            secret: "Reporter key".to_owned(),
+            help: "For a Linux or Windows machine that sends its own readings, with nothing listening on it. The daemon needs [reporters] bind in config.toml. Run hestia-reporter key on the machine and paste the key here; the address is only a name. Once added, the connection's row shows the install command to run on the machine.".to_owned(),
+            brand: None,
+        },
     ]
 }

@@ -55,6 +55,8 @@ pub struct AppState {
     pub reveal: crate::reveal::Guard,
     /// GitHub sign-in for compute agents: the OAuth client id and the sign-in waiting, if any.
     pub github: crate::fleet::github::Github,
+    /// The reporter port, when the daemon listens for reporters.
+    pub reporter: crate::reporters::Shared,
 }
 
 /// The whole API.

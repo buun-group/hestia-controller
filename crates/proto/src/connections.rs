@@ -78,6 +78,25 @@ pub struct ConnectionInfo {
 pub struct ConnectionsResponse {
     /// Every connection, config first, then the app's oldest first.
     pub connections: Vec<ConnectionInfo>,
+    /// Where `hestia-reporter` sends readings, when the daemon listens for them.
+    #[serde(default)]
+    pub reporter: Option<ReporterEndpoint>,
+}
+
+/// The daemon's reporter port: what `hestia-reporter install` needs besides the connection's id and key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReporterEndpoint {
+    /// The port, on every address the daemon's machine has.
+    pub port: u16,
+    /// The SHA-256 of the port's certificate, in hex, for the reporter to pin.
+    pub fingerprint: String,
+}
+
+/// What `hestia-reporter` sends to `POST /v1/report/{id}`, with the connection's key as the bearer token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportRequest {
+    /// The probe script's output, as the daemon would read it over SSH.
+    pub output: String,
 }
 
 /// A connection to test or add. Carries the key, so the client drops it once the daemon answers.

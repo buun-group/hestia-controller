@@ -10,6 +10,7 @@ Hestia watches a Windows machine over the OpenSSH server Windows ships with. Not
 - [What it reads](#what-it-reads)
 - [Lend it to compute agents](#lend-it-to-compute-agents)
 - [Remote Desktop](#remote-desktop)
+- [Or let it report](#or-let-it-report)
 - [When it goes wrong](#when-it-goes-wrong)
 
 ## Set up the Windows machine
@@ -82,6 +83,30 @@ If that prints the container list, open Settings, Compute agents in Hestia and l
 
 A Windows machine's row in Connections has a **Remote Desktop** button. It opens your system's own RDP client on the machine's address: Remote Desktop Connection on Windows, Remmina or FreeRDP on Linux, Windows App on a Mac. The client asks for the Windows password; Hestia never sees it. Turn on Remote Desktop on the Windows machine in Settings, System, Remote Desktop (Windows Pro or better).
 
+## Or let it report
+
+When the daemon cannot log in to the machine, `hestia-reporter` on the machine sends the same readings instead. It dials out to the daemon, so nothing listens on the Windows machine and no Windows login is kept in Hestia. It reads only; it cannot start sandboxes, sessions or Remote Desktop, and it does not carry a k3s connection (use the SSH route for that).
+
+1. On the daemon's machine, turn on the reporter port in `config.toml` and restart the daemon:
+
+   ```toml
+   [reporters]
+   bind = "0.0.0.0:7421"
+   ```
+
+   The port answers only HTTPS, with a certificate the daemon makes once and keeps sealed, and only one route: a report for a reporter connection, carrying that connection's key. The owner's API stays on loopback. Open 7421 in the daemon machine's firewall for your LAN only.
+2. Download `hestia-reporter` for the machine from the release (`hestia-reporter-<version>-x86_64-pc-windows-msvc.exe` on Windows) and run `hestia-reporter key` there. Copy the key it prints.
+3. In Connections, pick **Machine with hestia-reporter**. Name it, write any address (it is only a name, such as `reporter://win-lab`), paste the key, test and add.
+4. The connection's row shows the install command. In an admin PowerShell on the machine, run it with the daemon machine's address in place of `THIS-COMPUTER` and the key in place of `YOUR-KEY`:
+
+   ```powershell
+   .\hestia-reporter.exe install --daemon https://192.168.1.10:7421 --fingerprint <as shown> --id win-lab --key <your key>
+   ```
+
+   It sends one report to check the daemon takes it, saves its settings (owner only, in `%LOCALAPPDATA%\Hestia`), and registers a task that starts it, without a window, at the user's logon. On Linux it registers a systemd user unit instead.
+
+The machine shows by its name until the first report, and as silent when no report has come for a minute. `hestia-reporter once` sends one report and says how it went; `hestia-reporter uninstall` stops it and removes its settings.
+
 ## When it goes wrong
 
 | What you see | What to do |
@@ -91,4 +116,6 @@ A Windows machine's row in Connections has a **Remote Desktop** button. It opens
 | `the machine printed nothing Hestia can read` | Run `powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem"` over SSH to see the error |
 | The k3s test times out | Inside WSL, check `curl -k https://127.0.0.1:6443/livez`; on Windows, `Test-NetConnection 127.0.0.1 -Port 6443` |
 | A sandbox fails with `wsl.exe` errors | Run `wsl.exe -e docker ps` over SSH; turn on Docker Desktop's WSL integration for the default distribution |
+| The reporter's install says `HTTP 401` | The key or the id differs from the connection's; copy both again |
+| The reporter says the certificate changed | The fingerprint differs from the one the row shows; copy it again |
 | `would not open a tunnel` | Set `AllowTcpForwarding yes` in `C:\ProgramData\ssh\sshd_config` (it is the default), then `Restart-Service sshd` |

@@ -7,6 +7,9 @@
 
 mod attach;
 mod docker;
+mod here;
+pub use here::read_here;
+pub mod inbox;
 mod keyprint;
 mod map;
 mod parse;
@@ -27,6 +30,10 @@ use parse::Reading;
 pub const ADAPTER: &str = "host";
 /// The adapter for a Windows machine, read with PowerShell over its built-in OpenSSH server.
 pub const WINDOWS_ADAPTER: &str = "windows";
+/// The adapter for a machine that sends its own readings with `hestia-reporter`.
+pub const REPORTER_ADAPTER: &str = "reporter";
+/// How old a reporter's latest report may be before the machine counts as silent: four of its default sends.
+const SILENT_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// The address that means the machine the daemon runs on.
 pub const LOCAL: &str = "local";
 /// The scheme of a machine reached over SSH.
@@ -54,6 +61,8 @@ pub struct Settings {
     pub trust: Arc<Trust>,
     /// True for a Windows machine: PowerShell reads it instead of a POSIX shell, and it runs no sandboxes.
     pub windows: bool,
+    /// True for a machine that sends its own readings with `hestia-reporter`; the address is then only a name.
+    pub pushed: bool,
 }
 
 /// Where the readings come from.
@@ -62,6 +71,8 @@ enum Source {
     Local,
     /// Another machine, over SSH.
     Ssh(Target),
+    /// A machine that sends its readings, through [`inbox`].
+    Pushed,
 }
 
 /// The last reading, and the one before it, which CPU use and network speed are measured from.
@@ -78,19 +89,6 @@ pub struct HostProvider {
     trust: Arc<Trust>,
     readings: Mutex<Readings>,
     windows: bool,
-}
-
-/// Runs the Windows script here, feeding it on standard input as OpenSSH would.
-fn local_windows() -> std::io::Result<std::process::Output> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let mut words = probe::WINDOWS_COMMAND.split_whitespace();
-    let program = words.next().unwrap_or_default();
-    let mut child = Command::new(program).args(words).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-    if let Some(mut input) = child.stdin.take() {
-        input.write_all(probe::WINDOWS_SCRIPT.as_bytes())?;
-    }
-    child.wait_with_output()
 }
 
 /// True when `url` is the machine the daemon runs on, which needs no key and no pin.
@@ -114,7 +112,9 @@ impl HostProvider {
     pub fn new(settings: Settings) -> Result<Self> {
         let invalid = |reason: String| ProviderError::Protocol { provider: settings.id.clone(), reason };
         let url = settings.url.trim();
-        let source = if is_local(url) {
+        let source = if settings.pushed {
+            Source::Pushed
+        } else if is_local(url) {
             Source::Local
         } else {
             let rest =
@@ -137,7 +137,13 @@ impl HostProvider {
             };
             Source::Ssh(Target { host, port, user, login, fingerprint })
         };
-        let (adapter, brand) = if settings.windows { (WINDOWS_ADAPTER, windows::WINDOWS_BRAND) } else { (ADAPTER, map::LINUX_BRAND) };
+        let (adapter, brand) = if settings.pushed {
+            (REPORTER_ADAPTER, map::LINUX_BRAND)
+        } else if settings.windows {
+            (WINDOWS_ADAPTER, windows::WINDOWS_BRAND)
+        } else {
+            (ADAPTER, map::LINUX_BRAND)
+        };
         let info =
             ProviderInfo { id: settings.id, kind: ProviderKind::Compute, label: settings.label, adapter: adapter.to_owned(), brand: Some(brand.to_owned()) };
         Ok(Self { info, source, trust: settings.trust, readings: Mutex::new(Readings::default()), windows: settings.windows })
@@ -158,17 +164,14 @@ impl HostProvider {
             Source::Local => {
                 let provider = self.info.id.clone();
                 // The daemon on Windows reads its own machine with PowerShell, as it reads one over SSH.
-                let ran = if cfg!(windows) {
-                    tokio::task::spawn_blocking(local_windows).await
-                } else {
-                    tokio::task::spawn_blocking(|| std::process::Command::new("sh").arg("-c").arg(probe::SCRIPT).output()).await
-                };
-                match ran {
-                    Ok(Ok(output)) => Ok(String::from_utf8_lossy(&output.stdout[..output.stdout.len().min(probe::OUTPUT_LIMIT)]).into_owned()),
+                match tokio::task::spawn_blocking(read_here).await {
+                    Ok(Ok(output)) => Ok(output),
                     Ok(Err(error)) => Err(ProviderError::Unsupported { provider, what: format!("reading this machine needs a POSIX shell: {error}") }),
                     Err(error) => Err(ProviderError::Protocol { provider, reason: error.to_string() }),
                 }
             }
+            // A reporter's readings come through the inbox; nothing is run for them.
+            Source::Pushed => Err(ProviderError::Unsupported { provider: self.info.id.clone(), what: "running the script on a reporter's machine".to_owned() }),
             Source::Ssh(target) => {
                 let ran = if self.windows {
                     let input = Some(probe::WINDOWS_SCRIPT.as_bytes());
@@ -190,6 +193,9 @@ impl HostProvider {
 
     /// The latest reading and the one before it, reading afresh when the cached one is old.
     async fn reading(&self) -> Result<(Arc<Reading>, Option<Arc<Reading>>)> {
+        if matches!(self.source, Source::Pushed) {
+            return self.pushed_reading();
+        }
         {
             let readings = self.readings.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some((at, now)) = &readings.now
@@ -253,7 +259,7 @@ impl Provider for HostProvider {
     fn sandboxes(&self) -> Option<&dyn hestia_core::Sandboxes> {
         // Sandboxes are Docker driven with POSIX shell scripts: a Windows machine over SSH runs them in its WSL; the
         // daemon's own Windows machine has no shell for them.
-        let windows_here = self.windows && matches!(self.source, Source::Local);
+        let windows_here = (self.windows && matches!(self.source, Source::Local)) || matches!(self.source, Source::Pushed);
         (!windows_here).then_some(self as &dyn hestia_core::Sandboxes)
     }
 }

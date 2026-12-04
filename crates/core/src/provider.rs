@@ -48,6 +48,13 @@ pub trait Provider: Send + Sync {
     /// What this provider is.
     fn info(&self) -> ProviderInfo;
 
+    /// How long one inventory, or one round of readings, may take before the daemon gives up, when this device needs
+    /// longer than the daemon's usual limit: a Windows machine, whose PowerShell starts slowly and whose Docker answers
+    /// late. `None`, the default, keeps the daemon's limit.
+    fn patience(&self) -> Option<std::time::Duration> {
+        None
+    }
+
     /// The top-level resources, found cheaply: enough to show the device before a full inventory.
     async fn discover(&self) -> Result<Vec<Resource>>;
 

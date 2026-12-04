@@ -42,6 +42,8 @@ const SSH_SCHEME: &str = "ssh://";
 const SSH_PORT: u16 = 22;
 /// How long one reading is reused, so one poll's inventory and metrics share it.
 const CACHE_FOR: Duration = Duration::from_secs(2);
+/// How long a Windows machine may take to answer: the login, then the script within its own limit, and a little more.
+const WINDOWS_PATIENCE: Duration = Duration::from_secs(50);
 /// What starts a private key, as opposed to a password.
 const KEY_START: &str = "-----BEGIN";
 
@@ -231,6 +233,10 @@ impl Provider for HostProvider {
         let before = if self.windows { windows::WINDOWS_BRAND } else { map::LINUX_BRAND };
         let distro = readings.now.as_ref().map_or(before, |(_, now)| map::distro_brand(&now.distro));
         ProviderInfo { brand: Some(distro.to_owned()), ..self.info.clone() }
+    }
+
+    fn patience(&self) -> Option<Duration> {
+        (self.windows && !matches!(self.source, Source::Pushed)).then_some(WINDOWS_PATIENCE)
     }
 
     async fn discover(&self) -> Result<Vec<Resource>> {

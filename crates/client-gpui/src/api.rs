@@ -30,8 +30,11 @@ pub const DEFAULT_URL: &str = "http://127.0.0.1:7420";
 const DEFAULT_TOKEN_FILE: &str = ".hestia/api-token";
 /// How long one request may take.
 const TIMEOUT: Duration = Duration::from_secs(5);
-/// How long a request that reaches a device may take: longer than the daemon's own 15-second test.
+/// How long a stream to a device may stay quiet before it is dropped.
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a test or add may take: longer than the daemon's own limit for the slowest device, a Windows machine (50
+/// seconds), so the daemon's answer, not this window, says what went wrong.
+const TEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long an import may take: it may test and add several devices in turn.
 const IMPORT_TIMEOUT: Duration = Duration::from_secs(180);
 /// The name this client records in the audit log.
@@ -284,7 +287,7 @@ impl ApiClient {
     }
 
     fn device_call(&self, route: &str) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
-        self.agent.post(self.url(route)).config().timeout_global(Some(DEVICE_TIMEOUT)).build().header(AUTHORIZATION, self.bearer())
+        self.agent.post(self.url(route)).config().timeout_global(Some(TEST_TIMEOUT)).build().header(AUTHORIZATION, self.bearer())
     }
 
     fn unreachable(&self) -> ClientError {

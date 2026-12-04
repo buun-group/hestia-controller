@@ -229,9 +229,10 @@ async fn probe(request: &ConnectionRequest, id: &str, pin: Pin, through: Option<
         trust: Arc::clone(&trust),
     };
     let provider = registry::connect_through(device, through).map_err(|error| ApiError(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let found = tokio::time::timeout(TEST_TIMEOUT, provider.inventory())
+    let patience = provider.patience().map_or(TEST_TIMEOUT, |longer| longer.max(TEST_TIMEOUT));
+    let found = tokio::time::timeout(patience, provider.inventory())
         .await
-        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, format!("the device did not answer within {} seconds.", TEST_TIMEOUT.as_secs())))?
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, format!("the device did not answer within {} seconds.", patience.as_secs())))?
         .map_err(|error| ApiError(StatusCode::BAD_GATEWAY, error.to_string()))?;
     let sample = found.resources.iter().filter(|resource| resource.parent.is_none()).take(SAMPLE).map(|resource| resource.name.clone()).collect();
     Ok((provider, TestResponse { fingerprint: trust.seen(), resources: found.resources.len(), sample }))

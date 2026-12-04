@@ -75,9 +75,9 @@ const WINDOWS: Guide = Guide {
             code: Some(Code { shell: "PowerShell, on the Windows machine", text: "ssh-keygen -lf C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub" }),
         },
         Step {
-            title: "Optional: watch a k3s inside its WSL",
-            body: "Save the same login under Connections, SSH logins. Then add a Kubernetes connection with the address https://127.0.0.1:6443 and pick that login under Reach it through. The Kubernetes guide makes the token.",
-            code: None,
+            title: "A k3s inside its WSL shows by itself",
+            body: "Hestia reads it with that WSL's own kubectl, under the distribution it runs in, runner pools and all. Nothing to add. If it does not show, check that kubectl works in that WSL without sudo.",
+            code: Some(Code { shell: "WSL, on the Windows machine", text: "kubectl get nodes" }),
         },
     ],
 };

@@ -11,6 +11,7 @@ mod here;
 pub use here::read_here;
 pub mod inbox;
 mod keyprint;
+mod kube;
 mod map;
 mod parse;
 mod probe;

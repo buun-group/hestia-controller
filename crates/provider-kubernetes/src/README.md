@@ -30,6 +30,7 @@ Code here follows:
 | `metrics.rs` | API answers into readings: nodes, workloads, and each job pod's CPU and memory. Pure |
 | `objects.rs` | The parts of API answers the adapter reads |
 | `pod.rs` | Pods: when one is in trouble, when it runs a job, and its usage |
+| `read.rs` | The same mapping from `kubectl get -o json` answers another adapter collected (the host adapter finding k3s on a machine), read only |
 | `runners.rs` | GitHub's Actions Runner Controller: each runner scale set as a pool with its runner pods under it, and which runners have a job |
 | `quantity.rs` | Quantities such as `250m` and `16Gi` as numbers |
 | `apply.rs` | Where a manifest object goes: kind and version to the path server-side apply patches. Refuses a Secret |

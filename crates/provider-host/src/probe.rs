@@ -18,6 +18,7 @@ echo @@temp; cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null
 echo @@gpu; nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null
 echo @@docker; timeout 8 docker stats --no-stream --format '{{json .}}' 2>/dev/null
 echo @@started; ids=$(timeout 8 docker ps -q 2>/dev/null); [ -n "$ids" ] && timeout 8 docker inspect --format '{{.Name}} {{.State.StartedAt}}' $ids 2>/dev/null
+(for f in "$KUBECONFIG" "$HOME/.kube/runners.yaml" "$HOME/.kube/config" /etc/rancher/k3s/k3s.yaml; do if [ -n "$f" ] && [ -r "$f" ]; then export KUBECONFIG="$f"; break; fi; done; k="kubectl --request-timeout=5s"; command -v kubectl >/dev/null 2>&1 && $k get nodes -o json >/dev/null 2>&1 || exit 0; echo @@kube-nodes; $k get nodes -o json; echo @@kube-workloads; $k get deployments,statefulsets,daemonsets -A -o json; echo @@kube-pods; $k get pods -A -o json; echo @@kube-sets; $k get autoscalingrunnersets.actions.github.com -A -o json 2>/dev/null; echo @@kube-runners; $k get ephemeralrunners.actions.github.com -A -o json 2>/dev/null; echo @@kube-node-usage; $k get --raw /apis/metrics.k8s.io/v1beta1/nodes 2>/dev/null; echo; echo @@kube-pod-usage; $k get --raw /apis/metrics.k8s.io/v1beta1/pods 2>/dev/null; echo)
 echo @@end
 "#;
 
@@ -39,8 +40,9 @@ pub const WINDOWS_SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue';
 '@@net'; 'Inter-|'; ' face |'; $nics | ForEach-Object { $s = $_.GetIPStatistics(); '{0}: {1} 0 0 0 0 0 0 0 {2} 0 0 0 0 0 0 0' -f $_.Name, $s.BytesReceived, $s.BytesSent }
 '@@ip'; $nics | Where-Object { $_.OperationalStatus -eq 'Up' -and $_.Name -notlike 'vEthernet*' } | ForEach-Object { $_.GetIPProperties().UnicastAddresses } | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' } | ForEach-Object { $_.Address.ToString() }
 '@@gpu'; if (Get-Command nvidia-smi) { nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits }
-'@@docker'; $w = $null; $d = $null; if (Get-Command docker) { $d = docker stats --no-stream --format '{{json .}}'; if ($LASTEXITCODE -ne 0) { $d = $null } }; if (-not $d -and (Get-Command wsl.exe)) { $running = wsl.exe --list --running --quiet | ForEach-Object { $_.Replace([string][char]0, '').Replace([string][char]0xFEFF, '').Trim() } | Where-Object { $_ -and $_ -notlike 'docker-desktop*' }; foreach ($n in $running) { $o = wsl.exe -d $n -e docker stats --no-stream --format '{{json .}}'; if ($LASTEXITCODE -eq 0 -and $o) { $w = $n; $d = $o; break } } }; $d
+'@@docker'; $running = @(); if (Get-Command wsl.exe) { $running = @(wsl.exe --list --running --quiet | ForEach-Object { $_.Replace([string][char]0, '').Replace([string][char]0xFEFF, '').Trim() } | Where-Object { $_ -and $_ -notlike 'docker-desktop*' }) }; $w = $null; $d = $null; if (Get-Command docker) { $d = docker stats --no-stream --format '{{json .}}'; if ($LASTEXITCODE -ne 0) { $d = $null } }; if (-not $d) { foreach ($n in $running) { $o = wsl.exe -d $n -e docker stats --no-stream --format '{{json .}}'; if ($LASTEXITCODE -eq 0 -and $o) { $w = $n; $d = $o; break } } }; $d
 '@@started'; if ($w) { $ids = wsl.exe -d $w -e docker ps -q; if ($ids) { wsl.exe -d $w -e docker inspect --format '{{.Name}} {{.State.StartedAt}}' $ids } } elseif (Get-Command docker) { $ids = docker ps -q; if ($ids) { docker inspect --format '{{.Name}} {{.State.StartedAt}}' $ids } }
+$k = 'for f in "$KUBECONFIG" "$HOME/.kube/runners.yaml" "$HOME/.kube/config" /etc/rancher/k3s/k3s.yaml; do if [ -n "$f" ] && [ -r "$f" ]; then export KUBECONFIG="$f"; break; fi; done; k="kubectl --request-timeout=5s"; command -v kubectl >/dev/null 2>&1 && $k get nodes -o json >/dev/null 2>&1 || exit 0; echo @@kube-nodes; $k get nodes -o json; echo @@kube-workloads; $k get deployments,statefulsets,daemonsets -A -o json; echo @@kube-pods; $k get pods -A -o json; echo @@kube-sets; $k get autoscalingrunnersets.actions.github.com -A -o json 2>/dev/null; echo @@kube-runners; $k get ephemeralrunners.actions.github.com -A -o json 2>/dev/null; echo @@kube-node-usage; $k get --raw /apis/metrics.k8s.io/v1beta1/nodes 2>/dev/null; echo; echo @@kube-pod-usage; $k get --raw /apis/metrics.k8s.io/v1beta1/pods 2>/dev/null; echo #'; foreach ($n in $running) { $o = $k | wsl.exe -d $n -e sh -s; if ($o -match '^@@kube-nodes') { '@@kube-distro'; $n; $o; break } }
 '@@wsl'; if (Get-Command wsl.exe) { $env:WSL_UTF8 = '1'; wsl.exe --list --verbose }
 '@@end'
 
@@ -54,4 +56,4 @@ pub const WSL: &str = "wsl.exe -e";
 pub const WINDOWS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
 
 /// The most the script's output may be, in bytes: a machine with hundreds of containers still fits.
-pub const OUTPUT_LIMIT: usize = 512 * 1024;
+pub const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;

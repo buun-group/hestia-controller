@@ -163,6 +163,7 @@ pub fn resources(provider: &str, reading: &Reading) -> Vec<Resource> {
         out.push(row);
     }
     out.extend(crate::windows::resources(provider, reading));
+    out.extend(crate::kube::resources(provider, reading));
     out
 }
 
@@ -224,6 +225,7 @@ pub fn metrics(provider: &str, now: &Reading, then: Option<&Reading>) -> Vec<Met
         let limit = if container.limit > 0.0 { container.limit } else { memory.total };
         out.push(reading(provider, &local, "memory", "Memory", container.memory, Unit::Bytes, (limit > 0.0).then_some(limit)));
     }
+    out.extend(crate::kube::metrics(provider, now));
     out
 }
 

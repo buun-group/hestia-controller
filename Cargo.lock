@@ -3134,6 +3134,7 @@ dependencies = [
  "async-trait",
  "hestia-core",
  "hestia-net",
+ "hestia-provider-kubernetes",
  "hestia-ssh",
  "serde",
  "serde_json",

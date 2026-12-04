@@ -10,6 +10,7 @@ mod metrics;
 mod objects;
 mod pod;
 mod quantity;
+pub mod read;
 mod runners;
 
 use std::sync::{Arc, Mutex, PoisonError};

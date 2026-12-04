@@ -56,6 +56,10 @@ pub struct Reading {
     pub containers: Vec<Container>,
     /// A Windows machine's WSL distributions.
     pub wsl: Vec<crate::windows::Distro>,
+    /// The Kubernetes the machine runs, as its `kubectl` answered; empty when none answered.
+    pub kube: hestia_provider_kubernetes::read::Answers,
+    /// The WSL distribution that Kubernetes runs in; empty when it runs on the machine itself.
+    pub kube_distro: String,
 }
 
 /// Memory, in bytes.
@@ -266,6 +270,7 @@ pub fn reading(output: &str) -> Reading {
         })
         .collect();
     reading.wsl = crate::windows::distros(&lines("wsl"));
+    (reading.kube, reading.kube_distro) = crate::kube::answers(&lines);
     reading
 }
 

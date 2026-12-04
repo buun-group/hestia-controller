@@ -43,6 +43,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
             LoginKind::Password => copy::LOGIN_PASSWORD,
         };
         let mark = saved::chosen_mark(theme, shell.icon.as_deref(), None, Icon::Terminal, ICON_SM, theme.text_muted);
+        // A machine connection's own login: its key, icon and removal are the connection's, so only Open shows.
+        let linked = shell.id.starts_with(hestia_proto::LINKED_SHELL);
         list =
             list.child(
                 div()
@@ -52,17 +54,18 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
                     .pt(px(10.0))
                     .border_t_1()
                     .border_color(theme.border_faint)
-                    .child(saved::mark_button(theme, &target, mark, cx))
+                    .map(|row| if linked { row.child(mark) } else { row.child(saved::mark_button(theme, &target, mark, cx)) })
                     .child(
                         div().flex_1().min_w_0().flex().flex_col().child(div().truncate().text_color(theme.text_primary).child(shell.label.clone())).child(
                             mono(format!("{}:{}  {method}", copy::login_name(&shell.user, &shell.host), shell.port)).text_xs().text_color(theme.text_muted),
                         ),
                     )
-                    .child(saved::eye_button(workspace, theme, &target, cx))
-                    .child(
-                        button_danger(theme, SharedString::from(format!("forget-{}", shell.id)), if armed { copy::FORGET_CONFIRM } else { copy::FORGET })
-                            .on_click(cx.listener(move |this, _, _, cx| this.forget_shell(forget.clone(), cx))),
-                    )
+                    .when(!linked, |row| {
+                        row.child(saved::eye_button(workspace, theme, &target, cx)).child(
+                            button_danger(theme, SharedString::from(format!("forget-{}", shell.id)), if armed { copy::FORGET_CONFIRM } else { copy::FORGET })
+                                .on_click(cx.listener(move |this, _, _, cx| this.forget_shell(forget.clone(), cx))),
+                        )
+                    })
                     .child(
                         button_primary(theme, SharedString::from(format!("open-{}", shell.id)), copy::OPEN_TERMINAL)
                             .on_click(cx.listener(move |this, _, window, cx| this.open_terminal(open.clone(), window, cx))),

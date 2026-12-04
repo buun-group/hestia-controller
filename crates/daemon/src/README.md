@@ -17,6 +17,7 @@ Code here follows:
 
 | Path | Purpose |
 |---|---|
+| `linked.rs` | A Linux or Windows machine connection's own SSH login, offered as a terminal (`connection:<id>`) so its page opens one without a second login; read from the connection each time |
 | `main.rs` | Starts everything: config, token, secrets key, providers, store, poller, API, graceful shutdown; `--forget-reveal-code` clears the reveal code and exits; with no `--config` it uses `paths.rs` |
 | `config.rs` | `config.toml`'s shape and its safety checks |
 | `registry.rs` | The only place that knows which adapters exist: builds them from `[providers]` and from the app's connections, and holds the live list |

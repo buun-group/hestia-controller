@@ -76,6 +76,7 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<ShellsResponse>,
     let store = state.store.clone();
     let (mut shells, icons) = blocking(move || Ok((hosts::list(&store)?, icons::all(&store)?))).await?;
     icons::fill_shells(&mut shells, &icons);
+    shells.extend(crate::linked::list(&state).await?);
     Ok(Json(ShellsResponse { shells }))
 }
 
@@ -142,6 +143,9 @@ pub async fn add(State(state): State<AppState>, Json(request): Json<ShellRequest
 
 /// `DELETE /v1/shells/{id}`: forgets the login and its secret.
 pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    if id.starts_with(crate::linked::PREFIX) {
+        return Err(ApiError(StatusCode::CONFLICT, "this login is the connection's own: remove the connection to remove it.".to_owned()));
+    }
     let (store, secrets, row_id) = (state.store.clone(), state.secrets.clone(), id.clone());
     let found = blocking(move || {
         let found = hosts::delete(&store, &row_id)?;

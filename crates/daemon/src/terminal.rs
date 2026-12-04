@@ -56,13 +56,21 @@ pub async fn open(
     if !upgrade.eq_ignore_ascii_case(frame::PROTOCOL) {
         return Err(ApiError(StatusCode::UPGRADE_REQUIRED, format!("open a terminal with Upgrade: {}.", frame::PROTOCOL)));
     }
-    let (store, row_id) = (state.store.clone(), id.clone());
-    let info = blocking(move || hosts::get(&store, &row_id)).await?.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("there is no SSH login {id}.")))?;
-    let secret = state
-        .secrets
-        .get(&hosts::secret_id(&id))
-        .ok_or_else(|| ApiError(StatusCode::CONFLICT, format!("{id} has no secret kept. Remove the login and add it again.")))?;
-    let shell = hestia_ssh::open(&shells::saved_target(&info, secret), clamp(size.cols, size.rows)).await.map_err(|error| shells::refused(&error))?;
+    // A machine connection's own login first, then a saved one.
+    let (info, target) = if let Some(found) = crate::linked::find(&state, &id).await? {
+        found
+    } else {
+        let (store, row_id) = (state.store.clone(), id.clone());
+        let info =
+            blocking(move || hosts::get(&store, &row_id)).await?.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("there is no SSH login {id}.")))?;
+        let secret = state
+            .secrets
+            .get(&hosts::secret_id(&id))
+            .ok_or_else(|| ApiError(StatusCode::CONFLICT, format!("{id} has no secret kept. Remove the login and add it again.")))?;
+        let target = shells::saved_target(&info, secret);
+        (info, target)
+    };
+    let shell = hestia_ssh::open(&target, clamp(size.cols, size.rows)).await.map_err(|error| shells::refused(&error))?;
     let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or(UNKNOWN_ACTOR).to_owned();
     audit(&state, &info, &actor, format!("Opened a terminal as {}@{}.", info.user, info.host)).await;
     let upgraded = hyper::upgrade::on(&mut request);

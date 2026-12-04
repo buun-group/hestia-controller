@@ -84,6 +84,10 @@ pub struct ShellInfo {
     pub icon: Option<String>,
 }
 
+/// What a machine connection's own login id starts with (`connection:<id>`): listed with the saved logins, it opens
+/// a terminal with the connection's key, and goes with the connection.
+pub const LINKED_SHELL: &str = "connection:";
+
 /// The answer to `GET /v1/shells`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShellsResponse {

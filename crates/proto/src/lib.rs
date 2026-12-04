@@ -31,7 +31,7 @@ pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcom
 pub use notifications::{ChannelInfo, ChannelKind, ChannelRequest, ChannelTestRequest, ChannelTestResponse, ChannelsResponse, Level};
 pub use saved::{ICON_MAX, IconRequest, REVEAL_CODE_MIN, RevealCodeRequest, RevealRequest, RevealResponse, RevealStatus, Saved, valid_icon};
 use serde::{Deserialize, Serialize};
-pub use shells::{LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, frame};
+pub use shells::{LINKED_SHELL, LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, frame};
 
 /// The API's routes. Paths with `{id}` take a URL-encoded [`ResourceId`].
 pub mod routes {

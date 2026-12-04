@@ -9,6 +9,7 @@ mod attach;
 mod docker;
 mod here;
 pub use here::read_here;
+pub use map::HOST;
 pub use probe::OUTPUT_LIMIT;
 pub mod inbox;
 mod keyprint;
@@ -108,6 +109,29 @@ pub fn host_key_hex(text: &str) -> Option<String> {
     text.starts_with("SHA256:").then(|| keyprint::to_hex(text)).flatten().filter(|hex| hex.split(':').count() == 32)
 }
 
+/// The SSH login an `ssh://[user@]host[:port]` connection makes: its user (from the address, else `user`), its key or
+/// password, and the host key it trusts (`pin`, in hex). The daemon opens a connection's terminal with it.
+///
+/// # Errors
+/// When the address is not an `ssh://` address, names no user, or has a port that is not a number.
+pub fn ssh_target(url: &str, user: Option<&str>, secret: &str, pin: Option<&str>) -> std::result::Result<Target, String> {
+    let url = url.trim();
+    let rest = url.strip_prefix(SSH_SCHEME).ok_or_else(|| format!("{url:?} is not local or an ssh:// address. Write it like ssh://runner.lan"))?;
+    let (user, address) = match rest.split_once('@') {
+        Some((user, address)) => (Some(user.to_owned()), address),
+        None => (user.map(str::trim).filter(|user| !user.is_empty()).map(str::to_owned), rest),
+    };
+    let user = user.ok_or_else(|| "name the user to log in as, in the address (ssh://me@runner.lan) or the user field.".to_owned())?;
+    let address = address.trim_end_matches('/');
+    let (host, port) = match address.rsplit_once(':') {
+        Some((host, port)) => (host.to_owned(), port.parse().map_err(|_| format!("{port:?} is not a port."))?),
+        None => (address.to_owned(), SSH_PORT),
+    };
+    let secret = secret.trim();
+    let login = if secret.starts_with(KEY_START) { Login::Key(secret.to_owned()) } else { Login::Password(secret.to_owned()) };
+    Ok(Target { host, port, user, login, fingerprint: pin.and_then(keyprint::to_openssh) })
+}
+
 impl HostProvider {
     /// A provider for the machine `settings` names.
     ///
@@ -121,25 +145,11 @@ impl HostProvider {
         } else if is_local(url) {
             Source::Local
         } else {
-            let rest =
-                url.strip_prefix(SSH_SCHEME).ok_or_else(|| invalid(format!("{url:?} is not local or an ssh:// address. Write it like ssh://runner.lan")))?;
-            let (user, address) = match rest.split_once('@') {
-                Some((user, address)) => (Some(user.to_owned()), address),
-                None => (settings.user.clone().filter(|user| !user.trim().is_empty()), rest),
-            };
-            let user = user.ok_or_else(|| invalid("name the user to log in as, in the address (ssh://me@runner.lan) or the user field.".to_owned()))?;
-            let address = address.trim_end_matches('/');
-            let (host, port) = match address.rsplit_once(':') {
-                Some((host, port)) => (host.to_owned(), port.parse().map_err(|_| invalid(format!("{port:?} is not a port.")))?),
-                None => (address.to_owned(), SSH_PORT),
-            };
-            let secret = settings.secret.trim();
-            let login = if secret.starts_with(KEY_START) { Login::Key(secret.to_owned()) } else { Login::Password(secret.to_owned()) };
-            let fingerprint = match settings.trust.pin() {
-                Pin::Exactly(hex) => keyprint::to_openssh(hex),
+            let pin = match settings.trust.pin() {
+                Pin::Exactly(hex) => Some(hex),
                 Pin::Learn | Pin::Public => None,
             };
-            Source::Ssh(Target { host, port, user, login, fingerprint })
+            Source::Ssh(ssh_target(url, settings.user.as_deref(), &settings.secret, pin.map(String::as_str)).map_err(invalid)?)
         };
         let (adapter, brand) = if settings.pushed {
             (REPORTER_ADAPTER, map::LINUX_BRAND)

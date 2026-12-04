@@ -18,6 +18,7 @@ mod history;
 mod hosts;
 mod icons;
 mod import;
+mod linked;
 mod manifest;
 mod mcp;
 mod notify;

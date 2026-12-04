@@ -85,7 +85,7 @@ A Windows machine's row in Connections has a **Remote Desktop** button. It opens
 
 ## Or let it report
 
-When the daemon cannot log in to the machine, `hestia-reporter` on the machine sends the same readings instead. It dials out to the daemon, so nothing listens on the Windows machine and no Windows login is kept in Hestia. It reads only; it cannot start sandboxes, sessions or Remote Desktop, and it does not carry a k3s connection (use the SSH route for that).
+When the daemon cannot log in to the machine, `hestia-reporter` on the machine sends the same readings instead. It dials out to the daemon, so nothing listens on the Windows machine and no Windows login is kept in Hestia. It reads only; it cannot start sandboxes, sessions or Remote Desktop, and it reads a k3s in the user's WSL too, runner pools included.
 
 1. On the daemon's machine, turn on the reporter port in `config.toml` and restart the daemon:
 
@@ -95,12 +95,19 @@ When the daemon cannot log in to the machine, `hestia-reporter` on the machine s
    ```
 
    The port answers only HTTPS, with a certificate the daemon makes once and keeps sealed, and only one route: a report for a reporter connection, carrying that connection's key. The owner's API stays on loopback. Open 7421 in the daemon machine's firewall for your LAN only.
-2. Download `hestia-reporter` for the machine from the release (`hestia-reporter-<version>-x86_64-pc-windows-msvc.exe` on Windows) and run `hestia-reporter key` there. Copy the key it prints.
-3. In Connections, pick **Machine with hestia-reporter**. Name it, write any address (it is only a name, such as `reporter://win-lab`), paste the key, test and add.
-4. The connection's row shows the install command. In an admin PowerShell on the machine, run it with the daemon machine's address in place of `THIS-COMPUTER` and the key in place of `YOUR-KEY`:
+2. Install the reporter on the machine with one line in an admin PowerShell, then make a key. Copy the key it prints.
 
    ```powershell
-   .\hestia-reporter.exe install --daemon https://192.168.1.10:7421 --fingerprint <as shown> --id win-lab --key <your key>
+   irm https://raw.githubusercontent.com/buun-group/hestia-controller/main/install/reporter.ps1 | iex
+   hestia-reporter key
+   ```
+
+   The script picks the newest release with a reporter for the machine, checks it against the release's `SHA256SUMS`, and puts it in `%LOCALAPPDATA%\Programs\hestia-reporter`, on your PATH. Linux and macOS use `install/reporter.sh` the same way ([install/](../install/README.md)).
+3. In Connections, pick **Machine with hestia-reporter**. Name it, write any address (it is only a name, such as `reporter://win-lab`), paste the key, test and add.
+4. The connection's row shows one line for Linux and macOS and one for Windows, with the port, fingerprint and id filled in. Run the Windows one in an admin PowerShell on the machine, with the daemon machine's address in place of `THIS-COMPUTER` and the key in place of `YOUR-KEY`:
+
+   ```powershell
+   $env:HESTIA_DAEMON='https://192.168.1.10:7421'; $env:HESTIA_FINGERPRINT='<as shown>'; $env:HESTIA_ID='win-lab'; $env:HESTIA_REPORTER_KEY='<your key>'; irm https://raw.githubusercontent.com/buun-group/hestia-controller/main/install/reporter.ps1 | iex
    ```
 
    It sends one report to check the daemon takes it, saves its settings (owner only, in `%LOCALAPPDATA%\Hestia`), and registers a task that starts it, without a window, at the user's logon. On Linux it registers a systemd user unit instead.

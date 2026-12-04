@@ -222,6 +222,8 @@ pub struct UpdateDownload {
 
 /// Where Hestia's source, documentation and issues live: the app's help button opens it.
 pub const REPOSITORY: &str = "https://github.com/buun-group/hestia-controller";
+/// Where the repository's files are served raw, by branch: the reporter's install scripts (`install/`) come from here.
+pub const RAW_FILES: &str = "https://raw.githubusercontent.com/buun-group/hestia-controller";
 
 /// The answer to [`routes::ACTIONS`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

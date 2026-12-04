@@ -216,6 +216,7 @@ side. The first build takes a few minutes; later ones take seconds.
 | [`crates/ssh`](crates/ssh) | The daemon's SSH client, host key pinned |
 | `crates/provider-*` | One crate per adapter: UniFi, Proxmox, Kubernetes, GitHub, Linux and Windows machines, and the mock lab |
 | `crates/reporter` | `hestia-reporter`: runs on a machine that sends its own readings to the daemon's reporter port |
+| [`install/`](install/README.md) | One-line installers for `hestia-reporter` on Linux, macOS and Windows, from the GitHub releases |
 | [`deploy`](deploy/README.md) | Running `controllerd` as a service by hand |
 | [`packaging`](packaging/README.md) | The installers: `Packager.toml` inputs, the systemd unit, the RPM's desktop entry |
 | [`docs`](docs) | Security, agents, manifests, troubleshooting |

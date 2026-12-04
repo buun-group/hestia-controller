@@ -137,11 +137,27 @@ pub fn rdp_failed(error: &str) -> String {
 /// A reporter connection's row, when the daemon has no reporter port.
 pub const REPORTER_OFF: &str = "The daemon is not listening for reporters. Add [reporters] bind = \"0.0.0.0:7421\" to config.toml and restart it.";
 /// A reporter connection's row: what to run on the machine.
-pub const REPORTER_INSTALL: &str = "Run this on the machine, in an admin PowerShell on Windows, with the key you pasted:";
-/// The install command for a reporter, with this computer's address left for the owner to fill in.
+pub const REPORTER_INSTALL: &str =
+    "Run one line on the machine, with this computer's address and the key you pasted in place. It downloads the reporter, checks it and starts it.";
+/// Where the Linux and macOS line runs.
+pub const REPORTER_UNIX_SHELL: &str = "Terminal, on a Linux or macOS machine";
+/// Where the Windows line runs.
+pub const REPORTER_WINDOWS_SHELL: &str = "Admin PowerShell, on a Windows machine";
+/// The one line that installs and starts a reporter on Linux or macOS, with this computer's address left to fill in.
 #[must_use]
-pub fn reporter_command(port: u16, fingerprint: &str, id: &str) -> String {
-    format!("hestia-reporter install --daemon https://THIS-COMPUTER:{port} --fingerprint {fingerprint} --id {id} --key YOUR-KEY")
+pub fn reporter_unix(port: u16, fingerprint: &str, id: &str) -> String {
+    format!(
+        "curl -fsSL {}/main/install/reporter.sh | sh -s -- --daemon https://THIS-COMPUTER:{port} --fingerprint {fingerprint} --id {id} --key YOUR-KEY",
+        hestia_proto::RAW_FILES
+    )
+}
+/// The one line that installs and starts a reporter on Windows, with this computer's address left to fill in.
+#[must_use]
+pub fn reporter_windows(port: u16, fingerprint: &str, id: &str) -> String {
+    format!(
+        "$env:HESTIA_DAEMON='https://THIS-COMPUTER:{port}'; $env:HESTIA_FINGERPRINT='{fingerprint}'; $env:HESTIA_ID='{id}'; $env:HESTIA_REPORTER_KEY='YOUR-KEY'; irm {}/main/install/reporter.ps1 | iex",
+        hestia_proto::RAW_FILES
+    )
 }
 
 /// A login's default name, after the machine it opens.

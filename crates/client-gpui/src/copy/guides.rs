@@ -172,12 +172,15 @@ const REPORTER: Guide = Guide {
         },
         Step {
             title: "Make a key on the machine",
-            body: "Download hestia-reporter for the machine from the release page and run this beside it. Copy the key it prints into the form's key field. The address field is only a name, such as reporter://win-lab.",
-            code: Some(Code { shell: "PowerShell or Terminal, on the machine", text: "hestia-reporter key" }),
+            body: "This line puts hestia-reporter on a Linux or macOS machine, checked against the release. On Windows the connection's row gives the PowerShell line. Then hestia-reporter key prints a key: copy it into the form's key field. The address field is only a name, such as reporter://win-lab.",
+            code: Some(Code {
+                shell: "Terminal, on the machine",
+                text: "curl -fsSL https://raw.githubusercontent.com/buun-group/hestia-controller/main/install/reporter.sh | sh\nhestia-reporter key",
+            }),
         },
         Step {
-            title: "Add it, then install the reporter",
-            body: "Press Test connection, then Trust and add. The connection's row then shows the install command with the port and fingerprint filled in. Run it on the machine (in an admin PowerShell on Windows), with this computer's address and the key in place.",
+            title: "Add it, then start the reporter",
+            body: "Press Test connection, then Trust and add. The connection's row then shows one line for Linux and macOS and one for Windows, with the port and fingerprint filled in. Put this computer's address and the key in place, and run it on the machine.",
             code: None,
         },
     ],

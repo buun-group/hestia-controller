@@ -19,6 +19,7 @@
     "lint": "node tools/with-rustup.mjs cargo clippy --workspace --all-targets -- -D warnings",
     "test": "node --test tools/*.test.mjs && node tools/with-rustup.mjs cargo test --workspace",
     "brand": "node tools/brand/build.mjs",
+    "gateway:setup": "pnpm --dir infra/gateway install && pnpm --dir infra/gateway run setup",
     "check": "node tools/with-rustup.mjs cargo fmt --all --check && pnpm lint && pnpm test"
   },
   "devDependencies": {

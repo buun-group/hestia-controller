@@ -18,6 +18,8 @@ use crate::copy;
 use crate::input::TextInput;
 use crate::workspace::{Link, Workspace};
 
+mod settings;
+
 /// The pairing's file, beside the preferences.
 const FILE: &str = "gateway.json";
 
@@ -137,6 +139,8 @@ pub struct Gateway {
     pub code_field: Option<Entity<TextInput>>,
     /// Settings: the pairing code just made.
     pub made: Option<PairCode>,
+    /// Settings: the set up form: gateway address, daemon token, client token.
+    pub setup: Option<(Entity<TextInput>, Entity<TextInput>, Entity<TextInput>)>,
 }
 
 impl Workspace {
@@ -190,69 +194,9 @@ impl Workspace {
     }
 
     /// Drops the client, so the next poll makes one for where the daemon is now.
-    fn reconnect(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reconnect(&mut self, cx: &mut Context<Self>) {
         self.api = None;
         self.link = Link::Connecting;
         cx.notify();
-    }
-
-    /// Settings: asks the daemon for its gateway link and paired computers.
-    pub fn load_gateway(&mut self, cx: &mut Context<Self>) {
-        if self.gateway.code_field.is_none() {
-            self.gateway.code_field = Some(cx.new(|cx| TextInput::new(copy::ENTER_CODE, true, cx)));
-        }
-        let Some(api) = self.api.clone() else { return };
-        cx.spawn(async move |this, cx| {
-            let status = cx.background_executor().spawn(async move { api.gateway_status() }).await;
-            let _ = this.update(cx, |this, cx| {
-                match status {
-                    Ok(status) => this.gateway.status = Some(status),
-                    Err(error) => this.gateway.error = Some(error.to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// Settings: makes a pairing code with the typed reveal code. The field is emptied either way.
-    pub fn make_pair_code(&mut self, cx: &mut Context<Self>) {
-        let (Some(api), Some(field)) = (self.api.clone(), self.gateway.code_field.clone()) else { return };
-        let code = field.read(cx).text().to_owned();
-        field.update(cx, TextInput::clear);
-        if code.is_empty() {
-            return;
-        }
-        self.gateway.busy = true;
-        self.gateway.error = None;
-        self.gateway.made = None;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let made = cx.background_executor().spawn(async move { api.gateway_pair(&code) }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.gateway.busy = false;
-                match made {
-                    Ok(made) => this.gateway.made = Some(made),
-                    Err(error) => this.gateway.error = Some(error.to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// Settings: unpairs the computer with key `key`, then reads the list again.
-    pub fn unpair_device(&mut self, key: String, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
-        cx.spawn(async move |this, cx| {
-            let done = cx.background_executor().spawn(async move { api.gateway_unpair(&key) }).await;
-            let _ = this.update(cx, |this, cx| {
-                if let Err(error) = done {
-                    this.gateway.error = Some(error.to_string());
-                }
-                this.load_gateway(cx);
-            });
-        })
-        .detach();
     }
 }

@@ -1,5 +1,5 @@
 //! Settings, Remote access: on the daemon's machine, the gateway link's state, a one-time pairing code made with the
-//! reveal code, and the paired computers with Unpair. On a computer that works through a gateway, which gateway, and
+//! reveal code, and the paired computers with Unpair; with no gateway yet, the form that sets one up. On a computer that works through a gateway, which gateway, and
 //! the button that forgets it.
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -24,7 +24,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
         section = section.child(through(theme, url, cx)).child(divider(theme));
     }
     section
-        .child(link(workspace, theme))
+        .child(link(workspace, theme, cx))
         .children(workspace.gateway.status.as_ref().filter(|status| status.url.is_some()).map(|_| {
             div()
                 .flex()
@@ -50,7 +50,7 @@ fn through(theme: &Theme, url: String, cx: &mut Context<Workspace>) -> impl Into
 }
 
 /// The daemon's link to its gateway.
-fn link(workspace: &Workspace, theme: &Theme) -> impl IntoElement {
+fn link(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
     let status = workspace.gateway.status.as_ref();
     let (state, ink, wash) = match status {
         Some(status) if status.connected => (copy::GATEWAY_CONNECTED, theme.success, theme.success_bg),
@@ -70,11 +70,36 @@ fn link(workspace: &Workspace, theme: &Theme) -> impl IntoElement {
         Some(status) if status.url.is_some() => {
             block = block.children(status.url.clone().map(|url| mono(url).text_xs().text_color(theme.text_muted)));
             block = block.children(status.error.clone().map(|error| div().text_xs().text_color(theme.text_secondary).child(error)));
+            if !status.reporters {
+                block = block.child(div().text_xs().text_color(theme.text_muted).child(copy::GATEWAY_NO_REPORTERS));
+            }
+            block =
+                if status.from_config {
+                    block.child(div().text_xs().text_color(theme.text_muted).child(copy::GATEWAY_FROM_CONFIG))
+                } else {
+                    block.child(div().flex().child(
+                        button_quiet(theme, "gateway-turn-off", copy::GATEWAY_TURN_OFF).on_click(cx.listener(|this, _, _, cx| this.turn_off_gateway(cx))),
+                    ))
+                };
         }
-        Some(_) => block = block.child(div().text_xs().text_color(theme.text_muted).child(copy::GATEWAY_SETUP_HINT)),
+        Some(_) => block = block.child(setup(workspace, theme, cx)),
         None => {}
     }
     block
+}
+
+/// The set up form: the three values `pnpm run setup` in `infra/gateway` prints.
+fn setup(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let mut form = div().flex().flex_col().gap(px(10.0)).child(div().text_xs().text_color(theme.text_muted).child(copy::GATEWAY_SETUP_HINT));
+    if let Some((url, token, client)) = &workspace.gateway.setup {
+        let label = if workspace.gateway.busy { copy::GATEWAY_CHECKING } else { copy::GATEWAY_CONNECT };
+        form = form
+            .child(field(theme, copy::GATEWAY_URL, url.clone()))
+            .child(field(theme, copy::GATEWAY_DAEMON_TOKEN, token.clone()))
+            .child(field(theme, copy::GATEWAY_CLIENT_TOKEN_OPTIONAL, client.clone()))
+            .child(div().flex().child(button_primary(theme, "gateway-set-up", label).on_click(cx.listener(|this, _, _, cx| this.set_up_gateway(cx)))));
+    }
+    form
 }
 
 /// Making a pairing code, and the code just made.

@@ -19,7 +19,7 @@ Code here follows:
 |---|---|
 | `quick.rs` | The terminal lock (the reveal code before any terminal opens, checked and audited like a reveal) and quick commands, lines the terminal types in one click |
 | `linked.rs` | A Linux or Windows machine connection's own SSH login, offered as a terminal (`connection:<id>`) so its page opens one without a second login; read from the connection each time |
-| `gateway.rs` | The Hestia Gateway link as the API sees it: up or down and why, the paired apps (`gateway_device`), and the routes that make a one-time pairing code (for the reveal code) and unpair an app; both audited |
+| `gateway.rs` | The Hestia Gateway link's shared state (where it points, up or down and why, the running link, the pairing code) and `GET /v1/gateway` |
 | `gateway/` | The socket to the gateway and the streams paired apps open; see its README |
 | `monitor.rs` | Installs `hestia-reporter` on a login's machine over SSH and adds its reporter connection with a new key, sent on the script's standard input; a failed install takes the connection away; both audited |
 | `main.rs` | Starts everything: config, token, secrets key, providers, store, poller, API, graceful shutdown; `--forget-reveal-code` clears the reveal code and exits; with no `--config` it uses `paths.rs` |

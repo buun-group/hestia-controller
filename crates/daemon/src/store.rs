@@ -119,6 +119,10 @@ CREATE TABLE IF NOT EXISTS quick_command (
     icon TEXT,
     created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS gateway_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    url TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS gateway_device (
     key TEXT PRIMARY KEY,
     name TEXT NOT NULL,

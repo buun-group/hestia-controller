@@ -1,8 +1,10 @@
 //! The one module that talks to controllerd, with its parts in `api/`. Calls block, so the UI runs them on GPUI's background executor, never on
 //! the window's thread. Every failure becomes a [`ClientError`] with a sentence the UI can show.
 
+mod agents;
 mod alerts;
 mod channels;
+mod connections;
 mod credentials;
 mod fleet;
 mod gateway;
@@ -18,11 +20,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use hestia_core::{ActionId, ActionSpec, ResourceId};
-use hestia_proto::{
-    ACTOR, AUTHORIZATION, ActionsResponse, AdapterSpec, AdaptersResponse, AgentsResponse, Approval, ApprovalsResponse, AuditEntry, AuditResponse, BEARER,
-    ConnectionInfo, ConnectionRequest, ConnectionsResponse, DecideRequest, ErrorBody, ExecuteRequest, ExecuteResponse, ImportReport, ImportRequest,
-    NewAgentRequest, NewAgentResponse, Snapshot, TestResponse, TrustRequest, routes,
-};
+use hestia_proto::{ACTOR, AUTHORIZATION, ActionsResponse, AuditEntry, AuditResponse, BEARER, ErrorBody, ExecuteRequest, ExecuteResponse, Snapshot, routes};
 use serde::de::DeserializeOwned;
 use thiserror::Error;
 use ureq::Agent;
@@ -200,120 +198,7 @@ impl ApiClient {
         read(response)
     }
 
-    /// The agents allowed in, and the MCP endpoint they connect to.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached or refuses.
-    pub fn agents(&self) -> Result<AgentsResponse, ClientError> {
-        read(self.agent.get(self.url(routes::AGENTS)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?)
-    }
-
-    /// Allows a new agent in. The answer holds its token, which the daemon never shows again.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached or refuses the name.
-    pub fn new_agent(&self, name: &str) -> Result<NewAgentResponse, ClientError> {
-        let body = NewAgentRequest { name: name.to_owned() };
-        read(self.agent.post(self.url(routes::AGENTS)).header(AUTHORIZATION, self.bearer()).send_json(&body).map_err(|_| self.unreachable())?)
-    }
-
-    /// Revokes an agent; its token stops working at once.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached or refuses.
-    pub fn revoke_agent(&self, id: i64) -> Result<(), ClientError> {
-        let route = routes::AGENT.replace("{id}", &id.to_string());
-        let response = self.agent.delete(self.url(&route)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?;
-        read_empty(response)
-    }
-
-    /// Approvals: pending first, then the latest decided.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached or refuses.
-    pub fn approvals(&self) -> Result<Vec<Approval>, ClientError> {
-        let response = self.agent.get(self.url(routes::APPROVALS)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?;
-        read::<ApprovalsResponse>(response).map(|answer| answer.approvals)
-    }
-
-    /// Approves (and so runs) or denies an agent's request. Approving is the person's confirmation.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached, or the approval was already decided or has lapsed.
-    pub fn decide(&self, id: i64, approve: bool) -> Result<Approval, ClientError> {
-        let route = routes::APPROVAL_DECIDE.replace("{id}", &id.to_string());
-        read(
-            self.agent
-                .post(self.url(&route))
-                .header(AUTHORIZATION, self.bearer())
-                .header(ACTOR, ACTOR_NAME)
-                .send_json(DecideRequest { approve })
-                .map_err(|_| self.unreachable())?,
-        )
-    }
-
-    /// The adapters the app can connect, with the words for the add form.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached or refuses.
-    pub fn adapters(&self) -> Result<Vec<AdapterSpec>, ClientError> {
-        let response = self.agent.get(self.url(routes::ADAPTERS)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?;
-        read::<AdaptersResponse>(response).map(|answer| answer.adapters)
-    }
-
-    /// Every connection, without keys.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached or refuses.
-    pub fn connections(&self) -> Result<ConnectionsResponse, ClientError> {
-        let response = self.agent.get(self.url(routes::CONNECTIONS)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?;
-        read::<ConnectionsResponse>(response)
-    }
-
-    /// Tries a connection without keeping it, and answers the certificate the device showed.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached, or the device cannot be reached or refuses the key.
-    pub fn test_connection(&self, request: &ConnectionRequest) -> Result<TestResponse, ClientError> {
-        read(self.device_call(routes::CONNECTION_TEST).send_json(request).map_err(|_| self.unreachable())?)
-    }
-
-    /// Adds a connection after the daemon tests it with the trusted certificate. The key is not kept here.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached, or the test fails.
-    pub fn add_connection(&self, request: &ConnectionRequest) -> Result<ConnectionInfo, ClientError> {
-        read(self.device_call(routes::CONNECTIONS).send_json(request).map_err(|_| self.unreachable())?)
-    }
-
-    /// Pins a renewed certificate on a connection added in the app.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached, or the device does not answer with that certificate.
-    pub fn trust_connection(&self, id: &str, fingerprint: &str) -> Result<ConnectionInfo, ClientError> {
-        let route = routes::CONNECTION_TRUST.replace("{id}", id);
-        read(self.device_call(&route).send_json(TrustRequest { fingerprint: fingerprint.to_owned() }).map_err(|_| self.unreachable())?)
-    }
-
-    /// Removes a connection added in the app; the daemon forgets its key.
-    ///
-    /// # Errors
-    /// When the daemon cannot be reached or refuses.
-    pub fn remove_connection(&self, id: &str) -> Result<(), ClientError> {
-        let route = routes::CONNECTION.replace("{id}", id);
-        read_empty(self.agent.delete(self.url(&route)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?)
-    }
-
     /// A POST that reaches a device through the daemon, so it may take as long as the daemon's own test.
-    /// Plans a manifest, or applies it when `request.apply` is true.
-    ///
-    /// # Errors
-    /// See [`ClientError`].
-    pub fn import(&self, request: &ImportRequest) -> Result<ImportReport, ClientError> {
-        let call = self.agent.post(self.url(routes::IMPORT)).config().timeout_global(Some(IMPORT_TIMEOUT)).build();
-        read(call.header(AUTHORIZATION, self.bearer()).header(ACTOR, ACTOR_NAME).send_json(request).map_err(|_| self.unreachable())?)
-    }
-
     fn device_call(&self, route: &str) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
         self.agent.post(self.url(route)).config().timeout_global(Some(TEST_TIMEOUT)).build().header(AUTHORIZATION, self.bearer())
     }

@@ -16,7 +16,25 @@ pub const GATEWAY_OFF: &str = "Off";
 pub const GATEWAY: &str = "Gateway";
 /// What to do when no gateway is set up.
 pub const GATEWAY_SETUP_HINT: &str =
-    "Deploy infra/gateway to your Cloudflare account, add a [gateway] table to config.toml, and restart the daemon. docs/gateway.md has the steps.";
+    "In infra/gateway, run pnpm run setup. It deploys the gateway to your Cloudflare account and prints the three values below. docs/gateway.md has the steps.";
+/// The set up form's daemon token field.
+pub const GATEWAY_DAEMON_TOKEN: &str = "Daemon token";
+/// The daemon token field's hint.
+pub const GATEWAY_DAEMON_TOKEN_PLACEHOLDER: &str = "The gateway's DAEMON_TOKEN";
+/// The set up form's client token hint: it is optional.
+pub const GATEWAY_CLIENT_TOKEN_OPTIONAL: &str = "Client token, for monitoring installs (optional)";
+/// The button that sets the gateway up.
+pub const GATEWAY_CONNECT: &str = "Connect";
+/// While the daemon checks the gateway.
+pub const GATEWAY_CHECKING: &str = "Checking";
+/// The set up form left without an address or daemon token.
+pub const FILL_ADDRESS_AND_TOKEN: &str = "Enter the gateway address and its daemon token.";
+/// The button that turns a gateway set up in the app off.
+pub const GATEWAY_TURN_OFF: &str = "Turn off";
+/// Under a gateway `config.toml` sets.
+pub const GATEWAY_FROM_CONFIG: &str = "Set in config.toml. Change it there and restart the daemon.";
+/// Under a gateway with no client token.
+pub const GATEWAY_NO_REPORTERS: &str = "No client token, so monitoring installs report to this machine's port instead of the gateway.";
 /// The heading over pairing.
 pub const PAIR_DEVICE: &str = "Pair a computer";
 /// Pairing's lead.
@@ -61,7 +79,8 @@ pub const THROUGH_GATEWAY: &str = "This window reaches its daemon through";
 /// The button that stops using the gateway on this computer.
 pub const FORGET_GATEWAY: &str = "Forget this gateway";
 /// The gateway is reached but the daemon is not connected to it.
-pub const GATEWAY_DAEMON_AWAY: &str = "The gateway answers, but the daemon is not connected to it. Is the daemon running, with [gateway] in its config.toml?";
+pub const GATEWAY_DAEMON_AWAY: &str =
+    "The gateway answers, but the daemon is not connected to it. Is the daemon running, with the gateway set up in Settings, Remote access?";
 /// Reaching the gateway.
 pub const GATEWAY_CONNECTING: &str = "Reaching the gateway.";
 /// No user folder to keep the pairing in.

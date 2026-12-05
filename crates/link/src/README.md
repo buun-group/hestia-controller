@@ -12,4 +12,5 @@ The gateway link: the WebSocket to the self-deployed Hestia Gateway (`infra/gate
 | `code.rs` | One-time pairing codes: made, read forgivingly, and turned into the pairing handshake's key |
 | `mux.rs` | The frames of the streams inside one session: open, data, close |
 | `pump.rs` | Moves one stream's bytes between a local connection and the session's frames |
-| `app.rs` | The app's end: pairing, and the loopback proxy that carries every HTTP connection through one session, idle and free while the daemon is away |
+| `app.rs` | The app's end: pairing, and the loopback proxy (with its state) that carries every HTTP connection through one session; dropping it stops it |
+| [`app/`](app/README.md) | The app's handshake and the running session |

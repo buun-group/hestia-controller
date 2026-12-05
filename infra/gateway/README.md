@@ -19,61 +19,70 @@ daemon through it. It is one Worker and one Durable Object, and it only relays.
 | [Secrets](../../.standards/docs/standards/packs/cloudflare/secrets.md) | The two tokens are Worker secrets, never in the repository |
 | [Dependencies](../../.standards/docs/standards/core/dependencies.md) | Exact versions, nothing younger than seven days |
 
-## Deploy it on a free account
+## Set it up
 
 You need Node 22 and pnpm 10, and a free Cloudflare account. Nothing here needs a paid plan.
 
-1. Install. The folder has its own `pnpm-workspace.yaml`, so pnpm treats it as its own project, apart from the root
-   tooling, with the same seven day and exact version rules:
+1. From the repository root, run:
 
    ```sh
-   cd infra/gateway
-   pnpm install
-   pnpm run check          # the type check
+   pnpm gateway:setup
    ```
 
-2. Sign in to Cloudflare and deploy the Worker:
+   It installs this folder's tools, signs you in to Cloudflare (a browser window opens the first time), deploys the
+   Worker, makes the two tokens and sets them as Worker secrets over standard input, so they never sit in a command
+   line or your shell history, and checks `/healthz`. It ends by printing three values:
 
-   ```sh
-   pnpm exec wrangler login
-   pnpm exec wrangler deploy
+   ```
+     Gateway address  wss://hestia-gateway.<you>.workers.dev
+     Daemon token     4f1c...
+     Client token     9a7e...
    ```
 
-   Wrangler prints the address, `https://hestia-gateway.<you>.workers.dev`.
+   Keep both tokens in your password manager; they are not shown again. Run it again to deploy a new version: it keeps
+   the tokens. `pnpm gateway:setup --rotate` makes new ones.
 
-3. Make the two tokens and keep both somewhere safe, such as your password manager. Each command reads the token from
-   the pipe, so it never sits in your shell history:
+2. In the Hestia app on the daemon's machine, open Settings, Remote access, paste the three values and press Connect.
+   The daemon dials the gateway once with the daemon token before it keeps anything, seals both tokens in its
+   `secrets.json`, and stays connected from then on, across restarts. Turn off forgets them.
 
-   ```sh
-   openssl rand -hex 32 | tee daemon-token.txt | pnpm exec wrangler secret put DAEMON_TOKEN
-   openssl rand -hex 32 | tee client-token.txt | pnpm exec wrangler secret put CLIENT_TOKEN
-   ```
+3. Pair a PC. In the same section, Pair a computer makes a one-time code with your reveal code. On the other PC, the
+   app's Connect through a gateway form (under "controllerd is not answering") takes the gateway address, the client
+   token and that code.
 
-   Move both files into your password manager, then delete them. Until both secrets are set, every path except
-   `/healthz` answers 503; the Worker's log (`pnpm exec wrangler tail`) names the secret still missing.
-
-4. Check it: `curl https://hestia-gateway.<you>.workers.dev/healthz` answers `ok`.
-
-5. Point the daemon at it, in its `config.toml`, and put the tokens in the environment variables it names:
-
-   ```toml
-   [gateway]
-   url = "wss://hestia-gateway.<you>.workers.dev"
-   token_env = "HESTIA_GATEWAY_TOKEN"                # holds DAEMON_TOKEN
-   client_token_env = "HESTIA_GATEWAY_CLIENT_TOKEN"  # holds CLIENT_TOKEN, given to apps and reporters
-   ```
-
-6. Pair a PC. In the Hestia app on the daemon's machine, open Settings, Remote access, Pair a computer, and make a
-   one-time code with your reveal code. On the other PC, the app's Connect through a gateway form (under "controllerd
-   is not answering") takes the gateway address, the client token and that code.
-
-7. Reporters. The Install monitoring button on a machine's terminal in the app sends the machine through the gateway
-   when `client_token_env` is set. By hand, with the reporter's key in `HESTIA_REPORTER_KEY` and the client token in
+4. Reporters. With the client token set, the Install monitoring button on a machine's terminal sends the machine
+   through the gateway. By hand, with the reporter's key in `HESTIA_REPORTER_KEY` and the client token in
    `HESTIA_GATEWAY_CLIENT_TOKEN`:
 
    ```sh
    hestia-reporter install --daemon wss://hestia-gateway.<you>.workers.dev --id <id>
    ```
+
+### By hand, or from config.toml
+
+The script runs these steps; you can run them yourself in this folder. It has its own `pnpm-workspace.yaml`, so pnpm
+treats it as its own project, with the same seven day and exact version rules:
+
+```sh
+pnpm install
+pnpm exec wrangler login
+pnpm exec wrangler deploy
+openssl rand -hex 32 | tee daemon-token.txt | pnpm exec wrangler secret put DAEMON_TOKEN
+openssl rand -hex 32 | tee client-token.txt | pnpm exec wrangler secret put CLIENT_TOKEN
+```
+
+Move both files into your password manager, then delete them. Until both secrets are set, every path except `/healthz`
+answers 503; the Worker's log (`pnpm exec wrangler tail`) names the secret still missing.
+
+For a daemon you run from files, such as a server set up by Terraform, put the gateway in its `config.toml` and the
+tokens in the environment variables it names. A `[gateway]` table wins over Settings, which then shows it read only:
+
+```toml
+[gateway]
+url = "wss://hestia-gateway.<you>.workers.dev"
+token_env = "HESTIA_GATEWAY_TOKEN"                # holds DAEMON_TOKEN
+client_token_env = "HESTIA_GATEWAY_CLIENT_TOKEN"  # holds CLIENT_TOKEN, given to apps and reporters
+```
 
 [docs/gateway.md](../../docs/gateway.md) covers using it: pairing, unpairing, reporters, and what to check when it does
 not connect.
@@ -169,8 +178,9 @@ A worked budget, for one day:
 | Path | Purpose |
 |---|---|
 | [`src/`](src/README.md) | The Worker and the `Hub` Durable Object |
+| [`scripts/`](scripts/README.md) | `setup.mjs`, the one-command deploy behind `pnpm gateway:setup` |
 | `wrangler.toml` | The Worker's name, entry, compatibility date, the `HUB` binding and the SQLite migration |
-| `package.json` | The three dev dependencies, pinned, and the `check` and `build` scripts |
+| `package.json` | The three dev dependencies, pinned, and the `check`, `build` and `setup` scripts |
 | `pnpm-lock.yaml` | The locked dependency tree |
 | `pnpm-workspace.yaml` | Makes this folder its own pnpm project, with the seven day cooldown, exact versions and no install scripts |
 | `tsconfig.json` | Strict TypeScript, with the Workers types |

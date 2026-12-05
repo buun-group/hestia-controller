@@ -7,6 +7,8 @@ Parts of `api.rs`, the one module that calls controllerd. Every call blocks, so 
 | Path | Purpose |
 |---|---|
 | `shells.rs` | SSH logins: list, make a key, test, save, forget. A secret is sent on test and save only |
+| `agents.rs` | AI agents over MCP: list, allow one in (its token shows once), revoke; approvals and deciding one |
+| `connections.rs` | Connections: the adapters on offer, test, add (the key goes once), trust a renewed certificate, remove; importing a manifest |
 | `gateway.rs` | Remote access: the gateway link's state and the paired computers, a one-time pairing code for the reveal code, unpairing |
 | `monitor.rs` | Installs the reporter on a terminal's machine (the daemon runs it and keeps the key), with the reveal code while terminals are locked |
 | `quick.rs` | The terminal lock (on or off, for the reveal code) and quick commands: list, keep, forget |

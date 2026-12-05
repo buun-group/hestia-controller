@@ -27,6 +27,8 @@ token_env = "HESTIA_API_TOKEN"
 
 # The Hestia Gateway: reach this daemon from other computers, and take reports from machines anywhere, through your
 # own relay on Cloudflare (infra/gateway, docs/gateway.md). The daemon dials out; nothing listens beyond loopback.
+# Easier: run pnpm gateway:setup and paste what it prints in Settings, Remote access. This table is for a daemon run
+# from files; when present it wins over Settings.
 # [gateway]
 # url = "wss://hestia-gateway.you.workers.dev"
 # token_env = "HESTIA_GATEWAY_TOKEN"                # holds the gateway's DAEMON_TOKEN

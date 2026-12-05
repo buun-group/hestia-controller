@@ -17,9 +17,9 @@ use tokio::io::DuplexStream;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_tungstenite::tungstenite::{Bytes, Message};
 
-use super::{IDENTITY_ID, add_device, audit_as, paired, serve};
+use super::pairing::{add_device, audit_as, paired};
+use super::serve;
 use crate::api::{AppState, blocking};
-use crate::config::GatewayConfig;
 use crate::reporters;
 
 /// A protocol ping this often keeps the path open; the gateway answers it without waking.
@@ -27,6 +27,8 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 /// The first wait before dialling again, and the longest.
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(120);
+/// Where the daemon keeps its gateway key pair in `secrets.json`.
+const IDENTITY_ID: &str = "gateway:identity";
 /// Room in each stream's pipe to the API.
 const PIPE: usize = 256 * 1024;
 
@@ -40,28 +42,17 @@ enum Channel {
     Open { session: Session, key: String, streams: HashMap<u32, Inlet> },
 }
 
-/// Starts the gateway link when `[gateway]` is set: reads its token, loads or makes the daemon's key pair, and dials.
-pub fn start(state: &AppState, config: &GatewayConfig) {
-    state.gateway.configure(&config.url, std::env::var(&config.client_token_env).ok().filter(|token| !token.trim().is_empty()));
-    let token = match std::env::var(&config.token_env) {
-        Ok(token) if !token.trim().is_empty() => token,
-        _ => {
-            let why = format!("set {} to the gateway's daemon token, then restart the daemon.", config.token_env);
-            tracing::warn!("gateway not started: {why}");
-            state.gateway.connected(false, Some(why));
-            return;
-        }
-    };
-    let identity = match identity(state) {
-        Ok(identity) => identity,
-        Err(why) => {
-            tracing::warn!("gateway not started: {why}");
-            state.gateway.connected(false, Some(why));
-            return;
-        }
-    };
-    let streams = serve::start(state.clone());
-    tokio::spawn(run(state.clone(), config.url.clone(), token, identity, streams));
+/// Starts the link to `url` with the daemon `token`, in place of any running one: loads or makes the daemon's key
+/// pair, starts serving tunnelled streams the first time, and dials.
+///
+/// # Errors
+/// When the key pair cannot be read or kept.
+pub fn start(state: &AppState, url: String, token: String) -> Result<(), String> {
+    let identity = identity(state)?;
+    let streams = state.gateway.streams.get_or_init(|| serve::start(state.clone())).clone();
+    let task = tokio::spawn(run(state.clone(), url, token, identity, streams));
+    state.gateway.running(task.abort_handle());
+    Ok(())
 }
 
 /// The daemon's key pair, made once and sealed in `secrets.json`.

@@ -27,6 +27,7 @@ mod overview;
 pub mod palette;
 mod ports;
 mod saved;
+mod security;
 mod sessions;
 mod settings;
 mod shells;

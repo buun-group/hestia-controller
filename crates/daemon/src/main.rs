@@ -161,9 +161,7 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
         reporter,
         gateway: gateway::Gateway::default(),
     };
-    if let Some(gateway) = &config.gateway {
-        gateway::start(&state, gateway);
-    }
+    gateway::boot(&state, config.gateway.as_ref());
     tokio::spawn(fleet::watch::follow(state.clone()));
     let listener = tokio::net::TcpListener::bind(config.api.bind).await.map_err(|source| DaemonError::Listen { addr: config.api.bind, source })?;
     tracing::info!(addr = %config.api.bind, providers = count, "controllerd listening");

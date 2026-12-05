@@ -102,7 +102,8 @@ pub mod routes {
     /// with a new key the daemon keeps ([`super::MonitorResponse`]). Takes the reveal code while terminals are locked.
     pub const SHELL_MONITOR: &str = "/v1/shells/{id}/monitor";
     /// `GET`: the gateway's address, whether the daemon is connected to it, and the paired apps
-    /// ([`super::gateway::GatewayStatus`]).
+    /// ([`super::gateway::GatewayStatus`]). `PUT` [`super::gateway::GatewaySetup`]: sets the gateway up from the app,
+    /// once it answers the token. `DELETE`: turns a gateway set up in the app off.
     pub const GATEWAY: &str = "/v1/gateway";
     /// `POST`: a one-time code that pairs one more app to reach the daemon through the gateway
     /// ([`super::gateway::PairCode`]). Takes the reveal code.

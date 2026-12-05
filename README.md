@@ -200,6 +200,7 @@ pnpm demo       # the daemon and the window against a simulated lab
 | `pnpm check` | Format check, Clippy with warnings as errors, and every test; CI runs the same |
 | `pnpm build` | Release builds of both |
 | `pnpm brand` | Draws the brand kit again (PNGs need Inkscape) |
+| `pnpm gateway:setup` | Deploys your Hestia Gateway to your Cloudflare account and prints the address and tokens to paste in Settings, Remote access ([docs/gateway.md](docs/gateway.md)) |
 
 `pnpm dev` frees port 7421 (one above an installed daemon's 7420, so the two never meet), checks your machine, then runs `controllerd` with `config.dev.toml` and the window side by
 side. The first build takes a few minutes; later ones take seconds.

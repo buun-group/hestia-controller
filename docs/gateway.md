@@ -9,20 +9,21 @@ using it.
 
 ## Set it up
 
-1. Deploy the gateway and set its two secrets, `DAEMON_TOKEN` and `CLIENT_TOKEN`, as [its README](../infra/gateway/README.md)
-   says.
-2. Tell the daemon, in `config.toml`, and put the two tokens in the environment variables it names:
+1. From the repository root, run `pnpm gateway:setup`. It signs you in to Cloudflare, deploys the gateway, sets its two
+   secrets, `DAEMON_TOKEN` and `CLIENT_TOKEN`, and prints the gateway address and both tokens. Keep the tokens in your
+   password manager.
+2. On the daemon's machine, open Settings, Remote access, paste the three values and choose Connect. The client token
+   is optional; without it, monitoring installs report to the daemon's own port instead of the gateway.
+3. The daemon dials the gateway once to check the daemon token, then keeps the address and seals both tokens in
+   `secrets.json` (`gateway:token`, `gateway:client-token`). Remote access shows Connected at once, with no restart, and
+   the daemon reconnects by itself after a restart. Turn off stops it and forgets them; paired computers stay paired.
 
-   ```toml
-   [gateway]
-   url = "wss://hestia-gateway.<you>.workers.dev"
-   # token_env = "HESTIA_GATEWAY_TOKEN"                # holds DAEMON_TOKEN (the default name)
-   # client_token_env = "HESTIA_GATEWAY_CLIENT_TOKEN"  # holds CLIENT_TOKEN, for reporter installs (the default name)
-   ```
+For a daemon run from files, a `[gateway]` table in `config.toml` with the tokens in environment variables does the
+same and wins over Settings, which then shows it read only. [infra/gateway](../infra/gateway/README.md) has the table
+and the steps the script runs.
 
-3. Restart the daemon. Its log says `gateway connected`, and Settings, Remote access shows Connected.
-
-The daemon keeps its own key pair for the gateway sealed in `secrets.json` (`gateway:identity`), made on first start.
+The daemon keeps its own key pair for the gateway sealed in `secrets.json` (`gateway:identity`), made the first time
+the gateway starts.
 
 ## Pair a computer
 
@@ -77,8 +78,9 @@ each machine's latest report and hands it over when the daemon reconnects.
 
 | What you see | What to check |
 |---|---|
-| Remote access says Not connected, with "the gateway refused" | `HESTIA_GATEWAY_TOKEN` must hold the gateway's `DAEMON_TOKEN`, in the daemon's environment |
-| Remote access says Off | No `[gateway]` table in the `config.toml` the daemon read; restart it after adding one |
+| Connect says the gateway refused that daemon token | Paste the gateway's `DAEMON_TOKEN`, not `CLIENT_TOKEN`. Lost it? `pnpm gateway:setup --rotate` makes new tokens |
+| Connect says the gateway did not answer | Check the address starts with `wss://` and `https://<address>/healthz` answers `ok` |
+| Remote access says Not connected, with "the gateway refused" | The tokens changed on the gateway: Turn off, then Connect with the new ones. From `config.toml`, `HESTIA_GATEWAY_TOKEN` must hold `DAEMON_TOKEN` |
 | The other computer says the gateway answers but the daemon is not connected | Start the daemon, and check its log for `gateway connected` |
 | Pairing says the code was wrong or has expired | Make a new code; each works once, for 10 minutes |
 | A paired computer says the daemon refused this app | It was unpaired. Forget the gateway on it and pair again |

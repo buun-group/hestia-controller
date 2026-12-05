@@ -67,14 +67,32 @@ pub struct GatewayReport {
 /// The answer to `GET /v1/gateway`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GatewayStatus {
-    /// The gateway's address, when `[gateway]` is in `config.toml`.
+    /// The gateway's address, when one is set up, in `config.toml` or in the app.
     pub url: Option<String>,
+    /// True when `[gateway]` in `config.toml` set it up, so only that file changes it.
+    #[serde(default)]
+    pub from_config: bool,
+    /// True when the client token is known, so terminal installs send reporters through the gateway.
+    #[serde(default)]
+    pub reporters: bool,
     /// True while the daemon's socket to the gateway is open.
     pub connected: bool,
     /// Why the last connection failed, when it did.
     pub error: Option<String>,
     /// The apps paired to reach this daemon through the gateway.
     pub devices: Vec<GatewayDevice>,
+}
+
+/// `PUT /v1/gateway`: sets the gateway up from the app. Both tokens go once; the daemon seals them in `secrets.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GatewaySetup {
+    /// The gateway's address, such as `wss://hestia-gateway.you.workers.dev`.
+    pub url: String,
+    /// The gateway's `DAEMON_TOKEN`.
+    pub token: String,
+    /// The gateway's `CLIENT_TOKEN`, for reporter installs; may be empty.
+    #[serde(default)]
+    pub client_token: String,
 }
 
 /// An app paired to reach the daemon through the gateway.

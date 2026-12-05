@@ -91,7 +91,7 @@ pub fn router(state: AppState) -> Router {
         .route(routes::CREDENTIAL, delete(credentials::remove))
         .route(routes::TERMINAL, get(terminal::open))
         .route(routes::SHELL_MONITOR, post(crate::monitor::install))
-        .route(routes::GATEWAY, get(crate::gateway::status))
+        .route(routes::GATEWAY, get(crate::gateway::status).put(crate::gateway::set_up).delete(crate::gateway::turn_off))
         .route(routes::GATEWAY_PAIR, post(crate::gateway::pair))
         .route(routes::GATEWAY_DEVICE, delete(crate::gateway::unpair))
         .route(routes::TERMINAL_LOCK, get(crate::quick::lock_status).put(crate::quick::set_lock))

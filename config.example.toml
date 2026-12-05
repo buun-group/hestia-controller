@@ -25,6 +25,13 @@ token_env = "HESTIA_API_TOKEN"
 # uses its own address on the route to each machine; set it when that is not reachable, such as inside WSL with NAT.
 # address = "192.168.1.10"
 
+# The Hestia Gateway: reach this daemon from other computers, and take reports from machines anywhere, through your
+# own relay on Cloudflare (infra/gateway, docs/gateway.md). The daemon dials out; nothing listens beyond loopback.
+# [gateway]
+# url = "wss://hestia-gateway.you.workers.dev"
+# token_env = "HESTIA_GATEWAY_TOKEN"                # holds the gateway's DAEMON_TOKEN
+# client_token_env = "HESTIA_GATEWAY_CLIENT_TOKEN"  # holds its CLIENT_TOKEN, for reporter installs
+
 [storage]
 # Where controllerd keeps hestia.db (the audit log and seven days of metric history) and any generated token.
 # Relative paths are from the directory controllerd starts in.

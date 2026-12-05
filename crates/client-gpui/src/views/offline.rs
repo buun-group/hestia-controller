@@ -6,8 +6,10 @@ use gpui::{Context, FontWeight, IntoElement, ParentElement, Styled, div, prelude
 use crate::api::ClientError;
 use crate::assets::Icon;
 use crate::copy;
+use crate::gateway::Gateway;
 use crate::theme::Theme;
-use crate::views::kit::{button_primary, button_quiet, card, icon, mono};
+use crate::views::connections::{field, problem};
+use crate::views::kit::{button_primary, button_primary_busy, button_quiet, card, icon, mono};
 use crate::workspace::Workspace;
 
 /// The card's width.
@@ -17,14 +19,62 @@ const GLYPH_SIZE: f32 = 28.0;
 /// The step numbers' round.
 const STEP_BADGE: f32 = 20.0;
 
-/// The offline card for `error`, with the address the window tried.
-pub fn render(theme: &Theme, url: String, error: &ClientError, cx: &mut Context<Workspace>) -> impl IntoElement {
+/// The offline card for `error`, with the address the window tried, and the way to reach a daemon elsewhere: the
+/// gateway connect form, or, when this window already works through a gateway, the button that forgets it.
+pub fn render(theme: &Theme, url: String, error: &ClientError, gateway: &Gateway, cx: &mut Context<Workspace>) -> impl IntoElement {
     let body = if matches!(error, ClientError::Unauthorized) {
         refused(theme, url, cx).into_any_element()
     } else {
         plain(theme, url, &error.to_string()).into_any_element()
     };
-    div().flex().justify_center().pt(px(80.0)).child(body)
+    let other = if crate::gateway::active() {
+        div()
+            .flex()
+            .justify_center()
+            .child(button_quiet(theme, "gateway-forget", copy::FORGET_GATEWAY).on_click(cx.listener(|this, _, _, cx| this.forget_gateway(cx))))
+            .into_any_element()
+    } else {
+        connect(theme, gateway, cx).into_any_element()
+    };
+    div().flex().flex_col().items_center().gap(px(16.0)).pt(px(80.0)).pb(px(40.0)).child(body).child(other)
+}
+
+/// Connecting through a gateway: folded to a button until asked, then the address, client token and pairing code.
+fn connect(theme: &Theme, gateway: &Gateway, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let Some((url, token, code)) = gateway.form.clone() else {
+        return div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(6.0))
+            .w(px(CARD_WIDTH))
+            .child(div().text_xs().text_center().text_color(theme.text_muted).child(copy::CONNECT_GATEWAY_LEAD))
+            .child(button_quiet(theme, "gateway-open", copy::CONNECT_GATEWAY).on_click(cx.listener(|this, _, _, cx| this.open_gateway_form(cx))));
+    };
+    let label = if gateway.busy { copy::PAIRING } else { copy::PAIR };
+    let button = if gateway.busy {
+        button_primary_busy(theme, "gateway-pair", label)
+    } else {
+        button_primary(theme, "gateway-pair", label).on_click(cx.listener(|this, _, _, cx| this.submit_gateway_pair(cx)))
+    };
+    card(theme)
+        .w(px(CARD_WIDTH))
+        .p(px(24.0))
+        .gap(px(12.0))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(icon(Icon::Cloud, STEP_BADGE, theme.text_secondary))
+                .child(div().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(copy::CONNECT_GATEWAY)),
+        )
+        .child(div().text_xs().text_color(theme.text_muted).child(copy::CONNECT_GATEWAY_LEAD))
+        .child(field(theme, copy::GATEWAY_URL, url))
+        .child(field(theme, copy::GATEWAY_TOKEN, token))
+        .child(field(theme, copy::PAIR_CODE, code))
+        .children(gateway.error.clone().map(|error| problem(theme, error)))
+        .child(div().flex().justify_end().child(button))
 }
 
 /// The daemon did not answer, or no key was found: the error says what to do.

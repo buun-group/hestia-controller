@@ -6,6 +6,9 @@
 #
 #   $env:HESTIA_DAEMON='https://hestia.lan:7421'; $env:HESTIA_FINGERPRINT='AB:CD:...'; $env:HESTIA_ID='my-pc'; $env:HESTIA_REPORTER_KEY='<key>'; irm .../install/reporter.ps1 | iex
 #
+# Through a Hestia Gateway, HESTIA_DAEMON is the gateway's wss:// address and HESTIA_GATEWAY_CLIENT_TOKEN takes the
+# fingerprint's place.
+#
 # It picks the newest release that carries a reporter for this machine (a stable one before a beta), or the tag in
 # HESTIA_VERSION, such as v0.3.0-beta.19. The download must match the release's SHA256SUMS. The program goes in
 # %LOCALAPPDATA%\Programs\hestia-reporter, which joins this user's PATH. Running it again updates the reporter in place.
@@ -76,7 +79,10 @@ if (($path -split ';') -notcontains $folder) {
     Write-Host "Added $folder to your PATH; new terminals find $name by name."
 }
 
-if ($env:HESTIA_DAEMON -and $env:HESTIA_FINGERPRINT -and $env:HESTIA_ID -and $env:HESTIA_REPORTER_KEY) {
+if ($env:HESTIA_DAEMON -and $env:HESTIA_GATEWAY_CLIENT_TOKEN -and $env:HESTIA_ID -and $env:HESTIA_REPORTER_KEY) {
+    # Through a Hestia Gateway: no fingerprint, and the token reaches install through HESTIA_GATEWAY_CLIENT_TOKEN.
+    & $exe install --daemon $env:HESTIA_DAEMON --id $env:HESTIA_ID
+} elseif ($env:HESTIA_DAEMON -and $env:HESTIA_FINGERPRINT -and $env:HESTIA_ID -and $env:HESTIA_REPORTER_KEY) {
     # Not exit: under irm | iex that would close the window. The key reaches install through HESTIA_REPORTER_KEY.
     & $exe install --daemon $env:HESTIA_DAEMON --fingerprint $env:HESTIA_FINGERPRINT --id $env:HESTIA_ID
 } elseif ($task) {

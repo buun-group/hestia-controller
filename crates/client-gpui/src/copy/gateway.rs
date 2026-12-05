@@ -1,0 +1,70 @@
+//! Remote access through the Hestia Gateway: the Settings section on the daemon's machine, and the connect form on
+//! another computer.
+
+/// The settings section's name.
+pub const SECTION_REMOTE: &str = "Remote access";
+/// The section's lead.
+pub const REMOTE_LEAD: &str =
+    "Use Hestia from another computer, anywhere, through your own Hestia Gateway on Cloudflare. Nothing on this network opens a port.";
+/// The gateway link's state, when it is up.
+pub const GATEWAY_CONNECTED: &str = "Connected";
+/// The gateway link's state, when it is down.
+pub const GATEWAY_DISCONNECTED: &str = "Not connected";
+/// The gateway link's state, when none is set up.
+pub const GATEWAY_OFF: &str = "Off";
+/// The heading over the gateway's state.
+pub const GATEWAY: &str = "Gateway";
+/// What to do when no gateway is set up.
+pub const GATEWAY_SETUP_HINT: &str =
+    "Deploy infra/gateway to your Cloudflare account, add a [gateway] table to config.toml, and restart the daemon. docs/gateway.md has the steps.";
+/// The heading over pairing.
+pub const PAIR_DEVICE: &str = "Pair a computer";
+/// Pairing's lead.
+pub const PAIR_DEVICE_LEAD: &str = "Make a one-time code with your reveal code. It works once, for 10 minutes.";
+/// The button that makes a pairing code.
+pub const MAKE_PAIR_CODE: &str = "Make a code";
+/// The heading over a code just made.
+pub const PAIR_CODE_READY: &str = "Type this code on the other computer";
+/// The steps beside a code just made.
+pub const PAIR_CODE_STEPS: &str =
+    "On the other computer, open Hestia, choose Connect through a gateway, and enter the gateway address, the client token and this code.";
+/// The heading over the paired computers.
+pub const PAIRED_DEVICES: &str = "Paired computers";
+/// No computer is paired yet.
+pub const NO_PAIRED_DEVICES: &str = "None yet.";
+/// The button that unpairs a computer.
+pub const UNPAIR: &str = "Unpair";
+/// The connect form's heading, on the offline card.
+pub const CONNECT_GATEWAY: &str = "Connect through a gateway";
+/// The connect form's lead.
+pub const CONNECT_GATEWAY_LEAD: &str = "Is Hestia's daemon on another machine? Pair this computer with it through your Hestia Gateway.";
+/// The gateway address field.
+pub const GATEWAY_URL: &str = "Gateway address";
+/// The gateway address field's example.
+pub const GATEWAY_URL_PLACEHOLDER: &str = "wss://hestia-gateway.you.workers.dev";
+/// The client token field.
+pub const GATEWAY_TOKEN: &str = "Client token";
+/// The client token field's hint.
+pub const GATEWAY_TOKEN_PLACEHOLDER: &str = "The gateway's CLIENT_TOKEN";
+/// The pairing code field.
+pub const PAIR_CODE: &str = "Pairing code";
+/// The pairing code field's example.
+pub const PAIR_CODE_PLACEHOLDER: &str = "K7QF-3MZD-9WXR";
+/// The button that pairs.
+pub const PAIR: &str = "Pair";
+/// While pairing.
+pub const PAIRING: &str = "Pairing";
+/// A field left empty.
+pub const FILL_ALL_THREE: &str = "Fill in all three.";
+/// The banner while this window works through a gateway.
+pub const THROUGH_GATEWAY: &str = "This window reaches its daemon through";
+/// The button that stops using the gateway on this computer.
+pub const FORGET_GATEWAY: &str = "Forget this gateway";
+/// The gateway is reached but the daemon is not connected to it.
+pub const GATEWAY_DAEMON_AWAY: &str = "The gateway answers, but the daemon is not connected to it. Is the daemon running, with [gateway] in its config.toml?";
+/// Reaching the gateway.
+pub const GATEWAY_CONNECTING: &str = "Reaching the gateway.";
+/// No user folder to keep the pairing in.
+pub const NO_SETTINGS_FOLDER: &str = "cannot find this user's settings folder: set APPDATA on Windows, HOME elsewhere.";
+/// The name this computer pairs as, when it has none.
+pub const THIS_COMPUTER: &str = "A computer";

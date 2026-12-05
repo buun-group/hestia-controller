@@ -6,6 +6,7 @@ Parts of `copy.rs`, split out to keep each file short. Every word the client wri
 
 | Path | Purpose |
 |---|---|
+| `gateway.rs` | Remote access through the Hestia Gateway: the settings section, pairing a computer, the connect form on another one |
 | `fleet.rs` | The Compute agents section: keys, machines, limits, runs |
 | `credentials.rs` | Saved credentials: their card and the add form's picker |
 | `guides.rs` | The setup guides, per adapter: steps with plain words and the commands to copy (Windows, Linux, Kubernetes, Proxmox, UniFi, reporter) |

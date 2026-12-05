@@ -8,6 +8,7 @@ mod alerts;
 mod connections;
 mod credentials;
 mod fleet;
+pub mod gateway;
 mod history;
 mod manifest;
 mod notifications;
@@ -100,6 +101,14 @@ pub mod routes {
     /// `POST`: installs `hestia-reporter` on login `{id}`'s machine over that login, and adds its reporter connection
     /// with a new key the daemon keeps ([`super::MonitorResponse`]). Takes the reveal code while terminals are locked.
     pub const SHELL_MONITOR: &str = "/v1/shells/{id}/monitor";
+    /// `GET`: the gateway's address, whether the daemon is connected to it, and the paired apps
+    /// ([`super::gateway::GatewayStatus`]).
+    pub const GATEWAY: &str = "/v1/gateway";
+    /// `POST`: a one-time code that pairs one more app to reach the daemon through the gateway
+    /// ([`super::gateway::PairCode`]). Takes the reveal code.
+    pub const GATEWAY_PAIR: &str = "/v1/gateway/pair";
+    /// `DELETE`: unpairs the app with Noise key `{key}`.
+    pub const GATEWAY_DEVICE: &str = "/v1/gateway/devices/{key}";
     /// `GET`: whether terminals ask for the reveal code, as [`super::TerminalLock`]; `PUT`: turns that on or off,
     /// from [`super::TerminalLockRequest`], with the code. While on, a terminal open carries the code in
     /// [`super::TERMINAL_CODE`], or is answered `423 Locked`.

@@ -61,6 +61,8 @@ pub struct AppState {
     pub github: crate::fleet::github::Github,
     /// The reporter port, when the daemon listens for reporters.
     pub reporter: crate::reporters::Shared,
+    /// The gateway link's state and pairing code.
+    pub gateway: crate::gateway::Gateway,
 }
 
 /// The whole API.
@@ -89,6 +91,9 @@ pub fn router(state: AppState) -> Router {
         .route(routes::CREDENTIAL, delete(credentials::remove))
         .route(routes::TERMINAL, get(terminal::open))
         .route(routes::SHELL_MONITOR, post(crate::monitor::install))
+        .route(routes::GATEWAY, get(crate::gateway::status))
+        .route(routes::GATEWAY_PAIR, post(crate::gateway::pair))
+        .route(routes::GATEWAY_DEVICE, delete(crate::gateway::unpair))
         .route(routes::TERMINAL_LOCK, get(crate::quick::lock_status).put(crate::quick::set_lock))
         .route(routes::QUICK, get(crate::quick::list).post(crate::quick::add))
         .route(routes::QUICK_ONE, delete(crate::quick::remove))

@@ -55,11 +55,13 @@ pub enum Section {
     Security,
     /// Machines lent to Claude agents, their limits and keys.
     Agents,
+    /// Remote access through the Hestia Gateway: pairing other computers.
+    Remote,
 }
 
 impl Section {
     /// Every section, in order.
-    pub const ALL: [Self; 5] = [Self::General, Self::Notifications, Self::Agents, Self::Updates, Self::Security];
+    pub const ALL: [Self; 6] = [Self::General, Self::Notifications, Self::Agents, Self::Remote, Self::Updates, Self::Security];
 }
 
 /// The window's own state.
@@ -140,6 +142,9 @@ impl Workspace {
         if section == Section::Agents {
             self.load_fleet(cx);
         }
+        if section == Section::Remote {
+            self.load_gateway(cx);
+        }
         cx.notify();
     }
 
@@ -151,6 +156,9 @@ impl Workspace {
         }
         if section == Section::Agents {
             self.load_fleet(cx);
+        }
+        if section == Section::Remote {
+            self.load_gateway(cx);
         }
         cx.notify();
     }
@@ -208,6 +216,11 @@ impl Workspace {
 /// Where the preferences live: `$XDG_CONFIG_HOME` or `~/.config` on Linux, Application Support on macOS, `%APPDATA%`
 /// on Windows.
 fn prefs_path() -> Option<PathBuf> {
+    app_folder().map(|folder| folder.join(PREFS_FILE))
+}
+
+/// This user's folder for the window's own files: the preferences, and a gateway pairing.
+pub(crate) fn app_folder() -> Option<PathBuf> {
     let base = if cfg!(target_os = "windows") {
         std::env::var_os("APPDATA").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {
@@ -215,7 +228,7 @@ fn prefs_path() -> Option<PathBuf> {
     } else {
         std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
     };
-    base.map(|base| base.join(APP_FOLDER).join(PREFS_FILE))
+    base.map(|base| base.join(APP_FOLDER))
 }
 
 #[cfg(test)]

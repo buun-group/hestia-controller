@@ -14,6 +14,7 @@ mod environments;
 mod fleet;
 mod footer;
 mod frame;
+mod gateway;
 mod glyphs;
 mod guide;
 mod import;
@@ -195,7 +196,7 @@ impl Workspace {
             && self.snapshot.providers.is_empty()
         {
             let error = error.clone();
-            return offline::render(theme, self.daemon_url(), &error, cx).into_any_element();
+            return offline::render(theme, self.daemon_url(), &error, &self.gateway, cx).into_any_element();
         }
         match &self.selection {
             Selection::Overview | Selection::Terminal(_) => overview::render(self, theme, cx).into_any_element(),

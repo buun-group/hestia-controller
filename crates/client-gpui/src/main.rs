@@ -19,6 +19,7 @@ mod credentials;
 mod drawer;
 mod fleet;
 mod format;
+mod gateway;
 mod github;
 mod guide;
 mod highlight;

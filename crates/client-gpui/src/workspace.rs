@@ -17,6 +17,8 @@ use crate::theme::Theme;
 
 /// How often the window asks the daemon for a fresh snapshot.
 const REFRESH: Duration = Duration::from_secs(2);
+/// How often the window asks through a gateway: each ask is billed on the owner's Cloudflare plan.
+const REFRESH_REMOTE: Duration = Duration::from_secs(10);
 /// The startup loader shows at least this long, so it plays once through rather than flashing.
 const SPLASH_MIN: Duration = Duration::from_millis(1600);
 /// A manual refresh shows its motion at least this long, one cycle of `Motion::Refreshing`.
@@ -111,6 +113,8 @@ pub struct Workspace {
     pub fleet: crate::fleet::Fleet,
     /// The Sessions page.
     pub sessions: crate::sessions::Sessions,
+    /// Remote access through the Hestia Gateway.
+    pub gateway: crate::gateway::Gateway,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
@@ -149,7 +153,7 @@ impl Workspace {
                         return;
                     }
                 }
-                cx.background_executor().timer(REFRESH).await;
+                cx.background_executor().timer(if crate::gateway::active() { REFRESH_REMOTE } else { REFRESH }).await;
             }
         });
         Self {
@@ -182,6 +186,7 @@ impl Workspace {
             notifications: crate::notifications::Notifications::default(),
             fleet: crate::fleet::Fleet::default(),
             sessions: crate::sessions::Sessions::default(),
+            gateway: crate::gateway::Gateway::default(),
             focus,
             _refresh: refresh,
             _activation: activation,
@@ -226,7 +231,7 @@ impl Workspace {
 
     /// The daemon's address, for the offline state.
     pub fn daemon_url(&self) -> String {
-        self.api.as_deref().map_or_else(crate::api::configured_url, |api| api.base().to_owned())
+        crate::gateway::url().unwrap_or_else(|| self.api.as_deref().map_or_else(crate::api::configured_url, |api| api.base().to_owned()))
     }
 
     /// The client to poll with. Without one (no token yet, or the last was refused) it looks again, so a daemon started

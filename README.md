@@ -218,6 +218,7 @@ side. The first build takes a few minutes; later ones take seconds.
 | `crates/reporter` | `hestia-reporter`: runs on a machine that sends its own readings to the daemon's reporter port |
 | [`install/`](install/README.md) | One-line installers for `hestia-reporter` on Linux, macOS and Windows, from the GitHub releases |
 | [`deploy`](deploy/README.md) | Running `controllerd` as a service by hand |
+| [`infra`](infra/README.md) | Provisioning outside the daemon: the Hestia Gateway, a Cloudflare Worker that lets remote apps and reporters reach a daemon with no open ports |
 | [`packaging`](packaging/README.md) | The installers: `Packager.toml` inputs, the systemd unit, the RPM's desktop entry |
 | [`docs`](docs) | Security, agents, manifests, troubleshooting |
 | [`assets/brand`](assets/brand/README.md) | The mark, lockups, app icons and motion |
@@ -296,6 +297,7 @@ More in [docs/troubleshooting.md](docs/troubleshooting.md).
 | [docs/agents.md](docs/agents.md) | Connecting Claude over MCP, the tools, approvals, agent tokens |
 | [docs/compute-agents.md](docs/compute-agents.md) | Claude sub-agents on your other machines: setup, tools, limits |
 | [docs/manifests.md](docs/manifests.md) | Setting things up in bulk from YAML |
+| [docs/gateway.md](docs/gateway.md) | Remote access from anywhere through your own Hestia Gateway on Cloudflare: pairing computers, reporters, what is protected |
 | [docs/windows.md](docs/windows.md) | Watching a Windows machine, and a k3s inside its WSL, over SSH |
 | [homelab-controller-brief.md](homelab-controller-brief.md) | The project brief: goals, reference environment, phases |
 | [CLAUDE.md](CLAUDE.md) | Rules for working in this repository |

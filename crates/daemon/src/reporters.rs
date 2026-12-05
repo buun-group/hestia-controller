@@ -69,23 +69,28 @@ pub async fn start(bind: SocketAddr, address: Option<String>, store: Store, secr
 
 /// `POST /v1/report/{id}`: keeps the readings when the key is that reporter connection's.
 async fn report(State(inbox): State<Inbox>, Path(id): Path<String>, headers: HeaderMap, Json(request): Json<ReportRequest>) -> StatusCode {
-    let offered = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")).map(str::to_owned);
-    let (store, secrets, row) = (inbox.store.clone(), inbox.secrets.clone(), id.clone());
+    let offered = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")).unwrap_or_default();
+    // The same answer for an unknown connection and a wrong key, so the port says nothing about which ids exist.
+    if accept(&inbox.store, &inbox.secrets, &id, offered, request.output, request.every).await { StatusCode::NO_CONTENT } else { StatusCode::UNAUTHORIZED }
+}
+
+/// Keeps `output` as reporter connection `id`'s readings when `offered` is its key, for the reporter port and the
+/// gateway alike; answers whether it did.
+pub async fn accept(store: &Store, secrets: &Secrets, id: &str, offered: &str, output: String, every: Option<u64>) -> bool {
+    let (store, secrets, row) = (store.clone(), secrets.clone(), id.to_owned());
     let kept = blocking(move || {
         let reporter = saved::get(&store, &row)?.is_some_and(|info| info.adapter == hestia_provider_host::REPORTER_ADAPTER);
         Ok(reporter.then(|| secrets.get(&row)).flatten())
     })
     .await;
-    // The same answer for an unknown connection and a wrong key, so the port says nothing about which ids exist.
-    let Ok(Some(kept)) = kept else { return StatusCode::UNAUTHORIZED };
-    let Some(offered) = offered else { return StatusCode::UNAUTHORIZED };
+    let Ok(Some(kept)) = kept else { return false };
     // Comparing digests keeps the time taken from saying how much of the key was right.
-    if digest(&SHA256, kept.trim().as_bytes()).as_ref() != digest(&SHA256, offered.trim().as_bytes()).as_ref() {
+    if offered.trim().is_empty() || digest(&SHA256, kept.trim().as_bytes()).as_ref() != digest(&SHA256, offered.trim().as_bytes()).as_ref() {
         tracing::warn!(%id, "a report with a wrong key was refused");
-        return StatusCode::UNAUTHORIZED;
+        return false;
     }
-    hestia_provider_host::inbox::deliver(&id, request.output);
-    StatusCode::NO_CONTENT
+    hestia_provider_host::inbox::deliver_every(id, output, every);
+    true
 }
 
 /// The endpoint, shared with the connections list.

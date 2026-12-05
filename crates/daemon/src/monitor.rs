@@ -54,12 +54,13 @@ enum System {
 /// reporter connection, the login fails, or the install does.
 pub async fn install(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Result<Json<MonitorResponse>, ApiError> {
     crate::quick::admit(&state, &headers, &format!("reporter install on {id}")).await?;
-    let endpoint = state.reporter.clone().ok_or_else(|| {
-        ApiError(
+    let gateway = state.gateway.for_reporters();
+    if gateway.is_none() && state.reporter.is_none() {
+        return Err(ApiError(
             StatusCode::CONFLICT,
-            "the daemon is not listening for reporters: add [reporters] bind = \"0.0.0.0:7421\" to config.toml and restart it.".to_owned(),
-        )
-    })?;
+            "the daemon is not listening for reporters: add [reporters] bind = \"0.0.0.0:7421\" or a [gateway] to config.toml and restart it.".to_owned(),
+        ));
+    }
     let (info, target) = crate::terminal::login(&state, &id).await?;
     let label = info.label.trim().to_owned();
     let store = state.store.clone();
@@ -70,7 +71,12 @@ pub async fn install(State(state): State<AppState>, Path(id): Path<String>, head
             format!("{label} already has a reporter connection, {}. Remove it in Connections to install again.", found.id),
         ));
     }
-    let daemon = daemon_url(&endpoint, &target).await?;
+    // Through the gateway when there is one, since it reaches a machine anywhere; else the reporter port.
+    let to = match (gateway, state.reporter.as_deref()) {
+        (Some((url, token)), _) => To::Gateway { url, token },
+        (None, Some(endpoint)) => To::Port { daemon: daemon_url(endpoint, &target).await?, fingerprint: endpoint.fingerprint.clone() },
+        (None, None) => return Err(ApiError(StatusCode::CONFLICT, "the daemon is not listening for reporters.".to_owned())),
+    };
     let system = system(&target).await?;
     let key = token::generate().map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     let request = ConnectionRequest {
@@ -86,12 +92,12 @@ pub async fn install(State(state): State<AppState>, Path(id): Path<String>, head
     let connection = connections::create(&state, &request).await?;
     let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or(OWNER).to_owned();
     let (command, lines) = match system {
-        System::Unix => (UNIX_COMMAND, unix_lines(&daemon, &endpoint.fingerprint, &connection.id, &key)),
-        System::Windows => (hestia_provider_host::WINDOWS_COMMAND, windows_lines(&daemon, &endpoint.fingerprint, &connection.id, &key)),
+        System::Unix => (UNIX_COMMAND, unix_lines(&to, &connection.id, &key)),
+        System::Windows => (hestia_provider_host::WINDOWS_COMMAND, windows_lines(&to, &connection.id, &key)),
     };
     let ran = hestia_ssh::run_with(&target, command, Some(lines.as_bytes()), OUTPUT_LIMIT, INSTALL_TIMEOUT).await;
     let output = match &ran {
-        Ok(finished) => tail(&[finished.ran.output.as_str(), finished.errors.as_str()].join("\n"), &key),
+        Ok(finished) => tail(&tail(&[finished.ran.output.as_str(), finished.errors.as_str()].join("\n"), &key), to.secret()),
         Err(error) => error.to_string(),
     };
     let worked = matches!(&ran, Ok(finished) if finished.status == Some(0));
@@ -104,19 +110,44 @@ pub async fn install(State(state): State<AppState>, Path(id): Path<String>, head
     Ok(Json(MonitorResponse { connection, output }))
 }
 
-/// Linux and macOS: the key goes into the environment the install hands to `hestia-reporter install`.
-fn unix_lines(daemon: &str, fingerprint: &str, id: &str, key: &str) -> String {
+/// Where the installed reporter sends.
+enum To {
+    /// The daemon's reporter port, pinned by its fingerprint.
+    Port { daemon: String, fingerprint: String },
+    /// The Hestia Gateway, with its client token.
+    Gateway { url: String, token: String },
+}
+
+impl To {
+    /// The part of the lines that must not come back in the install's output; none for a port's fingerprint.
+    fn secret(&self) -> &str {
+        match self {
+            Self::Port { .. } => "",
+            Self::Gateway { token, .. } => token,
+        }
+    }
+}
+
+/// Linux and macOS: the key, and a gateway's token, go into the environment the install hands to
+/// `hestia-reporter install`.
+fn unix_lines(to: &To, id: &str, key: &str) -> String {
     let script = format!("{RAW_FILES}/main/install/reporter.sh");
+    let (env, args) = match to {
+        To::Port { daemon, fingerprint } => (String::new(), format!("--daemon '{daemon}' --fingerprint '{fingerprint}'")),
+        To::Gateway { url, token } => (format!("HESTIA_GATEWAY_CLIENT_TOKEN='{token}'\nexport HESTIA_GATEWAY_CLIENT_TOKEN\n"), format!("--daemon '{url}'")),
+    };
     format!(
-        "HESTIA_REPORTER_KEY='{key}'\nexport HESTIA_REPORTER_KEY\n{{ command -v curl >/dev/null 2>&1 && curl -fsSL '{script}' || wget -qO- '{script}'; }} | sh -s -- --daemon '{daemon}' --fingerprint '{fingerprint}' --id '{id}'\n"
+        "HESTIA_REPORTER_KEY='{key}'\nexport HESTIA_REPORTER_KEY\n{env}{{ command -v curl >/dev/null 2>&1 && curl -fsSL '{script}' || wget -qO- '{script}'; }} | sh -s -- {args} --id '{id}'\n"
     )
 }
 
 /// Windows: the install reads its settings and the key from the environment.
-fn windows_lines(daemon: &str, fingerprint: &str, id: &str, key: &str) -> String {
-    format!(
-        "$env:HESTIA_DAEMON='{daemon}'; $env:HESTIA_FINGERPRINT='{fingerprint}'; $env:HESTIA_ID='{id}'; $env:HESTIA_REPORTER_KEY='{key}'; irm {RAW_FILES}/main/install/reporter.ps1 | iex\n"
-    )
+fn windows_lines(to: &To, id: &str, key: &str) -> String {
+    let settings = match to {
+        To::Port { daemon, fingerprint } => format!("$env:HESTIA_DAEMON='{daemon}'; $env:HESTIA_FINGERPRINT='{fingerprint}';"),
+        To::Gateway { url, token } => format!("$env:HESTIA_DAEMON='{url}'; $env:HESTIA_GATEWAY_CLIENT_TOKEN='{token}';"),
+    };
+    format!("{settings} $env:HESTIA_ID='{id}'; $env:HESTIA_REPORTER_KEY='{key}'; irm {RAW_FILES}/main/install/reporter.ps1 | iex\n")
 }
 
 /// Tells a Unix machine from a Windows one by whether `uname` runs.
@@ -164,7 +195,7 @@ fn plain_host(address: &str) -> bool {
 
 /// The end of `output`, with `key` hidden.
 fn tail(output: &str, key: &str) -> String {
-    let hidden = output.replace(key, HIDDEN);
+    let hidden = if key.is_empty() { output.to_owned() } else { output.replace(key, HIDDEN) };
     let trimmed = hidden.trim();
     let start = trimmed.char_indices().rev().nth(OUTPUT_TAIL).map_or(0, |(at, _)| at);
     trimmed[start..].to_owned()
@@ -186,20 +217,33 @@ async fn audit(state: &AppState, info: &ShellInfo, actor: &str, ok: bool, messag
 
 #[cfg(test)]
 mod tests {
-    use super::{plain_host, tail, unix_lines, windows_lines};
+    use super::{To, plain_host, tail, unix_lines, windows_lines};
 
     #[test]
     fn the_key_goes_in_the_lines_and_never_on_a_command_line() {
-        let unix = unix_lines("https://10.0.0.2:7421", "AB", "dell", "secretkey");
+        let port = To::Port { daemon: "https://10.0.0.2:7421".to_owned(), fingerprint: "AB".to_owned() };
+        let unix = unix_lines(&port, "dell", "secretkey");
         assert!(unix.starts_with("HESTIA_REPORTER_KEY='secretkey'\n"));
         assert!(!unix.contains("--key"));
-        let windows = windows_lines("https://10.0.0.2:7421", "AB", "dell", "secretkey");
+        let windows = windows_lines(&port, "dell", "secretkey");
         assert!(windows.contains("$env:HESTIA_REPORTER_KEY='secretkey'"));
+    }
+
+    #[test]
+    fn through_a_gateway_the_token_takes_the_fingerprints_place() {
+        let gateway = To::Gateway { url: "wss://g.example".to_owned(), token: "gatetoken".to_owned() };
+        let unix = unix_lines(&gateway, "dell", "secretkey");
+        assert!(unix.contains("HESTIA_GATEWAY_CLIENT_TOKEN='gatetoken'\n") && unix.contains("--daemon 'wss://g.example'"));
+        assert!(!unix.contains("--fingerprint") && !unix.contains("--gateway-token"));
+        let windows = windows_lines(&gateway, "dell", "secretkey");
+        assert!(windows.contains("$env:HESTIA_GATEWAY_CLIENT_TOKEN='gatetoken'") && !windows.contains("FINGERPRINT"));
+        assert_eq!(gateway.secret(), "gatetoken");
     }
 
     #[test]
     fn output_hides_the_key_and_keeps_the_end() {
         assert_eq!(tail("  ok secretkey done \n", "secretkey"), "ok [key] done");
+        assert_eq!(tail("as it was", ""), "as it was");
         assert!(tail(&"x".repeat(5000), "k").len() <= super::OUTPUT_TAIL + 1);
     }
 

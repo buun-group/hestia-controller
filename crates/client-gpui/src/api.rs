@@ -5,6 +5,7 @@ mod alerts;
 mod channels;
 mod credentials;
 mod fleet;
+mod gateway;
 mod history;
 mod monitor;
 mod quick;
@@ -40,6 +41,8 @@ const DEVICE_TIMEOUT: Duration = Duration::from_secs(20);
 const TEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long an import may take: it may test and add several devices in turn.
 const IMPORT_TIMEOUT: Duration = Duration::from_secs(180);
+/// What stands for the API token through a gateway: the daemon replaces it with its own.
+const THROUGH_GATEWAY: &str = "gateway";
 /// The name this client records in the audit log.
 const ACTOR_NAME: &str = "hestia-desktop";
 /// Audit entries fetched for the activity list.
@@ -68,6 +71,9 @@ pub enum ClientError {
     /// Terminals are locked, and the reveal code was not given.
     #[error("{0}")]
     Locked(String),
+    /// Through a gateway, the daemon cannot be reached now, and why.
+    #[error("{0}")]
+    Gateway(String),
     /// The daemon's answer could not be read.
     #[error("controllerd sent an answer this client cannot read ({0}). Are the daemon and client the same version?")]
     Unreadable(String),
@@ -96,6 +102,14 @@ impl ApiClient {
     /// # Errors
     /// When no token can be found.
     pub fn from_env() -> Result<Self, ClientError> {
+        // Paired through a gateway, and not pointed elsewhere: calls go to the loopback proxy, which carries them to
+        // the daemon. The daemon puts its own token on them, so this window needs none.
+        if std::env::var("HESTIA_URL").map_or(true, |url| url.is_empty())
+            && let Some(base) = crate::gateway::base()
+        {
+            let agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build().into();
+            return Ok(Self { agent, base, token: THROUGH_GATEWAY.to_owned() });
+        }
         let base = configured_url();
         let token = std::env::var("HESTIA_API_TOKEN").ok().filter(|token| !token.trim().is_empty()).or_else(|| {
             let read = |path: PathBuf| std::fs::read_to_string(path).ok().filter(|token| !token.trim().is_empty());
@@ -305,6 +319,10 @@ impl ApiClient {
     }
 
     fn unreachable(&self) -> ClientError {
+        // Through a gateway, the proxy knows why better than a refused connection says.
+        if let Some(why) = crate::gateway::trouble() {
+            return ClientError::Gateway(why);
+        }
         ClientError::Unreachable { url: self.base.clone() }
     }
 }

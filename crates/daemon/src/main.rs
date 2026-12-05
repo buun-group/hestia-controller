@@ -14,6 +14,7 @@ mod credentials;
 mod download;
 mod error;
 mod fleet;
+mod gateway;
 mod history;
 mod hosts;
 mod icons;
@@ -158,7 +159,11 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
         reveal: reveal::Guard::default(),
         github: fleet::github::Github::new(config.github.client_id.clone()),
         reporter,
+        gateway: gateway::Gateway::default(),
     };
+    if let Some(gateway) = &config.gateway {
+        gateway::start(&state, gateway);
+    }
     tokio::spawn(fleet::watch::follow(state.clone()));
     let listener = tokio::net::TcpListener::bind(config.api.bind).await.map_err(|source| DaemonError::Listen { addr: config.api.bind, source })?;
     tracing::info!(addr = %config.api.bind, providers = count, "controllerd listening");

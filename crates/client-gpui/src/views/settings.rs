@@ -48,6 +48,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
             .child(terminal_lock(workspace, theme, cx))
             .into_any_element(),
         Section::Agents => super::fleet::render(workspace, theme, cx).into_any_element(),
+        Section::Remote => super::gateway::render(workspace, theme, cx).into_any_element(),
     };
     let dialog = div()
         .id("settings")
@@ -341,6 +342,7 @@ fn section_name(section: Section) -> &'static str {
         Section::Updates => copy::SECTION_UPDATES,
         Section::Security => copy::SECTION_SECURITY,
         Section::Agents => copy::SECTION_AGENTS,
+        Section::Remote => copy::SECTION_REMOTE,
     }
 }
 
@@ -351,6 +353,7 @@ fn section_icon(section: Section) -> Icon {
         Section::Updates => Icon::Update,
         Section::Security => Icon::Approval,
         Section::Agents => Icon::Cpu,
+        Section::Remote => Icon::Cloud,
     }
 }
 

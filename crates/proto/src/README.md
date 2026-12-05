@@ -31,6 +31,7 @@ Code here follows:
 | `quick.rs` | The terminal lock (the reveal code before any terminal opens) and quick commands, saved lines the terminal types in one click |
 | `shells.rs` | SSH logins (test, keep, made keys) and the terminal stream's framing |
 | `fleet.rs` | Compute agents: the machines lent to Claude agents and their limits, the runs, and setting the Claude and git tokens (in, never out) |
+| `gateway.rs` | The Hestia Gateway's wire: its paths, the text messages it relays between the daemon, apps and reporters, and the daemon's pairing routes |
 | `history.rs` | A resource's readings over the last hour, day or week, for its charts |
 | `notifications.rs` | Notification channels (ntfy, Discord, Slack, webhook): which alerts each hears, its last result; its URL only ever in a request |
 | `saved.rs` | What is set on a kept connection or SSH login: its icon (`logo:<brand>` or `icon:<glyph>`), and the reveal code and reveal answer |

@@ -100,6 +100,9 @@ pub struct ReporterEndpoint {
 pub struct ReportRequest {
     /// The probe script's output, as the daemon would read it over SSH.
     pub output: String,
+    /// The most seconds the reporter waits between reports, when it sends only on change; older reporters send none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<u64>,
 }
 
 /// A connection to test or add. Carries the key, so the client drops it once the daemon answers.

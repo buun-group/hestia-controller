@@ -15,7 +15,7 @@ use crate::copy;
 use crate::format;
 use crate::history::RANGES;
 use crate::theme::{FONT_MONO, Theme};
-use crate::views::kit::{card, card_title, empty_state, metric_label, mono};
+use crate::views::kit::{card, card_title, empty_state, metric_label, mono, skeleton};
 use crate::workspace::Workspace;
 
 /// A chart's height.
@@ -34,6 +34,10 @@ const LABEL_PAD: f32 = 6.0;
 const HOUR_MS: u64 = 3_600_000;
 /// The fewest samples worth a line.
 const MIN_SAMPLES: usize = 2;
+/// The skeleton charts drawn while the history loads.
+const WAITING_CHARTS: usize = 2;
+/// A chart's narrowest width.
+const CHART_MIN_WIDTH: f32 = 260.0;
 
 /// The card, or nothing when the resource has no readings.
 pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, readings: &[&Metric], cx: &mut Context<Workspace>) -> Option<impl IntoElement> {
@@ -57,7 +61,24 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, readings: &
         drawn += 1;
         grid = grid.child(chart(theme, metric, series, history.hours));
     }
-    body = if drawn == 0 { body.child(empty_state(theme, Icon::History, copy::HISTORY_EMPTY)) } else { body.child(grid) };
+    let waiting = drawn == 0 && (history.loading || !mine);
+    body = if waiting {
+        let still = workspace.chrome.prefs.reduce_motion;
+        body.child(div().flex().flex_wrap().gap(px(20.0)).children((0..WAITING_CHARTS).map(|nth| {
+            div()
+                .flex_1()
+                .min_w(px(CHART_MIN_WIDTH))
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(skeleton(theme, ("chart-wait-label", nth), Some(90.0), 10.0, still))
+                .child(skeleton(theme, ("chart-wait", nth), None, HEIGHT, still))
+        })))
+    } else if drawn == 0 {
+        body.child(empty_state(theme, Icon::History, copy::HISTORY_EMPTY))
+    } else {
+        body.child(grid)
+    };
     Some(body)
 }
 
@@ -126,7 +147,7 @@ fn chart(theme: &Theme, metric: &Metric, series: &Series, hours: u64) -> impl In
         .flex_col()
         .gap(px(8.0))
         .flex_1()
-        .min_w(px(260.0))
+        .min_w(px(CHART_MIN_WIDTH))
         .child(
             div()
                 .flex()

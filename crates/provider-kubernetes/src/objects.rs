@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 pub use crate::pod::{Pod, PodUsage};
+pub use crate::runners::{Runner, RunnerSet};
 
 /// The metadata every object has.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -208,6 +209,10 @@ pub struct Cluster {
     pub usage: Vec<NodeUsage>,
     /// Pod usage, when metrics-server answers.
     pub pod_usage: Vec<PodUsage>,
+    /// ARC's runner scale sets, when it runs here.
+    pub runner_sets: Vec<RunnerSet>,
+    /// ARC's ephemeral runners, when it runs here.
+    pub runners: Vec<Runner>,
 }
 
 impl Node {

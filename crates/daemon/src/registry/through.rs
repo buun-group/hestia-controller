@@ -62,6 +62,10 @@ impl Provider for Through {
         self.inner.info()
     }
 
+    fn patience(&self) -> Option<std::time::Duration> {
+        self.inner.patience()
+    }
+
     async fn discover(&self) -> Result<Vec<Resource>> {
         self.inner.discover().await
     }

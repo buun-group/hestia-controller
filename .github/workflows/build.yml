@@ -5,6 +5,7 @@
 #   Linux x64 and arm64        .deb, .rpm (stable only), .AppImage, .tar.gz
 #   macOS Apple silicon, Intel  .dmg, .tar.gz
 #   Windows x64 and arm64      setup .exe (NSIS), .msi (WiX, stable only), .zip
+#   hestia-reporter            a bare program for each, plus a static (musl) one for Linux; install/ fetches it
 #
 # A beta's version (0.3.0-beta.1) is stamped into Cargo.toml for the build, never committed, so the window and the
 # daemon report it. The packagers get the plain version (0.3.0), since MSI and RPM take no suffix, and the files are
@@ -92,6 +93,19 @@ jobs:
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }} -p hestia-daemon -p hestia-client-gpui -p hestia-reporter
 
+      # The Linux reporter is also built static (musl), so install/reporter.sh can put it on any distribution, however
+      # old its glibc. A failure here leaves the glibc build, which the script falls back to.
+      - name: Build the static Linux reporter
+        if: matrix.os == 'linux'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          musl="${{ matrix.target }}"; musl="${musl/-gnu/-musl}"
+          sudo apt-get install -y --no-install-recommends musl-tools
+          rustup target add "$musl"
+          env "CC_${musl//-/_}=musl-gcc" cargo build --release --locked --target "$musl" -p hestia-reporter
+          echo "MUSL=$musl" >> "$GITHUB_ENV"
+
       - name: Install the packaging tools
         run: |
           cargo install --locked cargo-packager --version "$CARGO_PACKAGER"
@@ -166,6 +180,9 @@ jobs:
           ext=""; [ "${{ matrix.os }}" = "windows" ] && ext=".exe"
           mkdir -p dist
           cp "target/${{ matrix.target }}/release/hestia-reporter$ext" "dist/hestia-reporter-$PLAIN-${{ matrix.target }}$ext"
+          if [ -n "${MUSL:-}" ] && [ -f "target/$MUSL/release/hestia-reporter" ]; then
+            cp "target/$MUSL/release/hestia-reporter" "dist/hestia-reporter-$PLAIN-$MUSL"
+          fi
 
       # The packagers name files with the plain version; a beta's carry the full one.
       - name: Name the files

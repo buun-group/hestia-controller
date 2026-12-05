@@ -193,12 +193,14 @@ pnpm demo       # the daemon and the window against a simulated lab
 | Command | What it does |
 |---|---|
 | `pnpm dev` | The daemon and the window together, with only the devices you connect |
+| `pnpm dev:watch` | The same, rebuilt and restarted each time you save a file under `crates/` (a build that fails keeps the last one running) |
 | `pnpm demo` | The same against a simulated UniFi gateway, Synology NAS and Proxmox host (`config.demo.toml`) |
 | `pnpm dev:daemon` | Only `controllerd` |
 | `pnpm dev:client` | Only the window (point it elsewhere with `HESTIA_URL` and `HESTIA_API_TOKEN`) |
 | `pnpm check` | Format check, Clippy with warnings as errors, and every test; CI runs the same |
 | `pnpm build` | Release builds of both |
 | `pnpm brand` | Draws the brand kit again (PNGs need Inkscape) |
+| `pnpm gateway:setup` | Deploys your Hestia Gateway to your Cloudflare account and prints the address and tokens to paste in Settings, Remote access ([docs/gateway.md](docs/gateway.md)) |
 
 `pnpm dev` frees port 7421 (one above an installed daemon's 7420, so the two never meet), checks your machine, then runs `controllerd` with `config.dev.toml` and the window side by
 side. The first build takes a few minutes; later ones take seconds.
@@ -215,7 +217,9 @@ side. The first build takes a few minutes; later ones take seconds.
 | [`crates/ssh`](crates/ssh) | The daemon's SSH client, host key pinned |
 | `crates/provider-*` | One crate per adapter: UniFi, Proxmox, Kubernetes, GitHub, Linux and Windows machines, and the mock lab |
 | `crates/reporter` | `hestia-reporter`: runs on a machine that sends its own readings to the daemon's reporter port |
+| [`install/`](install/README.md) | One-line installers for `hestia-reporter` on Linux, macOS and Windows, from the GitHub releases |
 | [`deploy`](deploy/README.md) | Running `controllerd` as a service by hand |
+| [`infra`](infra/README.md) | Provisioning outside the daemon: the Hestia Gateway, a Cloudflare Worker that lets remote apps and reporters reach a daemon with no open ports |
 | [`packaging`](packaging/README.md) | The installers: `Packager.toml` inputs, the systemd unit, the RPM's desktop entry |
 | [`docs`](docs) | Security, agents, manifests, troubleshooting |
 | [`assets/brand`](assets/brand/README.md) | The mark, lockups, app icons and motion |
@@ -294,6 +298,7 @@ More in [docs/troubleshooting.md](docs/troubleshooting.md).
 | [docs/agents.md](docs/agents.md) | Connecting Claude over MCP, the tools, approvals, agent tokens |
 | [docs/compute-agents.md](docs/compute-agents.md) | Claude sub-agents on your other machines: setup, tools, limits |
 | [docs/manifests.md](docs/manifests.md) | Setting things up in bulk from YAML |
+| [docs/gateway.md](docs/gateway.md) | Remote access from anywhere through your own Hestia Gateway on Cloudflare: pairing computers, reporters, what is protected |
 | [docs/windows.md](docs/windows.md) | Watching a Windows machine, and a k3s inside its WSL, over SSH |
 | [homelab-controller-brief.md](homelab-controller-brief.md) | The project brief: goals, reference environment, phases |
 | [CLAUDE.md](CLAUDE.md) | Rules for working in this repository |

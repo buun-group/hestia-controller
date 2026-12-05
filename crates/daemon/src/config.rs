@@ -11,6 +11,10 @@ use crate::error::DaemonError;
 
 /// The environment variable the API token is read from when the config names none.
 const DEFAULT_TOKEN_ENV: &str = "HESTIA_API_TOKEN";
+/// The variable holding the gateway's daemon token when `[gateway]` names none.
+const DEFAULT_GATEWAY_TOKEN_ENV: &str = "HESTIA_GATEWAY_TOKEN";
+/// The variable holding the gateway's client token when `[gateway]` names none.
+const DEFAULT_GATEWAY_CLIENT_TOKEN_ENV: &str = "HESTIA_GATEWAY_CLIENT_TOKEN";
 /// The variable holding the secrets key when `[storage] secrets_key_env` is unset.
 const DEFAULT_SECRETS_KEY_ENV: &str = "HESTIA_SECRETS_KEY";
 /// How often providers are polled when the config does not say.
@@ -38,6 +42,9 @@ pub struct Config {
     /// The reporter port, for machines that send their own readings; off when absent.
     #[serde(default)]
     pub reporters: Option<ReportersConfig>,
+    /// The Hestia Gateway the daemon dials out to, for apps and reporters elsewhere; off when absent.
+    #[serde(default)]
+    pub gateway: Option<GatewayConfig>,
     /// Every provider, by id. The id prefixes its resources' ids, so never rename one that holds history.
     #[serde(default)]
     pub providers: BTreeMap<String, ProviderConfig>,
@@ -55,12 +62,38 @@ pub struct ApiConfig {
     pub token_env: String,
 }
 
+/// The `[gateway]` table: the self-deployed relay (`infra/gateway`) the daemon dials out to.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GatewayConfig {
+    /// The gateway's address, such as `wss://hestia-gateway.you.workers.dev`.
+    pub url: String,
+    /// The environment variable holding the gateway's daemon token.
+    #[serde(default = "default_gateway_token_env")]
+    pub token_env: String,
+    /// The environment variable holding the gateway's client token, which installs give to reporters.
+    #[serde(default = "default_gateway_client_token_env")]
+    pub client_token_env: String,
+}
+
+fn default_gateway_token_env() -> String {
+    DEFAULT_GATEWAY_TOKEN_ENV.to_owned()
+}
+
+fn default_gateway_client_token_env() -> String {
+    DEFAULT_GATEWAY_CLIENT_TOKEN_ENV.to_owned()
+}
+
 /// The `[reporters]` table.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReportersConfig {
     /// Where the reporter port listens, such as `0.0.0.0:7421`. It answers only HTTPS, and only reports.
     pub bind: SocketAddr,
+    /// The address other machines reach this one at, such as `192.168.1.10` or `hestia.lan`, for installs the daemon
+    /// runs itself. Left out, the daemon uses its own address on the route to each machine.
+    #[serde(default)]
+    pub address: Option<String>,
 }
 
 /// The `[storage]` table.

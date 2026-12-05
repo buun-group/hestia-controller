@@ -108,7 +108,7 @@ fn attention(theme: &Theme, health: Health) -> Option<Div> {
 }
 
 /// The icon for a family of providers.
-fn family_icon(kind: ProviderKind) -> Icon {
+pub fn family_icon(kind: ProviderKind) -> Icon {
     match kind {
         ProviderKind::Network => Icon::Gateway,
         ProviderKind::Storage => Icon::Nas,

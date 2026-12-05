@@ -29,8 +29,10 @@ Code here follows:
 |---|---|
 | `mod.rs` | `Render` for the workspace: title bar, sidebar, main pane, confirmation; the startup loader and the offline state |
 | `titlebar.rs` | Mark (Refreshing while a refresh runs), sidebar toggle, the search pill that opens the command palette, refresh, settings, help (opens the repository), a green update button while a newer release is out (opens Settings at Updates), and window controls where the app draws them; every icon button has a tooltip |
-| `sidebar.rs` | Overview, AI agents (with the count waiting), Connections, Alerts (with the count not yet seen, red when one is critical), open Terminals (a dot while live), then providers by family with their resources as a folding tree; collapses to a rail that peeks open on hover |
+| `sidebar.rs` | The pages by category under headings with icons (`sidebar/nav.rs`: Overview; Monitoring with Alerts and Active jobs, counts or a dot; Automation with AI agents and Sessions; Setup with Connections and Credentials), open Terminals (a dot while live), then providers by family under their heading and icon, with their resources as a folding tree; collapses to a rail that peeks open on hover |
 | `tree.rs` | A provider's resources in tree order, folded children left out |
+| `security.rs` | Settings, Security: the reveal code (set or change it) and the terminal lock it turns on and off |
+| `gateway.rs` | Settings, Remote access: the daemon's gateway link, a one-time pairing code for the reveal code, the paired computers with Unpair; on a remote window, which gateway and Forget |
 | `fleet.rs` | Settings, Compute agents: the Claude and git tokens, the Linux machines lent with their caps, the limits per agent, the recent runs with Stop |
 | `footer.rs` | The sidebar's foot: the Buun Group logo, the version, and the tools to fold or unfold every device and pin the sidebar |
 | `devices.rs` | The sidebar's devices: each provider's header and its resources as a tree that folds |
@@ -46,6 +48,7 @@ Code here follows:
 | `confirm.rs` | The confirmation dialog for destructive actions |
 | `approvals.rs` | Agents' destructive requests waiting for the person, above every pane: Approve and run, or Deny |
 | `connections.rs` | The connections page: add a device (pick, fill in, test, trust the certificate), every connection with its health, Remove, Trust new certificate, then the SSH logins card |
+| `credentials.rs` | Saved credentials: their own page, reached from the sidebar and the palette (list, Remove, the form that keeps one) and the add form's picker, which stands a line in for the key field |
 | `import.rs` | The import card: choose or type a manifest, its plan step by step, Apply (pressed twice when steps change what runs), what came of it |
 | `agents.rs` | The AI agents page: connect an agent, its one-time setup, connected agents with Revoke, recent decisions |
 | `frame.rs` | The window's frame where the app decorates itself: rounded corners, shadow, resize grips on every edge and corner (reaching inside the edge, since some compositors crop the shadow); the paper grain over everything |
@@ -54,11 +57,11 @@ Code here follows:
 | `notify.rs` | Settings, Notifications: the desktop switch, the channels with their last result, Send test and Remove, the add form |
 | `ports.rs` | The SSH form's port field: type a port or pick a common one (SSH, RDP, VNC, WinRM, Telnet) from its list; a port that is not SSH says so |
 | `shells.rs` | SSH logins: the card on the connections page (Open terminal, Forget), the form (New key, Key file, Password; test, the host key, Trust and save), and the Open terminal or Set up SSH row on a machine's page |
-| `terminal.rs` | An open terminal: header (title, state, Reconnect, full screen, close) over the grid, which takes every key; drag to select, Ctrl+Shift+C and V, wheel scrolls back. Full screen hides the title bar and sidebar. `terminal/grid.rs` reads alacritty's cells into runs and paints each at its own column |
+| `terminal.rs` | An open terminal: header (title, state, Reconnect, full screen, close) over the grid, which takes every key; drag to select, Ctrl+Shift+C and V, wheel scrolls back. Full screen hides the title bar and sidebar. The panel at the foot of the window holds a terminal while you move between pages: fold it to a bar, drag its edge, or open it as a page again. `terminal/grid.rs` reads alacritty's cells into runs and paints each at its own column; `terminal/menu.rs` draws the quick command menu and the locked terminal's code prompt |
 | `through.rs` | The connection form's choice of route: straight to the address, or through one of the saved SSH logins |
-| `glyphs.rs` | A resource's logo (its `brand`, from the adapters' logos or the picker's Simple Icons) or its kind's glyph; the glyph on a reading's label (GPU, CPU, temperature) |
+| `glyphs.rs` | A resource's logo (its `brand`, from the adapters' logos or the picker's Simple Icons) or its kind's glyph; the glyph on a reading's label and on each detail row, picked from its key or label words |
 | `guide.rs` | The setup guide dialog: one step at a time with dots, the command in a block with Copy, Back and Next; Esc or the backdrop closes it |
 | `sessions.rs` | The Sessions page: New session (repository, branch, first message, machine), the sessions with Open and Stop, agents working alone |
 | `environments.rs` | The Sessions page's environments card: each repository's setup command and variable names with Remove, and the fields to keep one |
 | `jobs.rs` | The Active jobs page: each resource at work, its logo, where it runs, its kind, how long, its CPU and memory; a click opens it |
-| `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, the busy arrow and busy primary button, motion durations; `kit/icons.rs` the icon-led pieces: card headings with an icon, buttons with an icon, a row's icon square, the dashed empty state |
+| `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, the busy arrow and busy primary button, motion durations; `kit/icons.rs` the icon-led pieces: card headings with an icon, buttons with an icon, a row's icon square, the dashed empty state; `kit/skeleton.rs` skeleton blocks, lines and rows that pulse slowly while a page waits (still under reduce motion) |

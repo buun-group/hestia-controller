@@ -10,7 +10,7 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
 use crate::views::frame::Corners;
-use crate::views::kit::{icon, icon_button, tinted_button, tip, tip_keys};
+use crate::views::kit::{icon, icon_button, refresh_button, tinted_button, tip, tip_keys};
 use crate::views::mark::{self, Motion};
 use crate::workspace::Workspace;
 
@@ -75,9 +75,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
                 .pr(px(8.0))
                 .child(stop_drag(super::bell::button(workspace, theme, cx)))
                 .child(stop_drag(
-                    icon_button(theme, "refresh-button", Icon::Refresh)
+                    refresh_button(theme, "refresh-button", workspace.refreshing)
                         .tooltip(tip_keys(copy::REFRESH, crate::REFRESH_KEY))
-                        .when(workspace.refreshing, |button| button.opacity(0.5))
                         .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
                 ))
                 .child(stop_drag(

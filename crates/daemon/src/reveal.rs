@@ -85,7 +85,7 @@ fn matches(key: &Key, kept: &str, code: &str) -> bool {
 }
 
 /// Refuses while locked; checks `code` against the kept one, counting a wrong one.
-fn check(state: &AppState, code: &str) -> Result<(), ApiError> {
+pub(crate) fn check(state: &AppState, code: &str) -> Result<(), ApiError> {
     if let Some(left) = state.reveal.locked() {
         return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, format!("too many wrong codes. Try again in {} min.", left.div_ceil(60))));
     }
@@ -101,7 +101,7 @@ fn check(state: &AppState, code: &str) -> Result<(), ApiError> {
     }
 }
 
-async fn audit(state: &AppState, headers: &HeaderMap, resource: ResourceId, ok: bool, message: String) {
+pub(crate) async fn audit(state: &AppState, headers: &HeaderMap, resource: ResourceId, ok: bool, message: String) {
     let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or(UNKNOWN_ACTOR).to_owned();
     let store = state.store.clone();
     let written = blocking(move || {

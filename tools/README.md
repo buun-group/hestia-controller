@@ -15,6 +15,7 @@ Code here follows:
 | Path | Purpose |
 |---|---|
 | `with-rustup.mjs` | Runs a command with rustup's proxies first on PATH, so `rust-toolchain.toml` picks the compiler; points the dev window at the dev daemon |
+| `watch.mjs` | `pnpm dev:watch`: rebuilds a binary when a file under `crates/` changes and restarts it; a failed build leaves the last one running. Rust has no hot reload, so this is the next best |
 | `preflight.mjs` | Checks Node, rustup and (on Linux) GPUI's system libraries before `pnpm dev` builds |
 | `kill-ports.mjs` | Frees the dev ports a crashed run left held |
 | `next-version.mjs`, `next-version.test.mjs` | The next beta's version for `beta.yml`, from the newest stable tag and the conventional commits since it; its tests run in `pnpm test` |

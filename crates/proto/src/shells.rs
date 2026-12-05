@@ -84,6 +84,30 @@ pub struct ShellInfo {
     pub icon: Option<String>,
 }
 
+/// What a machine connection's own login id starts with (`connection:<id>`): listed with the saved logins, it opens
+/// a terminal with the connection's key, and goes with the connection.
+pub const LINKED_SHELL: &str = "connection:";
+
+/// The answer to `POST /v1/shells/{id}/monitor`: the reporter connection made for the machine, and the end of what
+/// the install printed. It never carries the connection's key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonitorResponse {
+    /// The new reporter connection.
+    pub connection: crate::ConnectionInfo,
+    /// The last lines the install printed.
+    pub output: String,
+}
+
+/// The longest WSL distribution name a terminal opens into.
+pub const WSL_DISTRO_MAX: usize = 64;
+
+/// True when `name` can be a WSL distribution to open a terminal in: letters, digits, dots, dashes and underscores,
+/// so it goes on `wsl.exe`'s command line as one word, with nothing a shell would read.
+#[must_use]
+pub fn valid_distro(name: &str) -> bool {
+    !name.is_empty() && name.len() <= WSL_DISTRO_MAX && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
 /// The answer to `GET /v1/shells`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShellsResponse {
@@ -170,5 +194,15 @@ mod tests {
         assert_eq!(frame::header(header), Some((frame::RESIZE, 4)));
         assert_eq!(frame::size(&bytes[frame::HEADER..]), Some((120, 40)));
         assert_eq!(frame::header([frame::DATA, 0xFF, 0xFF, 0xFF, 0xFF]), None);
+    }
+
+    #[test]
+    fn only_a_plain_distribution_name_opens_a_wsl_terminal() {
+        for good in ["Ubuntu", "Ubuntu-24.04", "docker-desktop", "my_distro"] {
+            assert!(super::valid_distro(good), "{good} should be taken");
+        }
+        for bad in ["", "Ubuntu; calc", "a b", "x&y", "$(id)", "Ubuntu\r\n", &"a".repeat(super::WSL_DISTRO_MAX + 1)] {
+            assert!(!super::valid_distro(bad), "{bad:?} should be refused");
+        }
     }
 }

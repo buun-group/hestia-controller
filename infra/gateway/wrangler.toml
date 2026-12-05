@@ -1,0 +1,15 @@
+# The Hestia Gateway: one Worker and one Durable Object that relay between the daemon and remote apps and reporters.
+# Secrets, set with `wrangler secret put`: DAEMON_TOKEN and CLIENT_TOKEN. See README.md.
+name = "hestia-gateway"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+# The free plan allows only SQLite-backed Durable Objects.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]

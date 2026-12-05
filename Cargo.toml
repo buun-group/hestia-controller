@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/proto", "crates/net", "crates/daemon", "crates/provider-mock", "crates/provider-proxmox", "crates/provider-kubernetes", "crates/provider-github", "crates/provider-host", "crates/provider-unifi", "crates/ssh", "crates/client-gpui", "crates/reporter"]
+members = ["crates/core", "crates/proto", "crates/net", "crates/daemon", "crates/provider-mock", "crates/provider-proxmox", "crates/provider-kubernetes", "crates/provider-github", "crates/provider-host", "crates/provider-unifi", "crates/ssh", "crates/client-gpui", "crates/reporter", "crates/link"]
 
 [workspace.package]
 version = "0.2.1"
@@ -23,6 +23,7 @@ hestia-provider-host = { path = "crates/provider-host" }
 hestia-provider-unifi = { path = "crates/provider-unifi" }
 hestia-ssh = { path = "crates/ssh" }
 hestia-reporter = { path = "crates/reporter" }
+hestia-link = { path = "crates/link" }
 # The terminal's engine (the grid, scrollback and escape sequences), as Zed's terminal uses it.
 alacritty_terminal = { version = "=0.26.0", default-features = false }
 async-trait = "=0.1.92"
@@ -46,6 +47,15 @@ serde_json = "=1.0.154"
 serde-saphyr = { version = "=2.2.0", default-features = false, features = ["deserialize"] }
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
+# Reading and writing the gateway's WebSockets (already in the tree through tokio-tungstenite).
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
+# The gateway's end-to-end encryption between the app and the daemon: Noise, on ring at run time (its own cipher and hash
+# are compiled only because snow requires a fallback), curve25519 in pure Rust.
+snow = { version = "=0.10.0", default-features = false, features = ["std", "ring-resolver", "use-curve25519", "use-sha2", "use-chacha20poly1305"] }
+# The gateway's WebSockets, over the workspace's own tokio-rustls; no TLS features of its own.
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+# The Mozilla roots, for the gateway's public certificate (already in the tree through ureq).
+webpki-roots = "=1.0.12"
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 # Builds the icon into hestia.exe (crates/client-gpui/build.rs); already in the tree through gpui.

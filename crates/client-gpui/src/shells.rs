@@ -80,6 +80,8 @@ pub struct Form {
 /// The SSH logins' state.
 #[derive(Default)]
 pub struct Shells {
+    /// True once the first fetch has answered, so the view shows skeletons until then.
+    pub loaded: bool,
     /// Every saved login.
     pub list: Vec<ShellInfo>,
     /// The form, while open.
@@ -110,6 +112,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let fetched = cx.background_executor().spawn(async move { api.shells() }).await;
             let _ = this.update(cx, |this, cx| {
+                this.shells.loaded = true;
                 match fetched {
                     Ok(list) => {
                         this.shells.list = list;

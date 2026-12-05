@@ -8,7 +8,8 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
 use crate::views::kit::{
-    ICON_SM, brand_mark, button_danger, button_primary, card, card_title, empty_state, health_pill, icon, icon_button, kind_icon, mono, tip,
+    ICON_SM, ICON_XS, brand_mark, button_danger, button_primary, card, card_title, empty_state, fact_icon, health_pill, icon, icon_button, kind_icon, mono,
+    refresh_button, skeleton_rows, tip, tip_keys,
 };
 use crate::views::mark::{self, Motion};
 use crate::views::overview::reading;
@@ -50,7 +51,12 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
                 .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(resource.name.clone()))
                 .child(div().text_sm().text_color(theme.text_muted).child(copy::resource_kind(resource.kind))),
         )
-        .child(health_pill(theme, resource.health, copy::health(resource.health)));
+        .child(health_pill(theme, resource.health, copy::health(resource.health)))
+        .child(
+            refresh_button(theme, "detail-refresh", workspace.refreshing)
+                .tooltip(tip_keys(copy::REFRESH, crate::REFRESH_KEY))
+                .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
+        );
 
     let mut readings_card = card(theme).flex_1().min_w(px(280.0)).child(card_title(theme, Icon::Cpu, copy::READINGS));
     for metric in &readings {
@@ -93,7 +99,17 @@ fn fact(theme: &Theme, label: &str, value: &str, cx: &mut Context<Workspace>) ->
         .border_t_1()
         .border_color(theme.border_faint)
         .text_sm()
-        .child(div().w(px(120.0)).flex_none().text_color(theme.text_muted).child(label.to_owned()))
+        .child(
+            div()
+                .w(px(140.0))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .text_color(theme.text_muted)
+                .child(icon(fact_icon(label), ICON_XS, theme.text_muted))
+                .child(label.to_owned()),
+        )
         .child(mono(value.to_owned()).flex_1().min_w_0().text_color(theme.text_primary))
         .child(
             div().absolute().right_0().top(px(2.0)).invisible().group_hover(group.clone(), gpui::Styled::visible).child(
@@ -108,7 +124,7 @@ fn fact(theme: &Theme, label: &str, value: &str, cx: &mut Context<Workspace>) ->
 fn actions_card(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Context<Workspace>) -> impl IntoElement {
     let mut body = card(theme).child(card_title(theme, Icon::Action, copy::ACTIONS));
     body = match &workspace.actions {
-        Actions::Loading => body.child(div().text_color(theme.text_muted).child(copy::ACTIONS_LOADING)),
+        Actions::Loading => body.child(skeleton_rows(theme, "actions-wait", 2, workspace.chrome.prefs.reduce_motion)),
         Actions::Failed(error) => body.child(div().text_color(theme.danger).child(error.clone())),
         Actions::Ready(actions) if actions.is_empty() => body.child(empty_state(theme, Icon::Action, copy::ACTIONS_EMPTY)),
         Actions::Ready(actions) => {

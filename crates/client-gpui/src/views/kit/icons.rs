@@ -1,9 +1,9 @@
 //! The kit's icon-led pieces: a card heading with its icon, a button with an icon before its words, a row's leading
 //! icon square, and the empty state a card shows when it has nothing to list. Part of `kit.rs`.
 
-use gpui::{Div, Hsla, ParentElement, Stateful, Styled, div, px};
+use gpui::{Div, ElementId, Hsla, InteractiveElement, ParentElement, Stateful, Styled, div, px};
 
-use super::{ICON_SM, card_heading, icon};
+use super::{ICON_SM, ICON_XS, card_heading, icon, icon_button, spinner};
 use crate::assets::Icon;
 use crate::theme::Theme;
 
@@ -39,4 +39,14 @@ pub fn empty_state(theme: &Theme, glyph: Icon, text: &'static str) -> Div {
         .border_color(theme.alpha_12)
         .child(tile(theme, glyph, theme.text_muted))
         .child(div().text_sm().text_color(theme.text_secondary).child(text))
+}
+
+/// The refresh button: the arrow, turning and not clickable while `busy`.
+pub fn refresh_button(theme: &Theme, id: impl Into<ElementId>, busy: bool) -> Stateful<Div> {
+    let id = id.into();
+    if busy {
+        div().id(id.clone()).flex().items_center().justify_center().size(px(TILE)).child(spinner(id, ICON_XS + 3.0, theme.text_muted))
+    } else {
+        icon_button(theme, id, Icon::Refresh)
+    }
 }

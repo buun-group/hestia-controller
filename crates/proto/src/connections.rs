@@ -90,6 +90,9 @@ pub struct ReporterEndpoint {
     pub port: u16,
     /// The SHA-256 of the port's certificate, in hex, for the reporter to pin.
     pub fingerprint: String,
+    /// The address other machines reach the daemon at, from `[reporters] address`; none when it is not set.
+    #[serde(default)]
+    pub address: Option<String>,
 }
 
 /// What `hestia-reporter` sends to `POST /v1/report/{id}`, with the connection's key as the bearer token.
@@ -97,6 +100,9 @@ pub struct ReporterEndpoint {
 pub struct ReportRequest {
     /// The probe script's output, as the daemon would read it over SSH.
     pub output: String,
+    /// The most seconds the reporter waits between reports, when it sends only on change; older reporters send none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<u64>,
 }
 
 /// A connection to test or add. Carries the key, so the client drops it once the daemon answers.
@@ -117,6 +123,9 @@ pub struct ConnectionRequest {
     /// A saved SSH login to reach the device through, for one only that machine can see.
     #[serde(default)]
     pub via: Option<String>,
+    /// A saved credential whose user and key fill an empty account and secret.
+    #[serde(default)]
+    pub credential: Option<String>,
 }
 
 /// The answer to `POST /v1/connections/test`.

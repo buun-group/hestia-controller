@@ -1,10 +1,10 @@
 //! The setup guide dialog: one step at a time, with a row of dots for where you are, the command in a block with a
 //! Copy button, and Back and Next. Opened from the add form; the form stays behind it, filled in.
 
-use gpui::{Context, Div, FontWeight, HighlightStyle, IntoElement, ParentElement, Styled, StyledText, div, prelude::*, px};
+use gpui::{Context, Div, FontWeight, HighlightStyle, IntoElement, ParentElement, SharedString, Styled, StyledText, div, prelude::*, px};
 
 use crate::assets::Icon;
-use crate::copy::{self, Code};
+use crate::copy;
 use crate::highlight;
 use crate::theme::{FONT_MONO, Theme};
 use crate::views::frame::Corners;
@@ -102,16 +102,17 @@ pub fn render(workspace: &Workspace, theme: &Theme, corners: Corners, cx: &mut C
                     .child(header)
                     .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(step.title))
                     .child(div().text_sm().text_color(theme.text_secondary).child(step.body))
-                    .children(step.code.as_ref().map(|code| block(theme, code, cx)))
+                    .children(step.code.as_ref().map(|code| code_block(theme, "guide-copy", code.shell, code.text, cx)))
                     .child(footer),
             ),
     )
 }
 
 /// A command in a block, with where to run it and a Copy button.
-fn block(theme: &Theme, code: &Code, cx: &mut Context<Workspace>) -> Div {
+pub fn code_block(theme: &Theme, id: &'static str, shell: &'static str, code: impl Into<SharedString>, cx: &mut Context<Workspace>) -> Div {
+    let code: SharedString = code.into();
     // A closing newline, so the last line runs when pasted instead of waiting at the prompt to join the next paste.
-    let text = format!("{}\n", code.text);
+    let text = format!("{code}\n");
     div()
         .flex()
         .flex_col()
@@ -128,10 +129,10 @@ fn block(theme: &Theme, code: &Code, cx: &mut Context<Workspace>) -> Div {
                 .py(px(6.0))
                 .border_b_1()
                 .border_color(theme.border_faint)
-                .child(div().text_xs().text_color(theme.text_muted).child(code.shell))
+                .child(div().text_xs().text_color(theme.text_muted).child(shell))
                 .child(
                     div()
-                        .id("guide-copy")
+                        .id(id)
                         .flex()
                         .items_center()
                         .gap(px(6.0))
@@ -154,13 +155,13 @@ fn block(theme: &Theme, code: &Code, cx: &mut Context<Workspace>) -> Div {
                 .font_family(FONT_MONO)
                 .text_xs()
                 .text_color(theme.text_primary)
-                .children(code.text.lines().map(|line| div().child(coloured(theme, line)))),
+                .children(code.lines().map(|line| div().child(coloured(theme, line.to_owned())))),
         )
 }
 
 /// One line of a command, each part in its colour.
-fn coloured(theme: &Theme, line: &'static str) -> StyledText {
+fn coloured(theme: &Theme, line: String) -> StyledText {
     let spans =
-        highlight::line(line).into_iter().map(|(range, token)| (range, HighlightStyle { color: Some(theme.syntax(token)), ..HighlightStyle::default() }));
+        highlight::line(&line).into_iter().map(|(range, token)| (range, HighlightStyle { color: Some(theme.syntax(token)), ..HighlightStyle::default() }));
     StyledText::new(line).with_highlights(spans)
 }

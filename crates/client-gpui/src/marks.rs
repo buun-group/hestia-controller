@@ -14,7 +14,7 @@ const LOGO: &str = "logo:";
 const GLYPH: &str = "icon:";
 
 /// The glyphs the picker offers, by their Phosphor names.
-pub const GLYPHS: [(&str, Icon); 20] = [
+pub const GLYPHS: [(&str, Icon); 21] = [
     ("desktop-tower", Icon::Host),
     ("cube", Icon::Vm),
     ("package", Icon::Container),
@@ -35,6 +35,7 @@ pub const GLYPHS: [(&str, Icon); 20] = [
     ("device-mobile", Icon::Device),
     ("house", Icon::Home),
     ("robot", Icon::Agent),
+    ("windows-logo", Icon::Windows),
 ];
 
 /// A chosen icon, ready to draw.

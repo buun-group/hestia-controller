@@ -1,0 +1,6 @@
+# The bundle from `pnpm run build` (a wrangler dry run)
+dist/
+# Wrangler's local state
+.wrangler/
+# Local secrets for `wrangler dev`. Never commit them.
+.dev.vars

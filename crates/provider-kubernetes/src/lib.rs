@@ -10,6 +10,8 @@ mod metrics;
 mod objects;
 mod pod;
 mod quantity;
+pub mod read;
+mod runners;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -109,7 +111,10 @@ impl KubernetesProvider {
                 // metrics-server is optional: without it the cluster still shows, just without node CPU and memory.
                 let usage = list::<NodeUsage>(&client, "/apis/metrics.k8s.io/v1beta1/nodes").unwrap_or_default();
                 let pod_usage = list::<PodUsage>(&client, "/apis/metrics.k8s.io/v1beta1/pods").unwrap_or_default();
-                Ok(Cluster { label, nodes, workloads, pods, usage, pod_usage })
+                // So is ARC: a cluster without it, or an account that cannot read its objects, shows no pools.
+                let runner_sets = list(&client, runners::SETS_PATH).unwrap_or_default();
+                let runners = list(&client, runners::RUNNERS_PATH).unwrap_or_default();
+                Ok(Cluster { label, nodes, workloads, pods, usage, pod_usage, runner_sets, runners })
             })
             .await?;
         let cluster = Arc::new(polled);

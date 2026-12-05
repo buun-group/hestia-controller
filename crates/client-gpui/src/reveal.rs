@@ -31,6 +31,12 @@ pub struct Reveal {
     pub form: Option<(Entity<TextInput>, Entity<TextInput>)>,
     /// Settings: what the last save did.
     pub saved: Option<Result<(), String>>,
+    /// Settings: whether terminals ask for the code, once asked.
+    pub terminal_locked: Option<bool>,
+    /// Settings: the code field that turns the terminal lock over.
+    pub lock_field: Option<Entity<TextInput>>,
+    /// Settings: why the last lock change failed.
+    pub lock_error: Option<String>,
     /// Counts reveals, so a late auto-hide never hides a newer one.
     generation: u64,
 }

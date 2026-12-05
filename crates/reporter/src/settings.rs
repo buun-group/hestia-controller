@@ -22,8 +22,12 @@ pub const DEFAULT_INTERVAL: u64 = 15;
 pub struct Settings {
     /// The daemon's reporter port, such as `https://192.168.1.10:7421`.
     pub daemon: String,
-    /// The SHA-256 of the port's certificate, as the connection's row shows it.
+    /// The SHA-256 of the port's certificate, as the connection's row shows it; empty through a gateway.
+    #[serde(default)]
     pub fingerprint: String,
+    /// The gateway's client token, when `daemon` is a Hestia Gateway (`wss://`) rather than the reporter port.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_token: Option<String>,
     /// The connection's id in Hestia.
     pub id: String,
     /// The connection's key.
@@ -107,6 +111,15 @@ mod tests {
     fn an_interval_defaults_when_left_out() -> Result<(), toml::de::Error> {
         let settings: Settings = toml::from_str("daemon = \"https://h:7421\"\nfingerprint = \"AB\"\nid = \"win\"\nkey = \"k\"\n")?;
         assert_eq!(settings.interval_seconds, DEFAULT_INTERVAL);
+        assert!(settings.gateway_token.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_gateway_needs_no_fingerprint() -> Result<(), toml::de::Error> {
+        let settings: Settings = toml::from_str("daemon = \"wss://g.example\"\ngateway_token = \"t\"\nid = \"win\"\nkey = \"k\"\n")?;
+        assert_eq!(settings.fingerprint, "");
+        assert_eq!(settings.gateway_token.as_deref(), Some("t"));
         Ok(())
     }
 }

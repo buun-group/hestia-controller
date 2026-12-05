@@ -32,6 +32,8 @@ Code here follows:
 | `github.rs` | Sign in with GitHub for compute agents: starts the device flow, opens GitHub with the code on the clipboard, watches until approved; the token never reaches the window |
 | `guide.rs` | The setup guide dialog's state: which device's guide is open and at which step |
 | `highlight.rs` | Colouring for the guides' commands: splits a line of shell, PowerShell or TOML into commands, flags, strings, variables, comments and operators; `theme/syntax.rs` colours them |
+| `gateway.rs` | Remote access through the Hestia Gateway: pairs this computer once, keeps the pairing owner-only beside the preferences, and runs the loopback proxy every API call and terminal goes through |
+| `gateway/settings.rs` | Settings, Remote access on the daemon's machine: reads the link, sets the gateway up or turns it off, makes pairing codes and unpairs |
 | `fleet.rs` | Compute agents: the settings section's state; lending machines, the limits, sending the Claude and git tokens once (the field is emptied after), stopping a run |
 | `drawer.rs` | The sidebar as a drawer: its dragged width (kept in `prefs.json`), the pin that keeps it open or folds it, and folding every device shut or open at once |
 | `chrome.rs` | The window's own state: sidebar collapsed or peeking, settings popover, theme, Reduce motion, folds; the choices kept in `prefs.json` in the platform's config folder |
@@ -52,6 +54,7 @@ Code here follows:
 | `keys.rs` | A key press as the bytes an xterm sends: control characters, Alt as Escape, cursor keys in the shell's cursor mode, function keys |
 | `agents.rs` | AI agents and approvals: polled beside the snapshot; connect, copy setup, revoke (two presses), approve or deny; the setup snippets |
 | `connections.rs` | Connections and the add form: test, trust the certificate, add, remove (two presses), trust a renewed certificate (two presses). The key field is emptied once the daemon has it |
+| `credentials.rs` | Saved credentials: the page, the list, the form that keeps one (the key goes once, then the field empties), and the add form's choice of one, which fills the account and sends only the credential's id |
 | `import.rs` | Importing a manifest: choose a file (or type its path where there is no file picker), the daemon's plan, apply with a second press for changes |
 | `input.rs` | A one-line text field on GPUI's input handler: typing, IME, selection, clipboard; masked fields show dots and refuse copy |
 | `line.rs` | The text field's painted line (text, selection, caret) and its box |

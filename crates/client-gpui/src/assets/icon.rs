@@ -145,6 +145,12 @@ pub enum Icon {
     Start,
     /// Stop something running.
     Stop,
+    /// A closed group, or raise a panel.
+    CaretUp,
+    /// Locked behind a code.
+    Lock,
+    /// Send to a panel at the bottom.
+    Dock,
 }
 
 impl Icon {
@@ -223,6 +229,9 @@ impl Icon {
             Self::Key => "icons/key.svg",
             Self::Start => "icons/play.svg",
             Self::Stop => "icons/stop.svg",
+            Self::CaretUp => "icons/caret-up.svg",
+            Self::Lock => "icons/lock-simple.svg",
+            Self::Dock => "icons/square-half-bottom.svg",
         }
     }
 }

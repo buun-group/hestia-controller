@@ -19,6 +19,7 @@ How Hestia keeps credentials, who may call the daemon, and what is recorded.
 | Each agent has its own token | Only its SHA-256 is stored; it works on `/mcp` alone and is revoked in the app |
 | Each integration uses its own least-privilege account | Listed per adapter below as adapters land |
 | SSH logins live only on the daemon | A key file's text or a password goes to the daemon on test and save, then leaves the form; a key the daemon makes never leaves it, only its public line. Kept in `secrets.json` as `shell:<id>` |
+| Saved credentials live only on the daemon | A credential's key goes to the daemon once, when saved, and is kept in `secrets.json` as `credential:<id>`. A test or add that picks one sends only its id; the daemon fills in the key, so it never comes back to the window. A connection added with one keeps its own copy, so forgetting the credential leaves the connection working |
 | Every SSH host key is pinned | Its SHA-256 is trusted when the login is saved, after the owner compares it; the daemon refuses any other key, with both fingerprints |
 | Every terminal session is audited | One row when it opens and one when it closes, with how long it ran and why it ended. Keystrokes are never recorded |
 
@@ -39,7 +40,17 @@ ssh -N -L 7420:127.0.0.1:7420 you@controller-host
 HESTIA_URL=http://127.0.0.1:7420 HESTIA_API_TOKEN=<token> pnpm dev:client
 ```
 
-TLS between the client and the daemon is planned; when it lands, `api.bind` may name a Mgmt VLAN address with a certificate configured.
+TLS between the client and the daemon is planned; when it lands, `api.bind` may name a Mgmt VLAN address with a certificate configured. To reach it from anywhere with no port open, use the Hestia Gateway, below.
+
+## The Hestia Gateway
+
+Settings, Remote access (or `[gateway]` in `config.toml`) makes the daemon dial out to a relay the owner deploys on their own Cloudflare account ([docs/gateway.md](gateway.md), [infra/gateway](../infra/gateway/README.md)). The daemon still listens on loopback only.
+
+- **Two tokens, each narrow.** `DAEMON_TOKEN` (pasted in Settings and sealed in `secrets.json` as `gateway:token`, or in the daemon's environment, named by `token_env`) only registers the daemon. The daemon checks it against the gateway before keeping it, never answers it back, and audits setting the gateway up and turning it off. `CLIENT_TOKEN` only opens a socket for an app or a reporter. The Worker compares both in constant time before the Durable Object is touched. Neither reaches the API.
+- **End to end between app and daemon.** Every app session is Noise `XX` (X25519, ChaCha20-Poly1305, SHA-256). The daemon's key pair is sealed in `secrets.json` as `gateway:identity`. The app pins the daemon's public key at pairing; the daemon accepts only keys in its `gateway_device` table, checked on every session. Cloudflare and the gateway relay sealed bytes they cannot read.
+- **Pairing.** A one-time code needs the reveal code (`POST /v1/gateway/pair`), works once, for ten minutes, and is spent after five failed handshakes. The pairing handshake is `XXpsk3` with a key derived from the code, so a wrong code fails without saying more. Making a code, pairing and unpairing each write an audit row; unpairing closes that computer's sessions at once.
+- **No API token on the other computer.** Streams from a paired computer are served by the same router as the loopback API, and the daemon puts its own token on them. The paired computer keeps only its own key pair, the daemon's public key, the gateway's address and `CLIENT_TOKEN`, in an owner-only `gateway.json` beside its preferences. A paired computer is the owner: it can do anything the window on the daemon's machine can, including actions behind the confirmation dialog and terminals behind the lock.
+- **Reporters are not end to end.** A reporter's readings and key cross the gateway inside TLS, and Cloudflare's edge and the gateway's code can read them. While the daemon is away, the gateway keeps each reporter's latest reading, with its key, in the Durable Object's storage. The daemon checks the key exactly as the reporter port does. A reporter key reaches readings only, never an action or a secret.
 
 ## The reporter port
 

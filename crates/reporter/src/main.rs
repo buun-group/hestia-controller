@@ -13,6 +13,7 @@ use clap::{Parser, Subcommand};
 use hestia_net::{Client, Pin, Trust};
 use hestia_proto::ReportRequest;
 
+mod gateway;
 mod service;
 mod settings;
 
@@ -62,12 +63,15 @@ enum Command {
     Key,
     /// Saves the settings, checks the daemon takes a report, and starts the reporter with this user's session.
     Install {
-        /// The daemon's reporter port, such as `https://192.168.1.10:7421`.
+        /// The daemon's reporter port, such as `https://192.168.1.10:7421`, or a gateway, such as `wss://hestia-gateway.you.workers.dev`.
         #[arg(long)]
         daemon: String,
-        /// The port's certificate fingerprint, as the connection's row in Hestia shows it.
-        #[arg(long)]
+        /// The port's certificate fingerprint, as the connection's row in Hestia shows it; not needed through a gateway.
+        #[arg(long, required_unless_present = "gateway_token", default_value = "")]
         fingerprint: String,
+        /// The gateway's client token, when `--daemon` is a Hestia Gateway.
+        #[arg(long, env = "HESTIA_GATEWAY_CLIENT_TOKEN")]
+        gateway_token: Option<String>,
         /// The connection's id in Hestia.
         #[arg(long)]
         id: String,
@@ -94,10 +98,27 @@ fn client(settings: &Settings) -> Result<Client, ReporterError> {
     Ok(client.header("Authorization", &format!("Bearer {}", settings.key.trim())))
 }
 
+/// Sends one report, to the reporter port or through the gateway.
+fn send_once(settings: &Settings) -> Result<(), ReporterError> {
+    if gateway::through_gateway(settings) {
+        return gateway::once(settings);
+    }
+    send(&client(settings)?, settings).map_err(ReporterError::Settings)
+}
+
+/// What a sent report proves: the reporter port answers for the daemon, a gateway only for itself.
+fn took(settings: &Settings) -> &'static str {
+    if gateway::through_gateway(settings) {
+        "The gateway took a report; the daemon gets it now, or as soon as it connects."
+    } else {
+        "The daemon took a report."
+    }
+}
+
 /// Reads the machine and sends it once.
 fn send(client: &Client, settings: &Settings) -> Result<(), String> {
     let output = hestia_provider_host::read_here().map_err(|error| format!("could not read this machine: {error}"))?;
-    let body = serde_json::to_value(ReportRequest { output }).map_err(|error| error.to_string())?;
+    let body = serde_json::to_value(ReportRequest { output, every: None }).map_err(|error| error.to_string())?;
     let path = hestia_proto::routes::REPORT.replace("{id}", &settings.id);
     client.post_json(&path, &body).map(drop).map_err(|error| format!("the daemon did not take the report: {error}"))
 }
@@ -114,6 +135,9 @@ fn new_key() -> Result<String, ReporterError> {
 
 /// Sends forever, waiting the interval between reports and longer after a failure.
 fn run(settings: &Settings) -> Result<(), ReporterError> {
+    if gateway::through_gateway(settings) {
+        return gateway::run(settings);
+    }
     let client = Arc::new(client(settings)?);
     let interval = Duration::from_secs(settings.interval_seconds.max(1));
     loop {
@@ -133,19 +157,20 @@ fn main() -> std::process::ExitCode {
         Command::Key => new_key().map(|key| {
             let _ = writeln!(std::io::stdout(), "{key}");
         }),
-        Command::Install { daemon, fingerprint, id, key, interval } => (|| {
-            let settings = Settings { daemon, fingerprint, id, key, interval_seconds: interval };
-            send(&client(&settings)?, &settings).map_err(ReporterError::Settings)?;
+        Command::Install { daemon, fingerprint, gateway_token, id, key, interval } => (|| {
+            let gateway_token = gateway_token.filter(|token| !token.trim().is_empty());
+            let settings = Settings { daemon, fingerprint, gateway_token, id, key, interval_seconds: interval };
+            send_once(&settings)?;
             let path = settings::save(&settings)?;
             let exe = std::env::current_exe().map_err(|source| ReporterError::Read { path: PathBuf::from("hestia-reporter"), source })?;
             service::install(&exe)?;
-            eprintln!("The daemon took a report. Settings saved to {}; the reporter now starts with this user's session.", path.display());
+            eprintln!("{} Settings saved to {}; the reporter now starts with this user's session.", took(&settings), path.display());
             Ok(())
         })(),
         Command::Run => settings::load().and_then(|settings| run(&settings)),
         Command::Once => settings::load().and_then(|settings| {
-            send(&client(&settings)?, &settings).map_err(ReporterError::Settings)?;
-            eprintln!("The daemon took a report.");
+            send_once(&settings)?;
+            eprintln!("{}", took(&settings));
             Ok(())
         }),
         Command::Uninstall => service::uninstall().and_then(|()| settings::remove()).map(|()| eprintln!("The reporter is stopped and removed.")),

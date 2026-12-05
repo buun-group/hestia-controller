@@ -17,6 +17,11 @@ Code here follows:
 
 | Path | Purpose |
 |---|---|
+| `quick.rs` | The terminal lock (the reveal code before any terminal opens, checked and audited like a reveal) and quick commands, lines the terminal types in one click |
+| `linked.rs` | A Linux or Windows machine connection's own SSH login, offered as a terminal (`connection:<id>`) so its page opens one without a second login; read from the connection each time |
+| `gateway.rs` | The Hestia Gateway link's shared state (where it points, up or down and why, the running link, the pairing code) and `GET /v1/gateway` |
+| `gateway/` | The socket to the gateway and the streams paired apps open; see its README |
+| `monitor.rs` | Installs `hestia-reporter` on a login's machine over SSH and adds its reporter connection with a new key, sent on the script's standard input; a failed install takes the connection away; both audited |
 | `main.rs` | Starts everything: config, token, secrets key, providers, store, poller, API, graceful shutdown; `--forget-reveal-code` clears the reveal code and exits; with no `--config` it uses `paths.rs` |
 | `config.rs` | `config.toml`'s shape and its safety checks |
 | `registry.rs` | The only place that knows which adapters exist: builds them from `[providers]` and from the app's connections, and holds the live list |
@@ -25,6 +30,7 @@ Code here follows:
 | `reporters.rs` | The reporter port: a second listener, HTTPS only and allowed beyond loopback, with one route, `POST /v1/report/{id}`, checked against that reporter connection's key |
 | `reporters/tls.rs` | Its certificate, made once with `rcgen` and kept sealed in `secrets.json`, and a listener that finishes each handshake on its own task |
 | `connections.rs` | The owner's routes for connections: test (learns the certificate), add (tested with the trusted one), re-pin, remove; restores them at startup |
+| `credentials.rs` | The owner's routes for saved credentials (list, keep, forget): the row in `credential`, the key sealed as `credential:<id>`; `fill` gives a test or add that names one its user and key, so the key never travels to the window |
 | `saved.rs` | The `connection` table: devices added in the app, without keys |
 | `shells.rs` | The owner's routes for SSH logins: make a key pair (held in memory until kept), test (learns the host key), keep (tested with the trusted one), remove |
 | `hosts.rs` | The `shell` table: SSH logins without their secrets, which `secrets.json` keeps as `shell:<id>` |

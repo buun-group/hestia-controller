@@ -38,11 +38,15 @@ pub fn metrics(provider: &str, cluster: &Cluster) -> Vec<Metric> {
         max,
     };
     let ready = cluster.nodes.iter().filter(|node| node.ready()).count();
-    let jobs = cluster.pods.iter().filter(|pod| pod.job().is_some()).count();
+    let jobs = cluster.pods.iter().filter(|pod| cluster.job(pod).is_some()).count();
     let mut out = vec![
         reading(CLUSTER, "nodes_ready", "Nodes ready", count(ready), Unit::Count, Some(count(cluster.nodes.len()))),
         reading(CLUSTER, "jobs", "Jobs running", count(jobs), Unit::Count, None),
     ];
+    for set in &cluster.runner_sets {
+        let most = set.spec.max_runners.map(f64::from);
+        out.push(reading(&set.local(), "runners_busy", "Runners busy", count(set.busy(cluster)), Unit::Count, most));
+    }
     for usage in &cluster.usage {
         let Some(node) = cluster.nodes.iter().find(|node| node.metadata.name == usage.metadata.name) else { continue };
         let local = format!("node/{}", node.metadata.name);
@@ -60,9 +64,9 @@ pub fn metrics(provider: &str, cluster: &Cluster) -> Vec<Metric> {
         let (wanted, ready) = workload.counts();
         out.push(reading(&workload.local(), "ready", "Pods ready", f64::from(ready), Unit::Count, Some(f64::from(wanted))));
     }
-    for pod in cluster.pods.iter().filter(|pod| pod.shown()) {
+    for pod in cluster.pods.iter().filter(|pod| cluster.shown(pod)) {
         out.push(reading(&pod.local(), "restarts", "Restarts", f64::from(pod.restarts()), Unit::Count, None));
-        if pod.job().is_none() {
+        if cluster.job(pod).is_none() {
             continue;
         }
         let Some((cpu, memory)) = pod_use(cluster, pod) else { continue };

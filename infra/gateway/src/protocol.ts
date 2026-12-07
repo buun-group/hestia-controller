@@ -4,17 +4,25 @@
  */
 
 /** Who is on the other end of a socket. Each role is also the socket's hibernation tag. */
-export type Role = "daemon" | "app" | "reporter";
+export type Role = "daemon" | "app" | "reporter" | "enroll";
 
 /** The path each role connects on. The Worker only forwards these, after it has checked the token. */
 export const ROLE_PATHS: Readonly<Record<Role, string>> = {
   daemon: "/v1/daemon",
   app: "/v1/app",
   reporter: "/v1/reporter",
+  enroll: "/v1/enroll",
 };
 
+/** The roles that need no token: an enrolling machine carries a one-time code the daemon checks instead. */
+export const OPEN_ROLES: ReadonlySet<Role> = new Set<Role>(["enroll"]);
+
 /** What each accepted socket carries through hibernation. */
-export type Attachment = { role: "daemon" } | { role: "app"; ch: number } | { role: "reporter" };
+export type Attachment =
+  | { role: "daemon" }
+  | { role: "app"; ch: number }
+  | { role: "reporter" }
+  | { role: "enroll"; ch: number; asked: boolean };
 
 /** The most bytes of any message the gateway reads. Bigger ones are dropped. */
 export const MAX_MESSAGE_BYTES = 1_048_576;
@@ -83,6 +91,50 @@ export function parseReport(raw: string): Report | undefined {
     return undefined;
   }
   return { t: "report", id, key, output, every };
+}
+
+/** The longest code, name or system an enrolling machine may send. */
+export const ENROLL_FIELD_MAX = 64;
+
+/** Close code once an enrolling machine has its answer. */
+export const CLOSE_DONE = 1000;
+
+/** A machine's enrol request, as the daemon receives it. */
+export interface EnrollRequest {
+  /** Always `enroll`. */
+  t: "enroll";
+  /** The enroll channel the gateway gave the machine. */
+  ch: number;
+  /** The one-time code; the daemon checks it. */
+  code: string;
+  /** The machine's name. */
+  name: string;
+  /** Its system. */
+  os: string;
+}
+
+/** Reads an enrolling machine's message into the request the daemon gets, or `undefined` if it is not valid. */
+export function parseEnroll(raw: string, ch: number): EnrollRequest | undefined {
+  const value = parseObject(raw);
+  if (value === undefined) {
+    return undefined;
+  }
+  const { code, name, os } = value;
+  const fits = (field: unknown): field is string => typeof field === "string" && field.length <= ENROLL_FIELD_MAX;
+  if (!fits(code) || !fits(name) || !fits(os)) {
+    return undefined;
+  }
+  return { t: "enroll", ch, code, name, os };
+}
+
+/** Reads the daemon's answer to an enrolling machine (`enrolled` or `refuse`) into its channel, or `undefined`. */
+export function parseEnrollAnswer(raw: string): number | undefined {
+  const value = parseObject(raw);
+  if (value === undefined) {
+    return undefined;
+  }
+  const { t, ch } = value;
+  return (t === "enrolled" || t === "refuse") && isChannel(ch) ? ch : undefined;
 }
 
 /** Reads a daemon's `kick` message into the channel to close, or `undefined` for anything else. */

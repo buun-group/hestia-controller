@@ -13,9 +13,12 @@ export function attachmentOf(ws: WebSocket): Attachment | undefined {
   if (value === null || typeof value !== "object") {
     return undefined;
   }
-  const { role, ch } = value as Record<string, unknown>;
+  const { role, ch, asked } = value as Record<string, unknown>;
   if (role === "daemon" || role === "reporter") {
     return { role };
+  }
+  if (role === "enroll" && isChannel(ch)) {
+    return { role, ch, asked: asked === true };
   }
   if (role === "app" && isChannel(ch)) {
     return { role, ch };

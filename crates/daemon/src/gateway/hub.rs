@@ -118,6 +118,10 @@ async fn carry(mut socket: Socket, state: &AppState, identity: &Identity, stream
                     Ok(Control::Report(report)) => {
                         reporters::accept(&state.store, &state.secrets, &report.id, &report.key, report.output, report.every).await;
                     }
+                    Ok(Control::Enroll(request)) => {
+                        let answer = serde_json::to_string(&super::enroll::answer(state, request).await).unwrap_or_default();
+                        socket.send(Message::Text(answer.into())).await.map_err(|_| LinkError::Closed)?;
+                    }
                     _ => {}
                 },
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return Ok(()),

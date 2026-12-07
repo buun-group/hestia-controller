@@ -37,7 +37,7 @@ Code here follows:
 | `terminal.rs` | `GET /v1/shells/{id}/terminal`: logs in, upgrades the request, carries keys, sizes and output as frames; audits open and close |
 | `secrets.rs` | Keys of app connections and SSH logins in `secrets.json` beside `hestia.db`: sealed, owner-only, written atomically; a plain file from before is sealed on first start |
 | `paths.rs` | Where an installed daemon keeps its files with no `--config`: a config written on first start in the platform's config folder, storage in its data folder |
-| `service.rs` | `--install-service` and `--uninstall-service`: the daemon at login as this user (systemd user unit, macOS launch agent, Windows Run key) |
+| `service.rs` | `--install-service` and `--uninstall-service`: the daemon from boot where allowed (a startup task after one admin prompt on Windows, a lingering systemd user unit on Linux), else at login (Run key, macOS launch agent) |
 | `seal.rs` | The secrets key (from `HESTIA_SECRETS_KEY`, or a key file outside the storage folder, made on first start) and ChaCha20-Poly1305 sealing; HMAC for the reveal code; the owner-only storage folder |
 | `reveal.rs` | The reveal code: set or change it, and `POST /v1/reveal/secret`, the one route that answers a kept secret; five wrong codes lock it for 15 minutes; every try audited; owner token only |
 | `icons.rs` | The `icon` table and `PUT /v1/icons`: the icon chosen for a connection or SSH login, filled into their lists |

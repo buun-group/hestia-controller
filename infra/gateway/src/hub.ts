@@ -10,6 +10,7 @@ import type { Env } from "./env";
 import {
   type Attachment,
   CHANNEL_BYTES,
+  CLOSE_DONE,
   CLOSE_KICKED,
   CLOSE_REPLACED,
   MAX_CHANNEL,
@@ -22,6 +23,8 @@ import {
   type Role,
   closeMessage,
   openMessage,
+  parseEnroll,
+  parseEnrollAnswer,
   parseKick,
   parseReport,
 } from "./protocol";
@@ -61,6 +64,9 @@ export class Hub extends DurableObject<Env> {
       case "reporter":
         this.accept(server, { role: "reporter" });
         break;
+      case "enroll":
+        this.accept(server, { role: "enroll", ch: this.freeChannel(), asked: false });
+        break;
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -80,6 +86,8 @@ export class Hub extends DurableObject<Env> {
           this.daemonText(message);
         } else if (attachment.role === "reporter") {
           this.reporterText(message);
+        } else if (attachment.role === "enroll") {
+          this.enrollText(ws, attachment, message);
         }
         return;
       }
@@ -176,8 +184,45 @@ export class Hub extends DurableObject<Env> {
     send(app, message.slice(CHANNEL_BYTES));
   }
 
-  /** Acts on the daemon's text: only `kick` means anything. */
+  /** Passes an enrolling machine's one message to the daemon. Anything after it is ignored. */
+  private enrollText(ws: WebSocket, attachment: { role: "enroll"; ch: number; asked: boolean }, message: string): void {
+    if (attachment.asked) {
+      return;
+    }
+    const request = parseEnroll(message, attachment.ch);
+    const daemon = this.daemon();
+    if (request === undefined || daemon === undefined) {
+      send(ws, OFFLINE);
+      this.closeQuietly(ws);
+      return;
+    }
+    ws.serializeAttachment({ ...attachment, asked: true });
+    send(daemon, JSON.stringify(request));
+  }
+
+  /** Closes a socket that may already be gone. */
+  private closeQuietly(ws: WebSocket): void {
+    try {
+      ws.close(CLOSE_DONE);
+    } catch {
+      // Already gone.
+    }
+  }
+
+  /** Acts on the daemon's text: `kick` closes an app; `enrolled` or `refuse` answers an enrolling machine. */
   private daemonText(message: string): void {
+    const answered = parseEnrollAnswer(message);
+    if (answered !== undefined) {
+      const machine = this.live("enroll").find((ws) => {
+        const attachment = attachmentOf(ws);
+        return attachment?.role === "enroll" && attachment.ch === answered;
+      });
+      if (machine !== undefined) {
+        send(machine, message);
+        this.closeQuietly(machine);
+      }
+      return;
+    }
     const ch = parseKick(message);
     if (ch === undefined) {
       return;
@@ -267,9 +312,9 @@ export class Hub extends DurableObject<Env> {
   /** A random nonzero channel number that no connected app holds. */
   private freeChannel(): number {
     const taken = new Set<number>();
-    for (const ws of this.ctx.getWebSockets("app")) {
+    for (const ws of [...this.ctx.getWebSockets("app"), ...this.ctx.getWebSockets("enroll")]) {
       const attachment = attachmentOf(ws);
-      if (attachment?.role === "app") {
+      if (attachment?.role === "app" || attachment?.role === "enroll") {
         taken.add(attachment.ch);
       }
     }

@@ -67,17 +67,20 @@ enum Command {
         #[arg(long)]
         daemon: String,
         /// The port's certificate fingerprint, as the connection's row in Hestia shows it; not needed through a gateway.
-        #[arg(long, required_unless_present = "gateway_token", default_value = "")]
+        #[arg(long, required_unless_present_any = ["gateway_token", "enroll"], default_value = "")]
         fingerprint: String,
         /// The gateway's client token, when `--daemon` is a Hestia Gateway.
         #[arg(long, env = "HESTIA_GATEWAY_CLIENT_TOKEN")]
         gateway_token: Option<String>,
+        /// A one-time code from Hestia's Add a machine: the gateway at `--daemon` gives the id, key and token.
+        #[arg(long, conflicts_with_all = ["id", "key", "gateway_token"])]
+        enroll: Option<String>,
         /// The connection's id in Hestia.
-        #[arg(long)]
-        id: String,
+        #[arg(long, required_unless_present = "enroll")]
+        id: Option<String>,
         /// The connection's key.
-        #[arg(long, env = "HESTIA_REPORTER_KEY")]
-        key: String,
+        #[arg(long, env = "HESTIA_REPORTER_KEY", required_unless_present = "enroll")]
+        key: Option<String>,
         /// Seconds between reports.
         #[arg(long, default_value_t = settings::DEFAULT_INTERVAL)]
         interval: u64,
@@ -157,14 +160,20 @@ fn main() -> std::process::ExitCode {
         Command::Key => new_key().map(|key| {
             let _ = writeln!(std::io::stdout(), "{key}");
         }),
-        Command::Install { daemon, fingerprint, gateway_token, id, key, interval } => (|| {
-            let gateway_token = gateway_token.filter(|token| !token.trim().is_empty());
-            let settings = Settings { daemon, fingerprint, gateway_token, id, key, interval_seconds: interval };
+        Command::Install { daemon, fingerprint, gateway_token, enroll, id, key, interval } => (|| {
+            let settings = if let Some(code) = enroll {
+                let given = gateway::enroll(&daemon, &code)?;
+                eprintln!("Hestia added this machine as {}.", given.id);
+                Settings { daemon, fingerprint: String::new(), gateway_token: Some(given.token), id: given.id, key: given.key, interval_seconds: interval }
+            } else {
+                let gateway_token = gateway_token.filter(|token| !token.trim().is_empty());
+                Settings { daemon, fingerprint, gateway_token, id: id.unwrap_or_default(), key: key.unwrap_or_default(), interval_seconds: interval }
+            };
             send_once(&settings)?;
             let path = settings::save(&settings)?;
             let exe = std::env::current_exe().map_err(|source| ReporterError::Read { path: PathBuf::from("hestia-reporter"), source })?;
-            service::install(&exe)?;
-            eprintln!("{} Settings saved to {}; the reporter now starts with this user's session.", took(&settings), path.display());
+            let started = service::install(&exe)?;
+            eprintln!("{} Settings saved to {}; {started}.", took(&settings), path.display());
             Ok(())
         })(),
         Command::Run => settings::load().and_then(|settings| run(&settings)),

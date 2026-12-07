@@ -5,7 +5,8 @@
 
 import { bearer, tokenMatches } from "./auth";
 import type { Env } from "./env";
-import { ROLE_PATHS, type Role } from "./protocol";
+import { installScript } from "./install";
+import { OPEN_ROLES, ROLE_PATHS, type Role } from "./protocol";
 
 export { Hub } from "./hub";
 export type { Env } from "./env";
@@ -48,6 +49,12 @@ export default {
     if (url.pathname === HEALTH_PATH) {
       return text(200, "ok");
     }
+    if (request.method === "GET") {
+      const script = installScript(url);
+      if (script !== undefined) {
+        return script;
+      }
+    }
 
     const missing = missingSecret(env);
     if (missing !== undefined) {
@@ -64,10 +71,12 @@ export default {
       return text(426, "This path takes a WebSocket upgrade.\n");
     }
 
-    const expected = role === "daemon" ? env.DAEMON_TOKEN : env.CLIENT_TOKEN;
-    const given = bearer(request);
-    if (given === undefined || expected === undefined || !(await tokenMatches(given, expected))) {
-      return text(401, UNAUTHORIZED_BODY);
+    if (!OPEN_ROLES.has(role)) {
+      const expected = role === "daemon" ? env.DAEMON_TOKEN : env.CLIENT_TOKEN;
+      const given = bearer(request);
+      if (given === undefined || expected === undefined || !(await tokenMatches(given, expected))) {
+        return text(401, UNAUTHORIZED_BODY);
+      }
     }
 
     const stub = env.HUB.get(env.HUB.idFromName(HUB_NAME));

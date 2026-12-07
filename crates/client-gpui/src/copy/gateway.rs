@@ -86,3 +86,20 @@ pub const GATEWAY_CONNECTING: &str = "Reaching the gateway.";
 pub const NO_SETTINGS_FOLDER: &str = "cannot find this user's settings folder: set APPDATA on Windows, HOME elsewhere.";
 /// The name this computer pairs as, when it has none.
 pub const THIS_COMPUTER: &str = "A computer";
+/// The Add a machine card's title, on Connections.
+pub const ADD_MACHINE: &str = "Add a machine";
+/// What Add a machine does.
+pub const ADD_MACHINE_LEAD: &str = "Monitor a computer anywhere: paste one line on it. It installs the Hestia reporter as a service that starts with the machine and reports through your gateway. Nothing else to set up.";
+/// The button that makes the install lines.
+pub const MAKE_INSTALL_LINE: &str = "Make install line";
+/// The same button once a line is showing.
+pub const NEW_INSTALL_LINE: &str = "New line";
+/// While the daemon makes the code.
+pub const MAKING_LINE: &str = "Making";
+/// Over the Linux and macOS line.
+pub const LINE_UNIX: &str = "Linux or macOS: paste in a terminal";
+/// Over the Windows line.
+pub const LINE_WINDOWS: &str = "Windows: paste in PowerShell, run as administrator";
+/// Under the lines.
+pub const LINE_NOTE: &str =
+    "Works once, for 30 minutes; make a new line for each machine. The machine shows up in Connections a minute after the line finishes.";

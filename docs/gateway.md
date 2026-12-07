@@ -27,16 +27,26 @@ the gateway starts.
 
 ## Monitor a machine
 
-This is the usual reason to set the gateway up. Nothing is installed by hand, and the Hestia app is not needed on the
-machine:
+This is the usual reason to set the gateway up. The Hestia app is not needed on the machine, only the small reporter,
+which runs as a service from boot and reports through the gateway from any network. Two ways, both from the app on the
+daemon's machine:
 
-1. In the app on the daemon's machine, open Connections. Under SSH logins, choose Add SSH login and save the machine's
-   address, user and password or key.
-2. Open the login's terminal, and choose Install monitoring (the broadcast icon in the terminal's bar).
-3. Hestia installs the small reporter over SSH and adds the machine to Connections. With the client token set, the
-   reporter sends through the gateway, so it keeps reporting from any network.
+**Add a machine (any network, one line).** Open Connections, Add a machine, and choose Make install line. Paste the
+Linux and macOS line in a terminal on the machine, or the Windows line in PowerShell run as administrator. The line
+fetches the install script from your gateway, which installs the reporter; the reporter offers the line's one-time code
+on the gateway's enroll path, and the daemon answers with a new reporter connection's id and key and the client token.
+The machine shows up in Connections a minute later. A code works once, for 30 minutes, and five wrong codes spend
+every waiting one. Making a code and each machine added are audited.
 
-By hand, on a machine the daemon cannot reach by SSH:
+**Install monitoring (over SSH).** Under Connections, SSH logins, choose Add SSH login and save the machine's address,
+user and password or key. Open the login's terminal and choose Install monitoring (the broadcast icon in the terminal's
+bar). Hestia installs the reporter over SSH and adds the machine.
+
+The reporter runs from boot, with nobody logged in: on Windows a scheduled task at startup as the installing user
+(S4U, no password kept); on Linux a system unit when installed as root, else a user unit with lingering turned on. The
+daemon starts the same way: on Windows a startup task after one admin prompt, on Linux a lingering user unit.
+
+By hand, on a machine the daemon cannot reach by SSH and without Add a machine:
 
 ```sh
 export HESTIA_REPORTER_KEY=<the connection's key>

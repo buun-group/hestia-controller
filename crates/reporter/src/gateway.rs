@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use hestia_link::socket::{Socket, dial};
-use hestia_proto::gateway::{GatewayReport, paths};
+use hestia_proto::gateway::{Control, EnrollHello, GatewayReport, paths};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::ReporterError;
@@ -18,6 +18,8 @@ pub const SHORTEST_INTERVAL: u64 = 60;
 /// The first wait before dialling again after a failure, and the longest.
 const BACKOFF_MIN: Duration = Duration::from_secs(5);
 const BACKOFF_MAX: Duration = Duration::from_secs(300);
+/// How long the daemon may take to answer a code.
+const ENROLL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// True when the settings send through a gateway rather than to the reporter port.
 #[must_use]
@@ -53,6 +55,60 @@ async fn report(socket: &mut Socket, settings: &Settings) -> Result<(), String> 
     let report = GatewayReport { id: settings.id.clone(), key: settings.key.trim().to_owned(), output, every: Some(interval(settings)) };
     let text = serde_json::to_string(&report).map_err(|error| error.to_string())?;
     socket.send(Message::Text(text.into())).await.map_err(|error| format!("the gateway closed: {error}"))
+}
+
+/// What enrolling gave the machine: its reporter connection's id and key, and the gateway's client token.
+pub struct Enrolment {
+    /// The connection's id.
+    pub id: String,
+    /// Its key.
+    pub key: String,
+    /// The gateway's client token.
+    pub token: String,
+}
+
+/// This machine's name, for its connection in Hestia.
+fn machine_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_default()
+}
+
+/// Offers the one-time `code` from Hestia's Add a machine to the gateway at `url`, and takes the connection the daemon
+/// makes for this machine.
+///
+/// # Errors
+/// When the gateway cannot be reached, the daemon is not connected to it, or the code is refused.
+pub fn enroll(url: &str, code: &str) -> Result<Enrolment, ReporterError> {
+    let hello = EnrollHello { code: code.trim().to_owned(), name: machine_name(), os: std::env::consts::OS.to_owned() };
+    runtime()?
+        .block_on(async {
+            let mut socket = dial(url, paths::ENROLL, "").await.map_err(|error| format!("could not reach the gateway at {url}: {error}"))?;
+            let text = serde_json::to_string(&hello).map_err(|error| error.to_string())?;
+            socket.send(Message::Text(text.into())).await.map_err(|error| format!("the gateway closed: {error}"))?;
+            let answer = tokio::time::timeout(ENROLL_TIMEOUT, async {
+                while let Some(message) = socket.next().await {
+                    if let Ok(Message::Text(text)) = message {
+                        return serde_json::from_str::<Control>(&text).ok();
+                    }
+                }
+                None
+            })
+            .await
+            .ok()
+            .flatten();
+            match answer {
+                Some(Control::Enrolled(done)) => Ok(Enrolment { id: done.id, key: done.key, token: done.token }),
+                Some(Control::Refuse { why, .. }) => Err(format!("Hestia refused the code: {why}")),
+                Some(Control::Offline) => Err("the daemon is not connected to the gateway. Start Hestia on its machine and try again.".to_owned()),
+                _ => Err("the gateway gave no answer. Check the line came from Hestia's Add a machine and try again.".to_owned()),
+            }
+        })
+        .map_err(ReporterError::Settings)
 }
 
 /// Sends one report and closes, for `install` and `once`.

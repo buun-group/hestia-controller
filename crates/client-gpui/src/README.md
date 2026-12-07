@@ -33,6 +33,7 @@ Code here follows:
 | `guide.rs` | The setup guide dialog's state: which device's guide is open and at which step |
 | `highlight.rs` | Colouring for the guides' commands: splits a line of shell, PowerShell or TOML into commands, flags, strings, variables, comments and operators; `theme/syntax.rs` colours them |
 | `gateway.rs` | Remote access through the Hestia Gateway: pairs this computer once, keeps the pairing owner-only beside the preferences, and runs the loopback proxy every API call and terminal goes through |
+| `gateway/enroll.rs` | Add a machine's state, and asking the daemon for a code and its install lines |
 | `gateway/settings.rs` | Settings, Remote access on the daemon's machine: reads the link, sets the gateway up or turns it off, makes pairing codes and unpairs |
 | `fleet.rs` | Compute agents: the settings section's state; lending machines, the limits, sending the Claude and git tokens once (the field is emptied after), stopping a run |
 | `drawer.rs` | The sidebar as a drawer: its dragged width (kept in `prefs.json`), the pin that keeps it open or folds it, and folding every device shut or open at once |

@@ -29,3 +29,5 @@ The Worker and the `Hub` Durable Object. The protocol they speak is in [the gate
 | `sockets.ts` | Reads a socket's attachment, measures text in UTF-8 and sends without throwing |
 | `auth.ts` | Reads the bearer token and compares it in constant time |
 | `env.ts` | The `Env` type: the `HUB` binding and the two secrets |
+| `install.ts` | Serves `/install.sh` and `/install.ps1`: the repository's install scripts, bundled at deploy, with the gateway's own address and the release from `?v=` written in front; no secret in them |
+| `text.d.ts` | Lets the scripts import as text, which the `Text` rule in `wrangler.toml` bundles |

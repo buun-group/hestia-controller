@@ -132,6 +132,8 @@ Paths, on the Worker:
 | `GET /v1/daemon`, WebSocket upgrade, `DAEMON_TOKEN` | The daemon's socket |
 | `GET /v1/app`, WebSocket upgrade, `CLIENT_TOKEN` | An app's socket |
 | `GET /v1/reporter`, WebSocket upgrade, `CLIENT_TOKEN` | A reporter's socket |
+| `GET /v1/enroll`, WebSocket upgrade, no token | A machine enrolling with a one-time code from Add a machine: one message, one answer, closed |
+| `GET /install.sh`, `GET /install.ps1`, optional `?v=<version>` | The repository's install scripts, bundled at deploy, with this gateway's address (and the release) in front. No secret |
 | Any path but `/healthz`, a secret not set | 503; the Worker's log names the secret to set |
 | Wrong or missing token | 401 |
 | One of the three paths, not an upgrade | 426 |
@@ -145,6 +147,8 @@ Every socket meets in one Durable Object, `Hub`, named `hub`. Each app gets a ch
 | Daemon | Binary `ch` then `P` | Sends `P` to the app on `ch`. No such app: sends the daemon `{"t":"close","ch":n}`. Under 4 bytes: ignored |
 | Daemon | `{"t":"kick","ch":n}` | Closes that app with 1008, "refused by the daemon" |
 | Reporter | `{"id","key","output","every"?}` | Sends the daemon `{"t":"report",...}`. No daemon: keeps it as that reporter's latest |
+| Enrolling machine | `{"code","name","os"}`, each at most 64 characters | Sends the daemon `{"t":"enroll","ch":n,...}` on a channel of its own. No daemon or not valid: sends `{"t":"offline"}` and closes. Only the first message counts |
+| Daemon | `{"t":"enrolled","ch":n,...}` or `{"t":"refuse","ch":n,"why"}` | Sends it to that enrolling machine, then closes it |
 | Gateway | `{"t":"open","ch":n}` to the daemon | When an app connects while the daemon is there, and for every app when the daemon connects |
 | Gateway | `{"t":"close","ch":n}` to the daemon | When an app's socket closes or fails |
 | Gateway | `{"t":"online"}` / `{"t":"offline"}` to apps | To every app when the daemon connects or leaves, and to each new app right away |

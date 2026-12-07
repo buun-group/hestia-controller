@@ -1,6 +1,6 @@
 # Remote access through the Hestia Gateway
 
-Use Hestia from another computer, and watch machines on other networks, with no port open on your own. You deploy a
+Watch machines on other networks, and optionally drive Hestia from another computer, with no port open on your own. You deploy a
 small relay, the Hestia Gateway, on your own free Cloudflare account. `controllerd` dials out to it and keeps listening
 on loopback only. The desktop app on another PC, and reporters on machines anywhere, reach the daemon through it.
 
@@ -25,9 +25,38 @@ and the steps the script runs.
 The daemon keeps its own key pair for the gateway sealed in `secrets.json` (`gateway:identity`), made the first time
 the gateway starts.
 
-## Pair a computer
+## Monitor a machine
 
-1. On the daemon's machine, open Settings, Remote access. Type your reveal code under Pair a computer and choose Make a
+This is the usual reason to set the gateway up. Nothing is installed by hand, and the Hestia app is not needed on the
+machine:
+
+1. In the app on the daemon's machine, open Connections. Under SSH logins, choose Add SSH login and save the machine's
+   address, user and password or key.
+2. Open the login's terminal, and choose Install monitoring (the broadcast icon in the terminal's bar).
+3. Hestia installs the small reporter over SSH and adds the machine to Connections. With the client token set, the
+   reporter sends through the gateway, so it keeps reporting from any network.
+
+By hand, on a machine the daemon cannot reach by SSH:
+
+```sh
+export HESTIA_REPORTER_KEY=<the connection's key>
+export HESTIA_GATEWAY_CLIENT_TOKEN=<CLIENT_TOKEN>
+hestia-reporter install --daemon wss://hestia-gateway.<you>.workers.dev --id <the connection's id>
+```
+
+On Windows, set `$env:HESTIA_DAEMON` to the gateway's address and `$env:HESTIA_GATEWAY_CLIENT_TOKEN` in place of
+`$env:HESTIA_FINGERPRINT`, then run the same install line as [docs/windows.md](windows.md).
+
+Through the gateway the reporter keeps one WebSocket open and sends at most once a minute, telling the daemon how often
+it sends, so the machine shows as silent only after three missed reports. While the daemon is away, the gateway keeps
+each machine's latest report and hands it over when the daemon reconnects.
+
+## Drive Hestia from another computer (optional)
+
+Only to sit at a different computer and use this Hestia from there. It is not needed for monitoring. That computer
+needs the Hestia app:
+
+1. On the daemon's machine, open Settings, Remote access. Type your reveal code under Drive Hestia from another computer and choose Make a
    code. The code works once, for 10 minutes, and five wrong tries spend it.
 2. On the other computer, open Hestia. Under "controllerd is not answering", choose Connect through a gateway, and
    enter the gateway address, the client token and the code. Case, spaces and dashes in the code do not matter.
@@ -43,24 +72,6 @@ computer.
 To stop, choose Forget this gateway in Settings, Remote access on that computer. To cut a computer off from the
 daemon's side, choose Unpair beside it in the list of paired computers; its sessions close at once, and it stops
 trying until it is paired again.
-
-## Reporters through the gateway
-
-With `client_token_env` set, a terminal's Install monitoring button installs the reporter to send through the gateway,
-so it works for a machine on any network. By hand:
-
-```sh
-export HESTIA_REPORTER_KEY=<the connection's key>
-export HESTIA_GATEWAY_CLIENT_TOKEN=<CLIENT_TOKEN>
-hestia-reporter install --daemon wss://hestia-gateway.<you>.workers.dev --id <the connection's id>
-```
-
-On Windows, set `$env:HESTIA_DAEMON` to the gateway's address and `$env:HESTIA_GATEWAY_CLIENT_TOKEN` in place of
-`$env:HESTIA_FINGERPRINT`, then run the same install line as [docs/windows.md](windows.md).
-
-Through the gateway the reporter keeps one WebSocket open and sends at most once a minute, telling the daemon how often
-it sends, so the machine shows as silent only after three missed reports. While the daemon is away, the gateway keeps
-each machine's latest report and hands it over when the daemon reconnects.
 
 ## What is protected, and how
 

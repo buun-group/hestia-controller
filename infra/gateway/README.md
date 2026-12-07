@@ -54,7 +54,7 @@ You need Node 22 and pnpm 10, and a free Cloudflare account. Nothing here needs 
    The daemon dials the gateway once with the daemon token before it keeps anything, seals both tokens in its
    `secrets.json`, and stays connected from then on, across restarts. Turn off forgets them.
 
-3. Pair a PC. In the same section, Pair a computer makes a one-time code with your reveal code. On the other PC, the
+3. Optional: drive Hestia from another PC. In the same section, Drive Hestia from another computer makes a one-time code with your reveal code. On the other PC, the
    app's Connect through a gateway form (under "controllerd is not answering") takes the gateway address, the client
    token and that code.
 

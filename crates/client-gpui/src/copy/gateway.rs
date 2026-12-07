@@ -4,8 +4,7 @@
 /// The settings section's name.
 pub const SECTION_REMOTE: &str = "Remote access";
 /// The section's lead.
-pub const REMOTE_LEAD: &str =
-    "Use Hestia from another computer, anywhere, through your own Hestia Gateway on Cloudflare. Nothing on this network opens a port.";
+pub const REMOTE_LEAD: &str = "Your own Hestia Gateway on Cloudflare lets machines on other networks send their readings here, and lets you drive this Hestia from another computer. Nothing on this network opens a port. To monitor a machine, open its terminal under Connections, SSH logins, and choose Install monitoring: nothing else to install.";
 /// The gateway link's state, when it is up.
 pub const GATEWAY_CONNECTED: &str = "Connected";
 /// The gateway link's state, when it is down.
@@ -36,9 +35,9 @@ pub const GATEWAY_FROM_CONFIG: &str = "Set in config.toml. Change it there and r
 /// Under a gateway with no client token.
 pub const GATEWAY_NO_REPORTERS: &str = "No client token, so monitoring installs report to this machine's port instead of the gateway.";
 /// The heading over pairing.
-pub const PAIR_DEVICE: &str = "Pair a computer";
+pub const PAIR_DEVICE: &str = "Drive Hestia from another computer (optional)";
 /// Pairing's lead.
-pub const PAIR_DEVICE_LEAD: &str = "Make a one-time code with your reveal code. It works once, for 10 minutes.";
+pub const PAIR_DEVICE_LEAD: &str = "Only to sit at a different computer and use this Hestia from there. Not for monitoring. That computer needs the Hestia app and this one-time code, made with your reveal code. It works once, for 10 minutes.";
 /// The button that makes a pairing code.
 pub const MAKE_PAIR_CODE: &str = "Make a code";
 /// The heading over a code just made.

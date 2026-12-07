@@ -17,6 +17,8 @@ use crate::workspace::{Actions, Workspace};
 
 /// The mark's size beside Running.
 const RUNNING_MARK: f32 = 18.0;
+/// The narrowest a column of cards gets before the two wrap onto their own lines.
+const COLUMN_MIN: f32 = 280.0;
 
 /// The detail pane for `id`. Draws nothing when the resource is gone from the snapshot.
 pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Context<Workspace>) -> impl IntoElement {
@@ -58,12 +60,12 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
                 .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
         );
 
-    let mut readings_card = card(theme).flex_1().min_w(px(280.0)).child(card_title(theme, Icon::Cpu, copy::READINGS));
+    let mut readings_card = card(theme).child(card_title(theme, Icon::Cpu, copy::READINGS));
     for metric in &readings {
         readings_card = readings_card.child(reading(theme, metric));
     }
 
-    let mut details = card(theme).flex_1().min_w(px(280.0)).child(card_title(theme, Icon::Code, copy::DETAILS));
+    let mut details = card(theme).flex_1().min_w(px(COLUMN_MIN)).child(card_title(theme, Icon::Code, copy::DETAILS));
     for (label, value) in &resource.properties {
         details = details.child(fact(theme, label, value, cx));
     }
@@ -78,9 +80,26 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
         .gap(px(20.0))
         .child(header)
         .children(crate::views::shells::for_resource(workspace, theme, resource, cx))
-        .child(div().flex().flex_wrap().gap(px(16.0)).when(!readings.is_empty(), |row| row.child(readings_card)).child(details))
+        // Readings and actions stack on the left, details on the right; each card is only as tall as what it holds.
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_start()
+                .gap(px(16.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(COLUMN_MIN))
+                        .flex()
+                        .flex_col()
+                        .gap(px(16.0))
+                        .when(!readings.is_empty(), |column| column.child(readings_card))
+                        .child(actions_card(workspace, theme, id, cx)),
+                )
+                .child(details),
+        )
         .children(crate::views::chart::render(workspace, theme, id, &readings, cx))
-        .child(actions_card(workspace, theme, id, cx))
         .into_any_element()
 }
 

@@ -27,6 +27,7 @@ Code here follows:
 | `alerts.rs` | Alerts the daemon opens after a poll and resolves when the problem ends; marking them seen |
 | `connections.rs` | Adapters the app can connect, connections, test, add, re-pin |
 | `credentials.rs` | Saved credentials: a name, a user and a key kept once and picked in the add form; requests carry the key, answers never |
+| `dashboards.rs` | Dashboards: the YAML schema (widgets, selectors), and the list, document and source bodies |
 | `manifest.rs` | Importing a YAML manifest: the plan or the applied steps, each with its outcome |
 | `quick.rs` | The terminal lock (the reveal code before any terminal opens) and quick commands, saved lines the terminal types in one click |
 | `shells.rs` | SSH logins (test, keep, made keys) and the terminal stream's framing |

@@ -101,6 +101,12 @@ CREATE TABLE IF NOT EXISTS alert (
     acknowledged INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS alert_open ON alert (resolved_at, subject);
+CREATE TABLE IF NOT EXISTS dashboard (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    source TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS notify_channel (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,

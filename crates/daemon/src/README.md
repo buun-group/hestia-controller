@@ -32,6 +32,9 @@ Code here follows:
 | `connections.rs` | The owner's routes for connections: test (learns the certificate), add (tested with the trusted one), re-pin, remove; restores them at startup |
 | `connections/rename.rs` | `PATCH /v1/connections/{id}`: renames a connection added in the app, keeping its id and history |
 | `credentials.rs` | The owner's routes for saved credentials (list, keep, forget): the row in `credential`, the key sealed as `credential:<id>`; `fill` gives a test or add that names one its user and key, so the key never travels to the window |
+| `dashboards.rs` | Dashboards: the owner's routes and the storage MCP's dashboard tools share; YAML kept as written, saves and removals audited |
+| `dashboards/check.rs` | Reading a dashboard's YAML and checking it: unknown fields and types refused, spans and ranges checked, each error saying what to fix |
+| `dashboards/tools.rs` | The MCP tools for dashboards: the guide, list, get, check and save (as the agent, audited) |
 | `saved.rs` | The `connection` table: devices added in the app, without keys |
 | `shells.rs` | The owner's routes for SSH logins: make a key pair (held in memory until kept), test (learns the host key), keep (tested with the trusted one), remove |
 | `hosts.rs` | The `shell` table: SSH logins without their secrets, which `secrets.json` keeps as `shell:<id>` |

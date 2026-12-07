@@ -105,6 +105,7 @@ pub fn catalogue() -> Value {
     ]);
     if let Some(tools) = tools.as_array_mut() {
         tools.extend(crate::fleet::tools::catalogue());
+        tools.extend(crate::dashboards::tools::catalogue());
     }
     tools
 }
@@ -120,6 +121,9 @@ pub fn exists(name: &str) -> bool {
 /// A sentence for the agent: what was wrong and what to try.
 pub async fn run(state: &AppState, agent: &Agent, name: &str, arguments: &Value) -> Result<Value, String> {
     if let Some(ran) = crate::fleet::tools::run(state, agent, name, arguments).await {
+        return ran;
+    }
+    if let Some(ran) = crate::dashboards::tools::run(state, agent, name, arguments).await {
         return ran;
     }
     match name {

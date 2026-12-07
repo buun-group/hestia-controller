@@ -11,6 +11,7 @@ mod channels;
 mod config;
 mod connections;
 mod credentials;
+mod dashboards;
 mod download;
 mod error;
 mod fleet;

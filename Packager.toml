@@ -46,11 +46,15 @@ minimum-system-version = "12.0"
 [nsis]
 installer-mode = "currentUser"
 # The daemon keeps running after the window closes, and Windows will not overwrite a running .exe: stop it first.
-# The window starts it again on its next launch. taskkill answers an error when it is not running, which is fine.
+# It runs as the "Hestia controllerd" scheduled task (crates/daemon/src/service.rs) in its own logon session, where
+# taskkill from the installer cannot reach it, so the task is ended first; taskkill then catches a daemon started
+# directly. The window starts it again on its next launch. Either answers an error when nothing runs, which is fine.
 preinstall-section = """
 Section StopDaemon
+  nsExec::Exec 'schtasks /End /TN "Hestia controllerd"'
+  Pop $0
   nsExec::Exec 'taskkill /F /T /IM controllerd.exe'
   Pop $0
-  Sleep 1000
+  Sleep 1500
 SectionEnd
 """

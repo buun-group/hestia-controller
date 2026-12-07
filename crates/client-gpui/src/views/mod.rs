@@ -8,6 +8,7 @@ mod chart;
 mod confirm;
 mod connections;
 mod credentials;
+mod dashboard;
 mod detail;
 mod devices;
 mod enroll;
@@ -208,6 +209,7 @@ impl Workspace {
             Selection::Credentials => credentials::page(self, theme, cx).into_any_element(),
             Selection::Alerts => alerts::render(self, theme, cx).into_any_element(),
             Selection::Jobs => jobs::render(self, theme, cx).into_any_element(),
+            Selection::Dashboards => dashboard::render(self, theme, cx).into_any_element(),
             Selection::Sessions => sessions::render(self, theme, cx).into_any_element(),
         }
     }

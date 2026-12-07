@@ -7,7 +7,7 @@ use gpui::{
     prelude::*, px, relative, size,
 };
 
-use crate::input::{Backspace, CONTEXT, Copy, Cut, Delete, End, HEIGHT, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight, TextInput};
+use crate::input::{Backspace, CONTEXT, Copy, Cut, Delete, End, Home, Left, Paste, Right, SelectAll, SelectLeft, SelectRight, TextInput};
 use crate::workspace::theme;
 
 /// The caret's width.
@@ -173,7 +173,7 @@ impl Render for TextInput {
             .w_full()
             .min_w_0()
             .overflow_hidden()
-            .h(px(HEIGHT))
+            .h(px(self.height))
             .px(px(10.0))
             .rounded(px(8.0))
             .border_1()

@@ -51,6 +51,8 @@ pub enum Selection {
     Alerts,
     /// Every resource doing work now, such as a busy CI runner.
     Jobs,
+    /// The owner's dashboards, written in YAML.
+    Dashboards,
     /// Interactive Claude sessions on lent machines, and agents working alone.
     Sessions,
     /// An open terminal, by its id.
@@ -115,6 +117,10 @@ pub struct Workspace {
     pub sessions: crate::sessions::Sessions,
     /// Remote access through the Hestia Gateway.
     pub gateway: crate::gateway::Gateway,
+    /// The sidebar name being edited, after a double click.
+    pub renaming: Option<crate::rename::Renaming>,
+    /// The Dashboards page.
+    pub dashboards: crate::dashboards::Dashboards,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
@@ -187,6 +193,8 @@ impl Workspace {
             fleet: crate::fleet::Fleet::default(),
             sessions: crate::sessions::Sessions::default(),
             gateway: crate::gateway::Gateway::default(),
+            renaming: None,
+            dashboards: crate::dashboards::Dashboards::default(),
             focus,
             _refresh: refresh,
             _activation: activation,
@@ -262,6 +270,7 @@ impl Workspace {
                 self.link = Link::Online;
                 self.check_updates_when_due(cx);
                 self.refresh_history_when_due(cx);
+                self.refresh_dashboard_history(cx);
             }
             Err(error) => {
                 if matches!(error, ClientError::Unauthorized) {

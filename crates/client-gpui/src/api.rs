@@ -6,6 +6,7 @@ mod alerts;
 mod channels;
 mod connections;
 mod credentials;
+mod dashboards;
 mod fleet;
 mod gateway;
 mod history;

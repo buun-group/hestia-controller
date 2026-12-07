@@ -139,6 +139,13 @@ pub struct TestResponse {
     pub sample: Vec<String>,
 }
 
+/// `PATCH /v1/connections/{id}`: renames a connection added in the app. Its id, and so its history, stay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenameRequest {
+    /// The new name, as the sidebar shows it.
+    pub label: String,
+}
+
 /// `POST /v1/connections/{id}/trust`: pins a new certificate after the device's was renewed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrustRequest {

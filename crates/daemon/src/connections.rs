@@ -1,4 +1,5 @@
-//! The owner's routes for connections: test one, add it, re-pin it after its certificate was renewed, and remove it.
+//! The owner's routes for connections: test one, add it, re-pin it after its certificate was renewed, and remove
+//! it; `rename.rs` renames one.
 //! A connection is always tested before it is kept, with the certificate the owner chose to trust, so a wrong key or
 //! a swapped device never reaches the poller. Its key goes to `secrets.rs`; no answer ever carries it.
 
@@ -26,6 +27,10 @@ const TEST_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_LABEL: usize = 60;
 /// Top-level names a test answers with.
 const SAMPLE: usize = 5;
+
+mod rename;
+
+pub use rename::rename;
 
 /// `GET /v1/adapters`.
 pub async fn adapters() -> Json<AdaptersResponse> {
@@ -164,27 +169,31 @@ pub fn restore(store: &Store, secrets: &Secrets, taken: &[String]) -> Result<Vec
             tracing::warn!(id = %info.id, "connection skipped: config.toml has a provider with the same id");
             continue;
         }
-        let Some(secret) = secrets.get(&info.id) else {
-            tracing::warn!(id = %info.id, "connection skipped: its key is missing from secrets.json; remove it and add it again");
-            continue;
-        };
-        let pin = info.fingerprint.clone().map_or(Pin::Learn, Pin::Exactly);
-        let url = info.url.clone().unwrap_or_default();
-        let device = Device {
-            id: &info.id,
-            adapter: &info.adapter,
-            label: &info.label,
-            url: &url,
-            account: info.account.as_deref(),
-            secret: &secret,
-            trust: Trust::new(pin),
-        };
-        match route(store, secrets, info.via.as_deref()).and_then(|through| registry::connect_through(device, through)) {
+        match rebuild(store, secrets, &info) {
             Ok(provider) => providers.push(provider),
             Err(error) => tracing::warn!(id = %info.id, %error, "connection skipped"),
         }
     }
     Ok(providers)
+}
+
+/// Builds the provider for a saved connection, with its kept key and pinned certificate.
+fn rebuild(store: &Store, secrets: &Secrets, info: &ConnectionInfo) -> Result<Arc<dyn Provider>, DaemonError> {
+    let secret = secrets
+        .get(&info.id)
+        .ok_or_else(|| DaemonError::Invalid(format!("the key for {} is missing from secrets.json; remove it and add it again.", info.id)))?;
+    let pin = info.fingerprint.clone().map_or(Pin::Learn, Pin::Exactly);
+    let url = info.url.clone().unwrap_or_default();
+    let device = Device {
+        id: &info.id,
+        adapter: &info.adapter,
+        label: &info.label,
+        url: &url,
+        account: info.account.as_deref(),
+        secret: &secret,
+        trust: Trust::new(pin),
+    };
+    route(store, secrets, info.via.as_deref()).and_then(|through| registry::connect_through(device, through))
 }
 
 async fn find_saved(state: &AppState, id: &str) -> Result<ConnectionInfo, ApiError> {

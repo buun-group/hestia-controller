@@ -6,6 +6,8 @@ use hestia_core::ProviderKind;
 mod brands;
 mod commands;
 mod credentials;
+mod dashboards;
+mod editor;
 mod fleet;
 mod gateway;
 mod guides;
@@ -15,11 +17,14 @@ mod notifications;
 mod reveal;
 mod sessions;
 mod settings;
+mod sidebar;
 mod terminal;
 
 pub use brands::*;
 pub use commands::*;
 pub use credentials::*;
+pub use dashboards::*;
+pub use editor::*;
 pub use fleet::*;
 pub use gateway::*;
 pub use guides::*;
@@ -29,6 +34,7 @@ pub use notifications::*;
 pub use reveal::*;
 pub use sessions::*;
 pub use settings::*;
+pub use sidebar::*;
 pub use terminal::*;
 
 /// The app's name.

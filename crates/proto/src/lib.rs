@@ -7,6 +7,7 @@ mod agents;
 mod alerts;
 mod connections;
 mod credentials;
+mod dashboards;
 mod fleet;
 pub mod gateway;
 mod history;
@@ -19,10 +20,14 @@ mod shells;
 pub use agents::{AgentInfo, AgentsResponse, Approval, ApprovalStatus, ApprovalsResponse, DecideRequest, NewAgentRequest, NewAgentResponse};
 pub use alerts::{AckRequest, Alert, AlertsResponse, Severity};
 pub use connections::{
-    AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, ReportRequest, ReporterEndpoint, TestResponse,
-    TrustRequest,
+    AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, RenameRequest, ReportRequest, ReporterEndpoint,
+    TestResponse, TrustRequest,
 };
 pub use credentials::{CredentialInfo, CredentialRequest, CredentialsResponse};
+pub use dashboards::{
+    AlertList, Chart, DEFAULT_COLUMNS, Dashboard, DashboardDoc, DashboardInfo, DashboardSource, DashboardsResponse, Gauge, HealthGrid, MAX_COLUMNS, MAX_NAME,
+    MAX_SOURCE, MAX_WIDGETS, Note, Reduce, Select, Stat, Table, Widget,
+};
 pub use fleet::{
     AgentRun, DeviceCode, EnvironmentRequest, FleetEnvironment, FleetKey, FleetKeyRequest, FleetResponse, FleetSettings, GithubAccount, GithubLink, RunStatus,
     SessionRequest, Worker,
@@ -72,7 +77,7 @@ pub mod routes {
     pub const CONNECTIONS: &str = "/v1/connections";
     /// `POST` [`super::ConnectionRequest`]: tries a connection without keeping it; answers [`super::TestResponse`].
     pub const CONNECTION_TEST: &str = "/v1/connections/test";
-    /// `DELETE`: removes a connection added in the app, with its key.
+    /// `DELETE`: removes a connection added in the app, with its key. `PATCH` [`super::RenameRequest`]: renames it.
     pub const CONNECTION: &str = "/v1/connections/{id}";
     /// `POST` [`super::TrustRequest`]: pins a renewed certificate; answers the [`super::ConnectionInfo`].
     pub const CONNECTION_TRUST: &str = "/v1/connections/{id}/trust";
@@ -135,6 +140,14 @@ pub mod routes {
     pub const UPDATES_DOWNLOAD: &str = "/v1/updates/download";
     /// POST: a resource's readings over time.
     pub const HISTORY: &str = "/v1/history";
+    /// GET: every dashboard, as [`super::DashboardsResponse`]. POST [`super::DashboardSource`]: makes one; answers the
+    /// [`super::DashboardDoc`].
+    pub const DASHBOARDS: &str = "/v1/dashboards";
+    /// POST [`super::DashboardSource`]: checks YAML without keeping it; answers the parsed [`super::Dashboard`], or
+    /// 400 with what to fix and where.
+    pub const DASHBOARD_CHECK: &str = "/v1/dashboards/check";
+    /// GET: one dashboard. PUT [`super::DashboardSource`]: replaces its YAML. DELETE: removes it.
+    pub const DASHBOARD: &str = "/v1/dashboards/{id}";
     /// `GET`: compute agents, as [`super::FleetResponse`]; `PUT` [`super::FleetSettings`] sets the limits.
     pub const FLEET: &str = "/v1/fleet";
     /// `PUT` [`super::FleetKeyRequest`]: keeps the Claude or git token for agents, or forgets it.

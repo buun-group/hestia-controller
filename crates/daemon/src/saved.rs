@@ -47,6 +47,15 @@ pub fn set_fingerprint(store: &Store, id: &str, fingerprint: &str) -> Result<(),
     Ok(())
 }
 
+/// Names connection `id` `label`.
+///
+/// # Errors
+/// When the write fails.
+pub fn set_label(store: &Store, id: &str, label: &str) -> Result<(), DaemonError> {
+    store.lock().execute("UPDATE connection SET label = ?2 WHERE id = ?1", params![id, label])?;
+    Ok(())
+}
+
 /// Forgets connection `id`; answers whether there was one.
 ///
 /// # Errors

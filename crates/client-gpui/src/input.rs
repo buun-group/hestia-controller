@@ -19,6 +19,8 @@ const CLIPBOARD_KEYS: [&str; 4] = if cfg!(target_os = "macos") { ["cmd-a", "cmd-
 pub const MASK: char = '\u{2022}';
 /// The field's height.
 pub(crate) const HEIGHT: f32 = 34.0;
+/// A compact field's height, to sit in a sidebar row.
+const COMPACT_HEIGHT: f32 = 24.0;
 
 /// Binds the field's keys, once at startup.
 pub fn bind_keys(cx: &mut App) {
@@ -52,6 +54,8 @@ pub struct TextInput {
     pub(crate) selecting: bool,
     /// How far the text is scrolled left so the caret stays in view in a long value.
     pub(crate) scroll: Pixels,
+    /// The field's height: [`HEIGHT`], or less for a compact one.
+    pub(crate) height: f32,
 }
 
 impl TextInput {
@@ -69,6 +73,7 @@ impl TextInput {
             last_bounds: None,
             selecting: false,
             scroll: Pixels::ZERO,
+            height: HEIGHT,
         }
     }
 
@@ -83,6 +88,19 @@ impl TextInput {
         text.clone_into(&mut self.content);
         self.selected = self.content.len()..self.content.len();
         self
+    }
+
+    /// A shorter field, to edit a name in place in a sidebar row.
+    #[must_use]
+    pub fn compact(mut self) -> Self {
+        self.height = COMPACT_HEIGHT;
+        self
+    }
+
+    /// Selects everything, so typing replaces it.
+    pub fn select_all(&mut self, cx: &mut Context<Self>) {
+        self.selected = 0..self.content.len();
+        cx.notify();
     }
 
     /// Replaces what the field holds, such as with a choice from a list beside it.

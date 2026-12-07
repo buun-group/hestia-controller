@@ -226,10 +226,11 @@ fn register(exe: &Path) -> Result<(), DaemonError> {
 #[cfg(target_os = "windows")]
 fn unregister() -> Result<(), DaemonError> {
     let _ = run("schtasks", &["/End", "/TN", TASK]);
-    let _ = run("schtasks", &["/Delete", "/F", "/TN", TASK]);
+    let task = run("schtasks", &["/Delete", "/F", "/TN", TASK]);
     let _ = run("taskkill", &["/IM", "controllerd.exe", "/F"]);
-    let _ = run("reg", &["delete", RUN_KEY, "/v", RUN_VALUE, "/f"]);
-    Ok(())
+    let key = run("reg", &["delete", RUN_KEY, "/v", RUN_VALUE, "/f"]);
+    // Installed one way or the other: only when neither was there is there nothing to undo.
+    if task.is_ok() { Ok(()) } else { key }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]

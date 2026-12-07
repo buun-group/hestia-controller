@@ -20,7 +20,8 @@ pub fn parse(source: &str) -> Result<Dashboard, DaemonError> {
     if source.len() > MAX_SOURCE {
         return Err(invalid(&format!("the dashboard is {} bytes; the most is {MAX_SOURCE}.", source.len())));
     }
-    let dashboard: Dashboard = serde_saphyr::from_str(source).map_err(|error| invalid(&format!("the dashboard could not be read: {error}.")))?;
+    let dashboard: Dashboard =
+        serde_saphyr::from_str(source).map_err(|error| invalid(&format!("the dashboard could not be read: {}", error.to_string().trim_end())))?;
     let name = dashboard.name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         return Err(invalid(&format!("give the dashboard a name of 1 to {MAX_NAME} characters.")));

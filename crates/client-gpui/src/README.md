@@ -57,6 +57,8 @@ Code here follows:
 | `agents.rs` | AI agents and approvals: polled beside the snapshot; connect, copy setup, revoke (two presses), approve or deny; the setup snippets |
 | `connections.rs` | Connections and the add form: test, trust the certificate, add, remove (two presses), trust a renewed certificate (two presses). The key field is emptied once the daemon has it |
 | `credentials.rs` | Saved credentials: the page, the list, the form that keeps one (the key goes once, then the field empties), and the add form's choice of one, which fills the account and sends only the credential's id |
+| `dashboards.rs` | The Dashboards page's state: the list, the open dashboard, making one, editing it in the person's editor (saved on each change), removing it, and chart history |
+| `dashboards/eval.rs` | What a dashboard's widgets show, from the snapshot: the resources a selector picks, stats, gauges, table cells. Pure, tested |
 | `import.rs` | Importing a manifest: choose a file (or type its path where there is no file picker), the daemon's plan, apply with a second press for changes |
 | `input.rs` | A one-line text field on GPUI's input handler: typing, IME, selection, clipboard; masked fields show dots and refuse copy |
 | `line.rs` | The text field's painted line (text, selection, caret) and its box |

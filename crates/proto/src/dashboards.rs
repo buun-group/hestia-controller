@@ -276,9 +276,14 @@ pub struct DashboardDoc {
     pub dashboard: Dashboard,
 }
 
-/// The body that makes, changes or checks a dashboard.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The body that makes, changes or checks a dashboard: the YAML, as an agent or a paste gives it, or the dashboard
+/// itself, as the app's editor builds it, which the daemon writes out as YAML.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DashboardSource {
-    /// The YAML.
+    /// The YAML. Ignored when `dashboard` is given.
+    #[serde(default)]
     pub source: String,
+    /// The dashboard, built in the app's editor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dashboard: Option<Dashboard>,
 }

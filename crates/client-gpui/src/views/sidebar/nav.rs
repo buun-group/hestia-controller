@@ -1,6 +1,6 @@
-//! The sidebar's pages, in categories under headings with icons: Monitoring (alerts, active jobs), Automation (AI
-//! agents, sessions), Setup (connections, credentials), then the open terminals. Collapsed to the rail, a heading is a
-//! thin rule and each row its icon.
+//! The sidebar's pages, in categories under headings with icons: Monitoring (dashboards, alerts, active jobs),
+//! Automation (AI agents, sessions), Setup (connections, credentials), then the open terminals. Collapsed to the rail,
+//! a heading is a thin rule and each row its icon.
 
 use gpui::{Context, Div, FontWeight, ParentElement, SharedString, Stateful, Styled, div, prelude::*, px};
 
@@ -64,6 +64,10 @@ pub fn pages(workspace: &Workspace, theme: &Theme, rail: bool, list: Stateful<Di
             .on_click(cx.listener(|this, _, _, cx| this.select_overview(cx))),
     )
     .child(heading(theme, rail, Icon::Bell, copy::NAV_MONITORING))
+    .child(
+        page(theme, rail, "dashboards", (Icon::Dashboard, copy::DASHBOARDS), at(Selection::Dashboards), None)
+            .on_click(cx.listener(|this, _, _, cx| this.select_dashboards(cx))),
+    )
     .child(
         page(theme, rail, "alerts", (Icon::Warning, copy::ALERTS), at(Selection::Alerts), Some((workspace.unseen_alerts(), alarm)))
             .on_click(cx.listener(|this, _, _, cx| this.select_alerts(cx))),

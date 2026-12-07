@@ -1,6 +1,7 @@
 //! The window's own state, apart from the lab: the sidebar (open, collapsed to its rail, peeking out), the settings
-//! dialog and its section, the theme, the update channel and the update dismissed, reduced motion, and the groups folded shut. The person's choices are kept in `prefs.json` in the platform's
-//! config folder, so the window opens the way they left it.
+//! dialog and its section, the theme, the update channel and the update dismissed, reduced motion, the groups folded
+//! shut and the rows hidden. The person's choices are kept in `prefs.json` in the platform's config folder, so the
+//! window opens the way they left it.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -39,6 +40,8 @@ pub struct Prefs {
     pub quiet_desktop: bool,
     /// The open sidebar's width in pixels, when the person dragged it; none for the default.
     pub sidebar_width: Option<u16>,
+    /// Resources hidden from the sidebar, with everything under them, by id.
+    pub hidden: BTreeSet<String>,
 }
 
 /// The settings dialog's sections, in the order its side list shows them.
@@ -79,6 +82,8 @@ pub struct Chrome {
     pub active: bool,
     /// While the sidebar's edge is dragged: where the pointer and the width were when the drag began.
     pub resizing: Option<(f32, f32)>,
+    /// The provider whose sidebar rows show every resource with an eye to hide or show it, after its cog was pressed.
+    pub choosing: Option<String>,
 }
 
 impl Chrome {
@@ -179,6 +184,25 @@ impl Workspace {
         self.save_prefs(cx);
     }
 
+    /// Hides a resource, and what sits under it, from the sidebar, or shows it again.
+    pub fn toggle_hidden(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.chrome.prefs.hidden.remove(id) {
+            self.chrome.prefs.hidden.insert(id.to_owned());
+        }
+        self.save_prefs(cx);
+    }
+
+    /// True when a resource is hidden from the sidebar.
+    pub fn is_hidden(&self, id: &str) -> bool {
+        self.chrome.prefs.hidden.contains(id)
+    }
+
+    /// Shows provider `id`'s rows with an eye each to choose what the sidebar shows, or ends that.
+    pub fn toggle_choosing(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.chrome.choosing = if self.chrome.choosing.as_deref() == Some(id) { None } else { Some(id.to_owned()) };
+        cx.notify();
+    }
+
     /// True when a provider or resource is folded shut.
     pub fn is_folded(&self, id: &str) -> bool {
         self.chrome.prefs.folded.contains(id)
@@ -246,6 +270,7 @@ mod tests {
             dismissed_update: Some("0.3.0".to_owned()),
             quiet_desktop: true,
             sidebar_width: Some(300),
+            hidden: BTreeSet::from(["desk:disk/mnt/d".to_owned()]),
         };
         let read: Prefs = serde_json::from_slice(&serde_json::to_vec(&prefs)?)?;
         assert_eq!(read, prefs);

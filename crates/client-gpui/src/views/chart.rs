@@ -59,7 +59,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, readings: &
             continue;
         }
         drawn += 1;
-        grid = grid.child(chart(theme, metric, series, history.hours));
+        grid = grid.child(chart(theme, SharedString::from(format!("chart-{}", metric.key.0)), metric_label(theme, metric), metric, series, history.hours));
     }
     let waiting = drawn == 0 && (history.loading || !mine);
     body = if waiting {
@@ -105,14 +105,18 @@ fn ranges(chosen: u64, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoE
     }))
 }
 
-/// One reading's chart: its name and value, the area, and its low and high under it.
-fn chart(theme: &Theme, metric: &Metric, series: &Series, hours: u64) -> impl IntoElement {
+/// One reading's chart under `label` (its element id `id`): its value, the area, and its low and high under it. The
+/// dashboards' chart widget draws one for each resource.
+pub fn chart(theme: &Theme, id: SharedString, label: impl IntoElement, metric: &Metric, series: &Series, hours: u64) -> impl IntoElement {
     let values = series.samples.iter().map(|(_, value)| *value);
     let low = values.clone().fold(f64::INFINITY, f64::min);
     let high = values.fold(f64::NEG_INFINITY, f64::max);
     let (floor, ceiling) = scale(low, high, metric.unit, metric.max);
     let now = now_ms();
-    let start = now.saturating_sub(hours * HOUR_MS);
+    // A history shorter than the range (a machine added an hour ago, on the 24h view) starts at its first sample, so
+    // the line fills the chart instead of hugging its right edge.
+    let first = series.samples.first().map_or(0, |(at, _)| *at);
+    let start = now.saturating_sub(hours * HOUR_MS).max(first.min(now.saturating_sub(1)));
     let samples = series.samples.clone();
     let unit = metric.unit;
     let (line, wash, guide, plate, plate_text) = (theme.chart_line(), theme.chart_wash(), theme.chart_grid(), theme.action_primary, theme.action_primary_text);
@@ -148,23 +152,8 @@ fn chart(theme: &Theme, metric: &Metric, series: &Series, hours: u64) -> impl In
         .gap(px(8.0))
         .flex_1()
         .min_w(px(CHART_MIN_WIDTH))
-        .child(
-            div()
-                .flex()
-                .justify_between()
-                .text_sm()
-                .child(metric_label(theme, metric))
-                .child(mono(format::metric(metric.value, metric.unit)).text_color(theme.text_primary)),
-        )
-        .child(
-            div()
-                .id(SharedString::from(format!("chart-{}", metric.key.0)))
-                .h(px(HEIGHT))
-                .w_full()
-                .on_mouse_move(|_, window, _| window.refresh())
-                .on_hover(|_, window, _| window.refresh())
-                .child(area),
-        )
+        .child(div().flex().justify_between().text_sm().child(label).child(mono(format::metric(metric.value, metric.unit)).text_color(theme.text_primary)))
+        .child(div().id(id).h(px(HEIGHT)).w_full().on_mouse_move(|_, window, _| window.refresh()).on_hover(|_, window, _| window.refresh()).child(area))
         .child(
             div()
                 .flex()

@@ -105,4 +105,13 @@ mod tests {
             assert!(parse(block).is_ok(), "{block}: {:?}", parse(block).err());
         }
     }
+
+    #[test]
+    fn the_apps_starter_dashboard_passes_the_check() {
+        // The window's New dashboard sends this text; read it from the client's copy so the two never drift.
+        let copy = include_str!("../../../client-gpui/src/copy/dashboards.rs");
+        let starter = copy.split("DASHBOARD_STARTER: &str = \"").nth(1).and_then(|rest| rest.split("\";").next()).unwrap_or_default();
+        assert!(starter.contains("widgets:"), "the starter was not found in the client's copy");
+        assert!(parse(starter).is_ok(), "{:?}", parse(starter).err());
+    }
 }

@@ -6,14 +6,15 @@ alerts. A dashboard holds no data and no secret, only where to look, so an AI ag
 
 ## Make one
 
-- **In the app:** open Dashboards and choose New dashboard. Hestia writes a starting dashboard from your machines and
-  opens its YAML in your editor. Save the file and the page updates. Choose Edit to change it again, or paste YAML
-  with New from clipboard.
+- **In the app:** open Dashboards and choose New dashboard. Hestia starts one from your machines and opens it on the
+  canvas. Choose a widget to change its type, title, width, what it picks and its reading in the panel beside it,
+  use the tools under it to move, resize or remove it, and add widgets from the slot at the end. Each change is saved
+  as you go; Hestia writes the YAML. Choose Edit to change it again, or paste YAML with New from clipboard.
 - **With an agent:** connect it over MCP ([agents.md](agents.md)). It reads `dashboard_guide` (this page), checks its
   YAML with `check_dashboard`, and saves it with `save_dashboard`. A save shows in the app at once and is audited
   under the agent's name. Removing a dashboard is left to you, in the app.
 - **Over the API:** `POST /v1/dashboards` with `{"source": "<yaml>"}` makes one. `PUT /v1/dashboards/{id}` replaces
-  it. `POST /v1/dashboards/check` checks YAML without keeping it.
+  it. Either takes `{"dashboard": {...}}` instead, the dashboard as JSON, and the daemon writes its YAML. `POST /v1/dashboards/check` checks YAML without keeping it.
 
 The daemon checks every save. An unknown field or widget type is refused, so a typo is caught; the error says which
 widget and what to fix, and the parser's errors give the line.

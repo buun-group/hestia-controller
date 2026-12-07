@@ -25,6 +25,24 @@ pub enum Icon {
     Share,
     /// Settings.
     Settings,
+    /// Dashboards.
+    Dashboard,
+    /// Earlier, as a move.
+    CaretLeft,
+    /// Later, as a move.
+    CaretRight,
+    /// A dashboard's number widget.
+    Stat,
+    /// A dashboard's gauge widget.
+    Gauge,
+    /// A dashboard's chart widget.
+    LineChart,
+    /// A dashboard's table widget.
+    Table,
+    /// A dashboard's health widget.
+    HealthGrid,
+    /// A dashboard's text widget.
+    Words,
     /// A gateway.
     Gateway,
     /// A disk.
@@ -169,6 +187,15 @@ impl Icon {
             Self::Device => "icons/device-mobile.svg",
             Self::Share => "icons/folder-simple.svg",
             Self::Settings => "icons/gear-six.svg",
+            Self::Dashboard => "icons/squares-four.svg",
+            Self::CaretLeft => "icons/caret-left.svg",
+            Self::CaretRight => "icons/caret-right.svg",
+            Self::Stat => "icons/hash.svg",
+            Self::Gauge => "icons/gauge.svg",
+            Self::LineChart => "icons/chart-line.svg",
+            Self::Table => "icons/table.svg",
+            Self::HealthGrid => "icons/circles-four.svg",
+            Self::Words => "icons/text-t.svg",
             Self::Gateway => "icons/globe-simple.svg",
             Self::Disk => "icons/hard-drive.svg",
             Self::Nas => "icons/hard-drives.svg",

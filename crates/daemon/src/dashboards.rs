@@ -16,6 +16,7 @@ use crate::{connections, poller};
 
 mod check;
 pub mod tools;
+mod yaml;
 
 pub use check::parse;
 
@@ -35,14 +36,22 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<DashboardsRespon
     Ok(Json(DashboardsResponse { dashboards: blocking(move || infos(&store)).await? }))
 }
 
-/// `POST /v1/dashboards`: makes a dashboard from YAML.
+/// `POST /v1/dashboards`: makes a dashboard from YAML, or from the dashboard the app built.
 pub async fn create(State(state): State<AppState>, Json(body): Json<DashboardSource>) -> Result<Json<DashboardDoc>, ApiError> {
-    Ok(Json(save(&state, None, body.source, OWNER).await?))
+    Ok(Json(save(&state, None, yaml_of(body)?, OWNER).await?))
 }
 
 /// `POST /v1/dashboards/check`: the parsed dashboard, or what to fix; nothing is kept.
 pub async fn check(Json(body): Json<DashboardSource>) -> Result<Json<Dashboard>, ApiError> {
-    Ok(Json(parse(&body.source).map_err(refused)?))
+    Ok(Json(parse(&yaml_of(body)?).map_err(refused)?))
+}
+
+/// The YAML a body carries: its own, or the dashboard the app built, written out.
+fn yaml_of(body: DashboardSource) -> Result<String, ApiError> {
+    match body.dashboard {
+        Some(dashboard) => yaml::write(&dashboard).map_err(refused),
+        None => Ok(body.source),
+    }
 }
 
 /// `GET /v1/dashboards/{id}`.
@@ -53,7 +62,7 @@ pub async fn get(State(state): State<AppState>, Path(id): Path<String>) -> Resul
 /// `PUT /v1/dashboards/{id}`: replaces a dashboard's YAML.
 pub async fn put(State(state): State<AppState>, Path(id): Path<String>, Json(body): Json<DashboardSource>) -> Result<Json<DashboardDoc>, ApiError> {
     find(&state, &id).await?;
-    Ok(Json(save(&state, Some(id), body.source, OWNER).await?))
+    Ok(Json(save(&state, Some(id), yaml_of(body)?, OWNER).await?))
 }
 
 /// `DELETE /v1/dashboards/{id}`.

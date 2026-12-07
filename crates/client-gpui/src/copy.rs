@@ -6,6 +6,8 @@ use hestia_core::ProviderKind;
 mod brands;
 mod commands;
 mod credentials;
+mod dashboards;
+mod editor;
 mod fleet;
 mod gateway;
 mod guides;
@@ -15,11 +17,14 @@ mod notifications;
 mod reveal;
 mod sessions;
 mod settings;
+mod sidebar;
 mod terminal;
 
 pub use brands::*;
 pub use commands::*;
 pub use credentials::*;
+pub use dashboards::*;
+pub use editor::*;
 pub use fleet::*;
 pub use gateway::*;
 pub use guides::*;
@@ -29,6 +34,7 @@ pub use notifications::*;
 pub use reveal::*;
 pub use sessions::*;
 pub use settings::*;
+pub use sidebar::*;
 pub use terminal::*;
 
 /// The app's name.
@@ -128,12 +134,6 @@ pub const FOLD_ALL: &str = "Fold all";
 pub const UNFOLD_ALL: &str = "Unfold all";
 /// The sidebar's edge.
 pub const RESIZE_SIDEBAR: &str = "Drag to resize. Double click to reset.";
-/// A sidebar connection's name, on hover.
-pub const RENAME_HINT: &str = "Double click to rename";
-/// The rename field, when emptied.
-pub const RENAME_PLACEHOLDER: &str = "Name";
-/// The toast when the daemon refuses a new name.
-pub const RENAME_FAILED: &str = "Could not rename it";
 /// Window controls.
 pub const MINIMISE: &str = "Minimise";
 /// Window controls.

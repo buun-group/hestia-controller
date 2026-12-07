@@ -273,12 +273,12 @@ mod tests {
     fn every_tool_has_a_name_a_description_and_an_object_schema() {
         let tools = catalogue();
         let tools = tools.as_array().map(Vec::as_slice).unwrap_or_default();
-        assert_eq!(tools.len(), 15);
+        assert_eq!(tools.len(), 20);
         for tool in tools {
             assert!(tool["name"].is_string() && tool["description"].is_string(), "{tool}");
             assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
         }
-        assert!(exists("run_action") && exists("spawn_agent") && exists("wait_agent"));
+        assert!(exists("run_action") && exists("spawn_agent") && exists("wait_agent") && exists("save_dashboard"));
         assert!(!exists("rm_rf"));
     }
 }

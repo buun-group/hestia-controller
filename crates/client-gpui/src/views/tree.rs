@@ -19,8 +19,9 @@ pub struct Row<'a> {
 type Children<'a> = HashMap<Option<&'a ResourceId>, Vec<&'a Resource>>;
 
 /// The resources depth first. Siblings keep the order the provider sent. A resource whose parent is missing is shown
-/// at the top level rather than dropped. `folded` says which resources hide their children.
-pub fn rows<'a>(resources: &'a [Resource], folded: impl Fn(&ResourceId) -> bool) -> Vec<Row<'a>> {
+/// at the top level rather than dropped. `folded` says which resources hide their children; `hidden` which are left
+/// out, with everything under them.
+pub fn rows<'a>(resources: &'a [Resource], folded: impl Fn(&ResourceId) -> bool, hidden: impl Fn(&ResourceId) -> bool) -> Vec<Row<'a>> {
     let known: HashSet<&ResourceId> = resources.iter().map(|resource| &resource.id).collect();
     let mut children: Children<'a> = HashMap::new();
     for resource in resources {
@@ -30,6 +31,9 @@ pub fn rows<'a>(resources: &'a [Resource], folded: impl Fn(&ResourceId) -> bool)
     let mut ordered = Vec::with_capacity(resources.len());
     let mut stack: Vec<(&Resource, u16)> = children.get(&None).into_iter().flatten().rev().map(|resource| (*resource, 0)).collect();
     while let Some((resource, depth)) = stack.pop() {
+        if hidden(&resource.id) {
+            continue;
+        }
         let kids = children.get(&Some(&resource.id));
         ordered.push(Row { resource, depth, has_children: kids.is_some() });
         if let Some(kids) = kids
@@ -82,8 +86,17 @@ mod tests {
     #[test]
     fn children_follow_their_own_parent() {
         let lab = lab();
-        let order = names(&rows(&lab, |_| false));
+        let order = names(&rows(&lab, |_| false, |_| false));
         let want = [("gw", 0, true), ("switch", 1, true), ("port", 2, false), ("lan", 1, false)];
+        assert_eq!(order, want.map(|(name, depth, kids)| (name.to_owned(), depth, kids)));
+    }
+
+    #[test]
+    fn a_hidden_resource_takes_its_children_with_it() {
+        let lab = lab();
+        let switch = ResourceId::new("p", "switch");
+        let order = names(&rows(&lab, |_| false, |id| id == &switch));
+        let want = [("gw", 0, true), ("lan", 1, false)];
         assert_eq!(order, want.map(|(name, depth, kids)| (name.to_owned(), depth, kids)));
     }
 
@@ -100,7 +113,7 @@ mod tests {
     fn a_folded_resource_hides_its_children() {
         let lab = lab();
         let switch = ResourceId::new("p", "switch");
-        let order = names(&rows(&lab, |id| id == &switch));
+        let order = names(&rows(&lab, |id| id == &switch, |_| false));
         let want = [("gw", 0, true), ("switch", 1, true), ("lan", 1, false)];
         assert_eq!(order, want.map(|(name, depth, kids)| (name.to_owned(), depth, kids)));
     }

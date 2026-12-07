@@ -16,6 +16,7 @@ mod chrome;
 mod connections;
 mod copy;
 mod credentials;
+mod dashboards;
 mod drawer;
 mod fleet;
 mod format;

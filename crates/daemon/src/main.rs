@@ -10,18 +10,23 @@ mod approvals;
 mod channels;
 mod config;
 mod connections;
+mod credentials;
 mod download;
 mod error;
 mod fleet;
+mod gateway;
 mod history;
 mod hosts;
 mod icons;
 mod import;
+mod linked;
 mod manifest;
 mod mcp;
+mod monitor;
 mod notify;
 mod paths;
 mod poller;
+mod quick;
 mod registry;
 mod reporters;
 mod reveal;
@@ -137,7 +142,7 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
     let mcp_endpoint = format!("http://{}{}", config.api.bind, hestia_proto::routes::MCP);
     let count = registry.current().len();
     let reporter = match &config.reporters {
-        Some(reporters) => Some(std::sync::Arc::new(reporters::start(reporters.bind, store.clone(), secrets.clone()).await?)),
+        Some(reporters) => Some(std::sync::Arc::new(reporters::start(reporters.bind, reporters.address.clone(), store.clone(), secrets.clone()).await?)),
         None => None,
     };
     let state = api::AppState {
@@ -154,7 +159,9 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
         reveal: reveal::Guard::default(),
         github: fleet::github::Github::new(config.github.client_id.clone()),
         reporter,
+        gateway: gateway::Gateway::default(),
     };
+    gateway::boot(&state, config.gateway.as_ref());
     tokio::spawn(fleet::watch::follow(state.clone()));
     let listener = tokio::net::TcpListener::bind(config.api.bind).await.map_err(|source| DaemonError::Listen { addr: config.api.bind, source })?;
     tracing::info!(addr = %config.api.bind, providers = count, "controllerd listening");

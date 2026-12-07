@@ -6,7 +6,9 @@ Parts of `copy.rs`, split out to keep each file short. Every word the client wri
 
 | Path | Purpose |
 |---|---|
+| `gateway.rs` | Remote access through the Hestia Gateway: the settings section, pairing a computer, the connect form on another one |
 | `fleet.rs` | The Compute agents section: keys, machines, limits, runs |
+| `credentials.rs` | Saved credentials: their card and the add form's picker |
 | `guides.rs` | The setup guides, per adapter: steps with plain words and the commands to copy (Windows, Linux, Kubernetes, Proxmox, UniFi, reporter) |
 | `brands.rs` | The icon picker: brand names as their owners write them, the glyphs' names |
 | `kinds.rs` | The words for each kind of thing: providers, resources, health, steps, agents, approvals, themes |
@@ -15,4 +17,5 @@ Parts of `copy.rs`, split out to keep each file short. Every word the client wri
 | `notifications.rs` | Desktop notifications and channels: the settings section, the form, how to get each URL |
 | `reveal.rs` | The reveal code: its settings section, the eye's prompt, the secret it shows |
 | `settings.rs` | The settings dialog's sections, and updates: the status, the channel, the pop-up and its toasts |
+| `commands.rs` | The built-in quick commands, by tab: Docker, Kubernetes, GitHub runners, WSL, Linux and Windows (PowerShell) |
 | `terminal.rs` | The words for SSH logins, their form and open terminals |

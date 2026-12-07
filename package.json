@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "node tools/kill-ports.mjs && node tools/preflight.mjs && concurrently --restart-tries 3 --restart-after 2000 --names daemon,client --prefix-colors yellow,cyan \"pnpm dev:daemon\" \"pnpm dev:client\"",
+    "dev:watch": "node tools/kill-ports.mjs && node tools/preflight.mjs && concurrently --names daemon,client --prefix-colors yellow,cyan \"node tools/watch.mjs hestia-daemon controllerd --config config.dev.toml\" \"node tools/watch.mjs hestia-client-gpui hestia\"",
     "dev:daemon": "node tools/with-rustup.mjs cargo run -p hestia-daemon --bin controllerd -- --config config.dev.toml",
     "dev:client": "node tools/with-rustup.mjs cargo run -p hestia-client-gpui --bin hestia",
     "demo": "node tools/kill-ports.mjs && node tools/preflight.mjs && concurrently --restart-tries 3 --restart-after 2000 --names daemon,client --prefix-colors yellow,cyan \"pnpm demo:daemon\" \"pnpm dev:client\"",
@@ -18,6 +19,7 @@
     "lint": "node tools/with-rustup.mjs cargo clippy --workspace --all-targets -- -D warnings",
     "test": "node --test tools/*.test.mjs && node tools/with-rustup.mjs cargo test --workspace",
     "brand": "node tools/brand/build.mjs",
+    "gateway:setup": "pnpm --dir infra/gateway install && pnpm --dir infra/gateway run setup",
     "check": "node tools/with-rustup.mjs cargo fmt --all --check && pnpm lint && pnpm test"
   },
   "devDependencies": {

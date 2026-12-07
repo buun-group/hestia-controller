@@ -21,12 +21,16 @@ use crate::poller::Shared;
 use crate::registry::Registry;
 use crate::run::{self, RunError};
 use crate::store::Store;
-use crate::{admin, connections, icons, import, mcp, reveal, shells, terminal, token};
+use crate::{admin, connections, credentials, icons, import, mcp, reveal, shells, terminal, token};
 
 /// The actor recorded when a client does not name itself.
 const UNKNOWN_ACTOR: &str = "unknown";
 /// The audit entries answered when a request does not say.
 const DEFAULT_AUDIT_LIMIT: u32 = 50;
+/// The longest a refresh waits for its poll: past a Windows machine's patience, under the window's own minute.
+const REFRESH_WAIT: std::time::Duration = std::time::Duration::from_secs(55);
+/// How often a refresh looks for its poll.
+const REFRESH_CHECK: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// What every handler can reach.
 #[derive(Clone)]
@@ -57,12 +61,15 @@ pub struct AppState {
     pub github: crate::fleet::github::Github,
     /// The reporter port, when the daemon listens for reporters.
     pub reporter: crate::reporters::Shared,
+    /// The gateway link's state and pairing code.
+    pub gateway: crate::gateway::Gateway,
 }
 
 /// The whole API.
 pub fn router(state: AppState) -> Router {
     let owner = Router::new()
         .route(routes::SNAPSHOT, get(snapshot))
+        .route(routes::REFRESH, post(refresh))
         .route(routes::ACTIONS, get(actions))
         .route(routes::EXECUTE, post(execute))
         .route(routes::AUDIT, get(audit))
@@ -80,7 +87,16 @@ pub fn router(state: AppState) -> Router {
         .route(routes::SHELL_TEST, post(shells::test))
         .route(routes::SHELL_KEYS, post(shells::new_key))
         .route(routes::SHELL, delete(shells::remove))
+        .route(routes::CREDENTIALS, get(credentials::list).post(credentials::add))
+        .route(routes::CREDENTIAL, delete(credentials::remove))
         .route(routes::TERMINAL, get(terminal::open))
+        .route(routes::SHELL_MONITOR, post(crate::monitor::install))
+        .route(routes::GATEWAY, get(crate::gateway::status).put(crate::gateway::set_up).delete(crate::gateway::turn_off))
+        .route(routes::GATEWAY_PAIR, post(crate::gateway::pair))
+        .route(routes::GATEWAY_DEVICE, delete(crate::gateway::unpair))
+        .route(routes::TERMINAL_LOCK, get(crate::quick::lock_status).put(crate::quick::set_lock))
+        .route(routes::QUICK, get(crate::quick::list).post(crate::quick::add))
+        .route(routes::QUICK_ONE, delete(crate::quick::remove))
         .route(routes::ICONS, put(icons::put))
         .route(routes::REVEAL, get(reveal::status).put(reveal::set_code))
         .route(routes::REVEAL_SECRET, post(reveal::secret))
@@ -149,6 +165,18 @@ async fn snapshot(State(state): State<AppState>) -> Json<Snapshot> {
     let mut snapshot = state.snapshot.read().await.clone();
     snapshot.update = crate::updates::current(&state.latest);
     Json(snapshot)
+}
+
+/// Wakes the poller and waits for a poll that finished after the ask, so the window shows what the devices say now.
+/// A slow device can hold a poll for its patience; past [`REFRESH_WAIT`] the latest snapshot answers anyway.
+async fn refresh(State(state): State<AppState>) -> Json<Snapshot> {
+    let asked = crate::poller::now_ms();
+    state.nudge.notify_one();
+    let deadline = tokio::time::Instant::now() + REFRESH_WAIT;
+    while state.snapshot.read().await.polled_at < asked && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(REFRESH_CHECK).await;
+    }
+    snapshot(State(state)).await
 }
 
 #[derive(Deserialize)]

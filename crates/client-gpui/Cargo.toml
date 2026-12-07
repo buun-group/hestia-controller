@@ -17,6 +17,7 @@ gpui.workspace = true
 gpui_platform.workspace = true
 hestia-core.workspace = true
 hestia-proto.workspace = true
+hestia-link.workspace = true
 notify-rust.workspace = true
 serde.workspace = true
 serde_json.workspace = true

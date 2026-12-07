@@ -1,6 +1,7 @@
 //! Settings, as buun-mail shows them: a dialog over the dimmed window, its sections down the left (General,
-//! Notifications, Updates, Security) and the chosen one on the right under its title and a close button. The cog in the title bar (or Ctrl+, /
-//! Cmd+,) opens it; the close button, a click on the dimmed window or Escape closes it.
+//! Notifications, Compute agents, Remote access, Updates, Security) and the chosen one on the right under its title and
+//! a close button. Larger sections live in their own files (`notify.rs`, `fleet.rs`, `gateway.rs`, `security.rs`). The
+//! cog in the title bar (or Ctrl+, / Cmd+,) opens it; the close button, a click on the dimmed window or Escape closes it.
 
 use gpui::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
 
@@ -9,9 +10,8 @@ use crate::chrome::Section;
 use crate::copy;
 use crate::theme::{Theme, ThemePreference};
 use crate::updater::Channel;
-use crate::views::connections::{field, problem};
 use crate::views::frame::Corners;
-use crate::views::kit::{ICON_SM, button_primary, button_quiet, icon, icon_button, pill, switch, tip};
+use crate::views::kit::{ICON_SM, button_primary, button_quiet, icon, icon_button, switch, tip};
 use crate::workspace::Workspace;
 
 /// The dialog's size, shrunk to fit a small window.
@@ -39,8 +39,9 @@ pub fn render(workspace: &Workspace, theme: &Theme, window: &Window, cx: &mut Co
         Section::General => general(workspace, theme, cx).into_any_element(),
         Section::Notifications => super::notify::render(workspace, theme, cx).into_any_element(),
         Section::Updates => updates(workspace, theme, cx).into_any_element(),
-        Section::Security => reveal_code(workspace, theme, cx).into_any_element(),
+        Section::Security => super::security::render(workspace, theme, cx).into_any_element(),
         Section::Agents => super::fleet::render(workspace, theme, cx).into_any_element(),
+        Section::Remote => super::gateway::render(workspace, theme, cx).into_any_element(),
     };
     let dialog = div()
         .id("settings")
@@ -207,39 +208,6 @@ fn updates(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) ->
         )))
 }
 
-/// The reveal code: whether one is set, and the fields to set or change it.
-fn reveal_code(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
-    let reveal = &workspace.reveal;
-    let set = reveal.status.as_ref().is_some_and(|status| status.set);
-    let (state, ink, wash) = if set { (copy::REVEAL_SET, theme.success, theme.success_bg) } else { (copy::REVEAL_NOT_SET, theme.text_muted, theme.alpha_6) };
-    let mut section = div()
-        .flex()
-        .flex_col()
-        .gap(px(12.0))
-        .max_w(px(420.0))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(div().flex_1().font_weight(FontWeight::MEDIUM).text_color(theme.text_primary).child(copy::REVEAL_CODE))
-                .child(pill(state, ink, wash)),
-        )
-        .child(div().text_xs().text_color(theme.text_muted).child(copy::REVEAL_CODE_HINT));
-    if let Some((current, new)) = &reveal.form {
-        if set {
-            section = section.child(field(theme, copy::CURRENT_CODE, current.clone()));
-        }
-        section = section
-            .child(field(theme, copy::NEW_CODE, new.clone()))
-            .child(div().flex().child(button_primary(theme, "reveal-save", copy::SAVE_CODE).on_click(cx.listener(|this, _, _, cx| this.save_reveal_code(cx)))));
-    }
-    section.children(reveal.saved.clone().map(|saved| match saved {
-        Ok(()) => div().text_xs().text_color(theme.success).child(copy::CODE_SAVED),
-        Err(error) => problem(theme, error),
-    }))
-}
-
 /// A setting's row: its name and hint on the left; the caller adds the control on the right.
 pub(super) fn row(theme: &Theme, label: &'static str, hint: &'static str) -> gpui::Div {
     div().flex().items_center().gap(px(24.0)).child(
@@ -298,6 +266,7 @@ fn section_name(section: Section) -> &'static str {
         Section::Updates => copy::SECTION_UPDATES,
         Section::Security => copy::SECTION_SECURITY,
         Section::Agents => copy::SECTION_AGENTS,
+        Section::Remote => copy::SECTION_REMOTE,
     }
 }
 
@@ -308,6 +277,7 @@ fn section_icon(section: Section) -> Icon {
         Section::Updates => Icon::Update,
         Section::Security => Icon::Approval,
         Section::Agents => Icon::Cpu,
+        Section::Remote => Icon::Cloud,
     }
 }
 

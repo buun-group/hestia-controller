@@ -6,10 +6,13 @@
 mod agents;
 mod alerts;
 mod connections;
+mod credentials;
 mod fleet;
+pub mod gateway;
 mod history;
 mod manifest;
 mod notifications;
+mod quick;
 mod saved;
 mod shells;
 
@@ -19,6 +22,7 @@ pub use connections::{
     AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, ReportRequest, ReporterEndpoint, TestResponse,
     TrustRequest,
 };
+pub use credentials::{CredentialInfo, CredentialRequest, CredentialsResponse};
 pub use fleet::{
     AgentRun, DeviceCode, EnvironmentRequest, FleetEnvironment, FleetKey, FleetKeyRequest, FleetResponse, FleetSettings, GithubAccount, GithubLink, RunStatus,
     SessionRequest, Worker,
@@ -27,9 +31,13 @@ use hestia_core::{ActionId, ActionResult, ActionSpec, Health, Metric, ProviderIn
 pub use history::{HISTORY_MAX_HOURS, HistoryRequest, HistoryResponse, Series};
 pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
 pub use notifications::{ChannelInfo, ChannelKind, ChannelRequest, ChannelTestRequest, ChannelTestResponse, ChannelsResponse, Level};
+pub use quick::{QUICK_COMMAND_MAX, QUICK_LABEL_MAX, QuickCommand, QuickRequest, QuickResponse, TERMINAL_CODE, TerminalLock, TerminalLockRequest};
 pub use saved::{ICON_MAX, IconRequest, REVEAL_CODE_MIN, RevealCodeRequest, RevealRequest, RevealResponse, RevealStatus, Saved, valid_icon};
 use serde::{Deserialize, Serialize};
-pub use shells::{LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, frame};
+pub use shells::{
+    LINKED_SHELL, LoginKind, MonitorResponse, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse, WSL_DISTRO_MAX, frame,
+    valid_distro,
+};
 
 /// The API's routes. Paths with `{id}` take a URL-encoded [`ResourceId`].
 pub mod routes {
@@ -37,6 +45,8 @@ pub mod routes {
     pub const HEALTH: &str = "/v1/health";
     /// `GET`: every provider with its resources and latest metrics, as [`super::Snapshot`].
     pub const SNAPSHOT: &str = "/v1/snapshot";
+    /// `POST`: poll every provider now, and answer the fresh [`super::Snapshot`] once that poll is done.
+    pub const REFRESH: &str = "/v1/refresh";
     /// `GET`: the actions one resource offers, as [`super::ActionsResponse`]. Query `resource=<id>`.
     pub const ACTIONS: &str = "/v1/actions";
     /// `POST`: run an action, with [`super::ExecuteRequest`]; answers [`super::ExecuteResponse`].
@@ -79,9 +89,35 @@ pub mod routes {
     pub const SHELL_KEYS: &str = "/v1/shells/keys";
     /// `DELETE`: forgets a saved login and its secret.
     pub const SHELL: &str = "/v1/shells/{id}";
+    /// `GET`: every saved credential, as [`super::CredentialsResponse`]. `POST` [`super::CredentialRequest`] keeps one
+    /// and answers its [`super::CredentialInfo`].
+    pub const CREDENTIALS: &str = "/v1/credentials";
+    /// `DELETE`: forgets a saved credential and its key. Connections added with it keep their own copy.
+    pub const CREDENTIAL: &str = "/v1/credentials/{id}";
     /// `GET` with `Upgrade: hestia-terminal`: opens a terminal on a saved login. Query `cols` and `rows`. Answers
-    /// `101 Switching Protocols`, then carries [`super::frame`]s; or an error body when the login fails.
+    /// `101 Switching Protocols`, then carries [`super::frame`]s; or an error body when the login fails. On a Windows
+    /// machine, query `wsl` names a WSL distribution to open in place of PowerShell ([`super::valid_distro`]).
     pub const TERMINAL: &str = "/v1/shells/{id}/terminal";
+    /// `POST`: installs `hestia-reporter` on login `{id}`'s machine over that login, and adds its reporter connection
+    /// with a new key the daemon keeps ([`super::MonitorResponse`]). Takes the reveal code while terminals are locked.
+    pub const SHELL_MONITOR: &str = "/v1/shells/{id}/monitor";
+    /// `GET`: the gateway's address, whether the daemon is connected to it, and the paired apps
+    /// ([`super::gateway::GatewayStatus`]). `PUT` [`super::gateway::GatewaySetup`]: sets the gateway up from the app,
+    /// once it answers the token. `DELETE`: turns a gateway set up in the app off.
+    pub const GATEWAY: &str = "/v1/gateway";
+    /// `POST`: a one-time code that pairs one more app to reach the daemon through the gateway
+    /// ([`super::gateway::PairCode`]). Takes the reveal code.
+    pub const GATEWAY_PAIR: &str = "/v1/gateway/pair";
+    /// `DELETE`: unpairs the app with Noise key `{key}`.
+    pub const GATEWAY_DEVICE: &str = "/v1/gateway/devices/{key}";
+    /// `GET`: whether terminals ask for the reveal code, as [`super::TerminalLock`]; `PUT`: turns that on or off,
+    /// from [`super::TerminalLockRequest`], with the code. While on, a terminal open carries the code in
+    /// [`super::TERMINAL_CODE`], or is answered `423 Locked`.
+    pub const TERMINAL_LOCK: &str = "/v1/terminal/lock";
+    /// `GET`: every quick command, as [`super::QuickResponse`]; `POST`: keeps one, from [`super::QuickRequest`].
+    pub const QUICK: &str = "/v1/quick";
+    /// `DELETE`: forgets a quick command.
+    pub const QUICK_ONE: &str = "/v1/quick/{id}";
     /// `PUT`: sets the icon a connection or SSH login shows, from [`super::IconRequest`].
     pub const ICONS: &str = "/v1/icons";
     /// `GET`: whether a reveal code is set, as [`super::RevealStatus`]; `PUT`: sets or changes it, from
@@ -213,6 +249,8 @@ pub struct UpdateDownload {
 
 /// Where Hestia's source, documentation and issues live: the app's help button opens it.
 pub const REPOSITORY: &str = "https://github.com/buun-group/hestia-controller";
+/// Where the repository's files are served raw, by branch: the reporter's install scripts (`install/`) come from here.
+pub const RAW_FILES: &str = "https://raw.githubusercontent.com/buun-group/hestia-controller";
 
 /// The answer to [`routes::ACTIONS`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

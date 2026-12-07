@@ -26,14 +26,21 @@ pub struct Distro {
     pub default: bool,
 }
 
-/// The distributions in the `@@wsl` lines; the first line is the column heading.
+/// The distributions in the `@@wsl` lines; the first line with text is the column heading (in the machine's language).
 #[must_use]
 pub fn distros(lines: &[&str]) -> Vec<Distro> {
-    lines
+    // An older wsl.exe ignores WSL_UTF8 and prints UTF-16, which arrives with a NUL after every letter, blank lines
+    // between rows and sometimes a byte-order mark; dropping those leaves the same text a newer one prints.
+    let clean: Vec<String> = lines
+        .iter()
+        .map(|line| line.chars().filter(|c| !matches!(c, '\0' | '\u{feff}')).collect::<String>().trim().to_owned())
+        .filter(|line| !line.is_empty())
+        .collect();
+    clean
         .iter()
         .skip(1)
         .filter_map(|line| {
-            let line = line.trim();
+            let line = line.as_str();
             let (default, rest) = match line.strip_prefix(DEFAULT_MARK) {
                 Some(rest) => (true, rest.trim_start()),
                 None => (false, line),
@@ -88,6 +95,17 @@ mod tests {
         assert_eq!(found.len(), 2);
         assert!(found[0].default && found[0].name == "Ubuntu-22.04" && found[0].state == "Running");
         assert!(!found[1].default && found[1].state == "Stopped");
+    }
+
+    #[test]
+    fn an_older_wsl_printing_utf16_reads_the_same() {
+        // What an inbox wsl.exe sends through PowerShell: a NUL after every character, a byte-order mark, NUL lines.
+        let wide = |text: &str| text.chars().flat_map(|c| [c, '\0']).collect::<String>();
+        let (heading, first, second) = (wide("\u{feff}  NAME   STATE   VERSION"), wide("* Ubuntu   Running   2"), wide("  docker-desktop-data   Stopped   2"));
+        let found = distros(&[&heading, "\0", &first, "\0", &second]);
+        assert_eq!(found.len(), 2);
+        assert!(found[0].default && found[0].name == "Ubuntu" && found[0].state == "Running" && found[0].version == "2");
+        assert!(!found[1].default && found[1].name == "docker-desktop-data" && found[1].state == "Stopped");
     }
 
     #[test]

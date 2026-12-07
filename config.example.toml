@@ -21,6 +21,18 @@ token_env = "HESTIA_API_TOKEN"
 # for a reporter connection, with that connection's key. Leave it out to keep the daemon on loopback alone.
 # [reporters]
 # bind = "0.0.0.0:7421"
+# The address other machines reach this one at, for the terminal's Install monitoring button. Left out, the daemon
+# uses its own address on the route to each machine; set it when that is not reachable, such as inside WSL with NAT.
+# address = "192.168.1.10"
+
+# The Hestia Gateway: reach this daemon from other computers, and take reports from machines anywhere, through your
+# own relay on Cloudflare (infra/gateway, docs/gateway.md). The daemon dials out; nothing listens beyond loopback.
+# Easier: run pnpm gateway:setup and paste what it prints in Settings, Remote access. This table is for a daemon run
+# from files; when present it wins over Settings.
+# [gateway]
+# url = "wss://hestia-gateway.you.workers.dev"
+# token_env = "HESTIA_GATEWAY_TOKEN"                # holds the gateway's DAEMON_TOKEN
+# client_token_env = "HESTIA_GATEWAY_CLIENT_TOKEN"  # holds its CLIENT_TOKEN, for reporter installs
 
 [storage]
 # Where controllerd keeps hestia.db (the audit log and seven days of metric history) and any generated token.

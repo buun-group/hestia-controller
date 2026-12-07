@@ -1,0 +1,9 @@
+# The gateway is its own small project, apart from the root dev tooling. This file makes it its own pnpm root,
+# so `pnpm install` here never touches the root workspace.
+
+# Refuse a release younger than seven days (in minutes): the supply-chain cooldown from the dependency standard.
+minimumReleaseAge: 10080
+# Exact versions only.
+saveExact: true
+# No dependency may run an install script.
+allowBuilds: {}

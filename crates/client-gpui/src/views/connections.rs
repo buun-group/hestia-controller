@@ -11,9 +11,10 @@ use crate::copy;
 use crate::theme::Theme;
 use crate::views::kit::{
     ICON_SM, adapter_glyph, brand_mark, button_danger, button_primary, button_primary_busy, button_quiet, card, card_title, empty_state, health_pill, icon,
-    mono, pill,
+    mono, pill, skeleton_rows,
 };
 
+use crate::views::guide::code_block;
 use crate::views::saved;
 use crate::workspace::Workspace;
 
@@ -131,11 +132,16 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
         .child(div().text_xs().text_color(theme.text_muted).child(form.adapter.help.clone()))
         .child(field(theme, copy::FIELD_NAME, form.name.clone()))
         .child(field(theme, copy::FIELD_URL, form.url.clone()));
+    body = body.children(super::credentials::picker(workspace, theme, form, cx));
     if let Some(account) = &form.adapter.account {
         body = body.child(field(theme, account.clone(), form.account.clone()));
     }
     body = body.children(super::through::field(workspace, theme, form, cx));
-    body = body.child(field(theme, form.adapter.secret.clone(), form.secret.clone())).children(form.error.clone().map(|error| problem(theme, error)));
+    body = match super::credentials::uses(workspace, theme, form) {
+        Some(line) => body.child(field(theme, form.adapter.secret.clone(), line)),
+        None => body.child(field(theme, form.adapter.secret.clone(), form.secret.clone())),
+    };
+    body = body.children(form.error.clone().map(|error| problem(theme, error)));
 
     if let Stage::Tested(found) = &form.stage {
         let mut result = div().flex().flex_col().gap(px(8.0)).p(px(12.0)).rounded(px(8.0)).bg(theme.alpha_4).child(
@@ -180,6 +186,9 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
 fn list(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> Div {
     let page = &workspace.connections;
     let mut list = card(theme).child(card_title(theme, Icon::Connection, copy::YOUR_CONNECTIONS));
+    if !page.loaded {
+        return list.child(skeleton_rows(theme, "connections-wait", 3, workspace.chrome.prefs.reduce_motion));
+    }
     if page.list.is_empty() {
         return list.child(empty_state(theme, Icon::Connection, copy::CONNECTIONS_EMPTY));
     }
@@ -254,17 +263,21 @@ fn row(workspace: &Workspace, theme: &Theme, info: &ConnectionInfo, health: Heal
         .when(!detail.is_empty(), |row| row.child(mono(detail).text_xs().text_color(theme.text_muted).truncate()))
         .children(info.fingerprint.clone().map(|fingerprint| mono(fingerprint).text_xs().text_color(theme.text_muted).truncate()))
         .children(error.map(|error| div().text_xs().text_color(theme.danger).child(error)))
-        .children((info.adapter == REPORTER_ADAPTER).then(|| reporter_hint(theme, page.reporter.as_ref(), &info.id)))
+        .children((info.adapter == REPORTER_ADAPTER).then(|| reporter_hint(theme, page.reporter.as_ref(), &info.id, cx)))
         .children(saved::under_row(workspace, theme, &target, cx))
 }
 
-/// Under a reporter connection: the command to run on the machine, or how to turn on the daemon's reporter port.
-fn reporter_hint(theme: &Theme, endpoint: Option<&ReporterEndpoint>, id: &str) -> Div {
-    let hint = div().flex().flex_col().gap(px(4.0)).text_xs();
+/// Under a reporter connection: the one line to run on the machine, for each system, or how to turn on the daemon's
+/// reporter port.
+fn reporter_hint(theme: &Theme, endpoint: Option<&ReporterEndpoint>, id: &str, cx: &mut Context<Workspace>) -> Div {
+    let hint = div().flex().flex_col().gap(px(8.0)).text_xs();
     match endpoint {
-        Some(endpoint) => hint
-            .child(div().text_color(theme.text_muted).child(copy::REPORTER_INSTALL))
-            .child(mono(copy::reporter_command(endpoint.port, &endpoint.fingerprint, id)).text_color(theme.text_primary)),
+        Some(endpoint) => {
+            let (port, fingerprint) = (endpoint.port, endpoint.fingerprint.as_str());
+            hint.child(div().text_color(theme.text_muted).child(copy::REPORTER_INSTALL))
+                .child(code_block(theme, "reporter-unix", copy::REPORTER_UNIX_SHELL, copy::reporter_unix(port, fingerprint, id), cx))
+                .child(code_block(theme, "reporter-windows", copy::REPORTER_WINDOWS_SHELL, copy::reporter_windows(port, fingerprint, id), cx))
+        }
         None => hint.child(div().text_color(theme.warning).child(copy::REPORTER_OFF)),
     }
 }

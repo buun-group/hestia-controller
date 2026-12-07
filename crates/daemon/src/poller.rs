@@ -71,7 +71,8 @@ pub async fn poll_all(providers: &Providers) -> Snapshot {
 
 async fn poll_one(provider: Arc<dyn Provider>) -> ProviderSnapshot {
     let info = provider.info();
-    let polled = tokio::time::timeout(POLL_TIMEOUT, async { (provider.inventory().await, provider.metrics().await) }).await;
+    let patience = provider.patience().map_or(POLL_TIMEOUT, |longer| longer.max(POLL_TIMEOUT));
+    let polled = tokio::time::timeout(patience, async { (provider.inventory().await, provider.metrics().await) }).await;
     match polled {
         Ok((Ok(inventory), Ok(metrics))) => ProviderSnapshot { info, health: Health::Healthy, error: None, resources: inventory.resources, metrics },
         Ok((Err(error), _) | (_, Err(error))) => {
@@ -80,7 +81,7 @@ async fn poll_one(provider: Arc<dyn Provider>) -> ProviderSnapshot {
         }
         Err(_) => {
             tracing::warn!(provider = %info.id, "poll timed out");
-            failed(info, format!("did not answer within {} seconds", POLL_TIMEOUT.as_secs()))
+            failed(info, format!("did not answer within {} seconds", patience.as_secs()))
         }
     }
 }

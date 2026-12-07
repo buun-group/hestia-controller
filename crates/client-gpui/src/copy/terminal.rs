@@ -4,6 +4,43 @@
 pub const TERMINALS: &str = "Terminals";
 /// The button that opens a terminal on a machine.
 pub const OPEN_TERMINAL: &str = "Open terminal";
+/// The terminal's button, and its card's title, for installing the reporter on the machine.
+pub const INSTALL_MONITORING: &str = "Install monitoring";
+/// While the daemon installs.
+pub const INSTALLING: &str = "Installing. The download and first report can take a minute.";
+/// The card, when terminals are locked.
+pub const INSTALL_NEEDS_CODE: &str = "Terminals are locked. Enter your reveal code to install.";
+/// What the card says before the install, for machine `machine`.
+#[must_use]
+pub fn install_monitoring_body(machine: &str) -> String {
+    format!(
+        "Installs hestia-reporter on {machine} over this login. It downloads the newest release from GitHub, checks it against the release's checksums, and starts it with the user's session. A reporter connection is added with a new key that stays on the daemon. On Windows the login needs to be an administrator."
+    )
+}
+/// After the install, with the new connection's name and the install's last line.
+#[must_use]
+pub fn monitoring_installed(connection: &str, last: &str) -> String {
+    if last.is_empty() {
+        format!("Monitoring is on. Its readings show as {connection} within a minute.")
+    } else {
+        format!("Monitoring is on. Its readings show as {connection} within a minute. The install said: {last}")
+    }
+}
+
+/// The tooltip on a button that opens a Windows machine's terminal straight into WSL.
+pub const OPEN_IN_WSL_HINT: &str = "Opens the distribution's own shell over the machine's SSH login, in place of PowerShell";
+
+/// The button that opens a terminal straight into WSL distribution `distro`.
+#[must_use]
+pub fn open_in_wsl(distro: &str) -> String {
+    format!("Open {distro}")
+}
+
+/// A terminal's name when it runs in WSL distribution `distro` on `machine`.
+#[must_use]
+pub fn wsl_terminal_name(distro: &str, machine: &str) -> String {
+    format!("{distro} on {machine}")
+}
 /// The button that starts saving an SSH login for a machine.
 pub const SET_UP_SSH: &str = "Set up SSH";
 /// Fills the window with the terminal, or gives the window back.
@@ -23,6 +60,48 @@ pub const TERMINAL_NEEDS_HTTP: &str =
 pub const TERMINAL_ENDED: &str = "Session ended";
 /// Opens the same login again.
 pub const RECONNECT: &str = "Reconnect";
+/// Moves a terminal to the panel at the foot of the window.
+pub const DOCK_TERMINAL: &str = "Move to the bottom panel";
+/// Opens the panel's terminal as a page again.
+pub const UNDOCK_TERMINAL: &str = "Open as a page";
+/// Folds the panel to its bar.
+pub const COLLAPSE_PANEL: &str = "Fold down";
+/// Opens a folded panel.
+pub const EXPAND_PANEL: &str = "Open the panel";
+/// The panel's top edge, which drags.
+pub const DRAG_PANEL: &str = "Drag to resize";
+/// The quick command menu's button.
+pub const QUICK_COMMANDS: &str = "Quick commands";
+/// With no quick commands saved.
+pub const QUICK_EMPTY: &str = "No quick commands yet. Save a line you type often, and it goes in with one click.";
+/// Starts a new quick command.
+pub const QUICK_NEW: &str = "New command";
+/// The new quick command's name field.
+pub const QUICK_NAME: &str = "Name, such as Pods";
+/// The new quick command's line field.
+pub const QUICK_COMMAND: &str = "Command, such as kubectl get pods -A";
+/// Under the quick command form.
+pub const QUICK_HINT: &str = "It goes in without Enter, so you read it first. Never put a password or key in one: it is kept as typed.";
+/// Keeps the new quick command.
+pub const QUICK_SAVE: &str = "Save command";
+/// Forgets a quick command.
+pub const QUICK_FORGET: &str = "Remove";
+/// A locked terminal's heading.
+pub const TERMINAL_LOCKED: &str = "Terminal locked";
+/// A locked terminal's button.
+pub const UNLOCK: &str = "Unlock";
+/// Under a locked terminal's field.
+pub const UNLOCK_HINT: &str = "Your reveal code opens it. The code is sent once and never kept here; every try is audited.";
+/// The terminal lock in Settings.
+pub const TERMINAL_LOCK: &str = "Terminal lock";
+/// Under its heading.
+pub const TERMINAL_LOCK_LEAD: &str = "Ask for your reveal code before any terminal opens, so nobody at this window can open a shell on your machines.";
+/// Its state.
+pub const TERMINAL_LOCK_ON: &str = "On: terminals ask for the code";
+pub const TERMINAL_LOCK_OFF: &str = "Off: terminals open in one click";
+/// Its buttons, which need the code.
+pub const LOCK_TERMINALS: &str = "Lock terminals";
+pub const UNLOCK_TERMINALS: &str = "Turn off the lock";
 /// The hint under a terminal's header, for copy and paste.
 pub const TERMINAL_KEYS: &str = "Ctrl+Shift+C copies the selection, Ctrl+Shift+V pastes";
 
@@ -137,11 +216,27 @@ pub fn rdp_failed(error: &str) -> String {
 /// A reporter connection's row, when the daemon has no reporter port.
 pub const REPORTER_OFF: &str = "The daemon is not listening for reporters. Add [reporters] bind = \"0.0.0.0:7421\" to config.toml and restart it.";
 /// A reporter connection's row: what to run on the machine.
-pub const REPORTER_INSTALL: &str = "Run this on the machine, in an admin PowerShell on Windows, with the key you pasted:";
-/// The install command for a reporter, with this computer's address left for the owner to fill in.
+pub const REPORTER_INSTALL: &str =
+    "Run one line on the machine, with this computer's address and the key you pasted in place. It downloads the reporter, checks it and starts it.";
+/// Where the Linux and macOS line runs.
+pub const REPORTER_UNIX_SHELL: &str = "Terminal, on a Linux or macOS machine";
+/// Where the Windows line runs.
+pub const REPORTER_WINDOWS_SHELL: &str = "Admin PowerShell, on a Windows machine";
+/// The one line that installs and starts a reporter on Linux or macOS, with this computer's address left to fill in.
 #[must_use]
-pub fn reporter_command(port: u16, fingerprint: &str, id: &str) -> String {
-    format!("hestia-reporter install --daemon https://THIS-COMPUTER:{port} --fingerprint {fingerprint} --id {id} --key YOUR-KEY")
+pub fn reporter_unix(port: u16, fingerprint: &str, id: &str) -> String {
+    format!(
+        "curl -fsSL {}/main/install/reporter.sh | sh -s -- --daemon https://THIS-COMPUTER:{port} --fingerprint {fingerprint} --id {id} --key YOUR-KEY",
+        hestia_proto::RAW_FILES
+    )
+}
+/// The one line that installs and starts a reporter on Windows, with this computer's address left to fill in.
+#[must_use]
+pub fn reporter_windows(port: u16, fingerprint: &str, id: &str) -> String {
+    format!(
+        "$env:HESTIA_DAEMON='https://THIS-COMPUTER:{port}'; $env:HESTIA_FINGERPRINT='{fingerprint}'; $env:HESTIA_ID='{id}'; $env:HESTIA_REPORTER_KEY='YOUR-KEY'; irm {}/main/install/reporter.ps1 | iex",
+        hestia_proto::RAW_FILES
+    )
 }
 
 /// A login's default name, after the machine it opens.

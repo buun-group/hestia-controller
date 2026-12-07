@@ -75,9 +75,9 @@ const WINDOWS: Guide = Guide {
             code: Some(Code { shell: "PowerShell, on the Windows machine", text: "ssh-keygen -lf C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub" }),
         },
         Step {
-            title: "Optional: watch a k3s inside its WSL",
-            body: "Save the same login under Connections, SSH logins. Then add a Kubernetes connection with the address https://127.0.0.1:6443 and pick that login under Reach it through. The Kubernetes guide makes the token.",
-            code: None,
+            title: "A k3s inside its WSL shows by itself",
+            body: "Hestia reads it with that WSL's own kubectl, under the distribution it runs in, runner pools and all. Nothing to add. If it does not show, check that kubectl works in that WSL without sudo.",
+            code: Some(Code { shell: "WSL, on the Windows machine", text: "kubectl get nodes" }),
         },
     ],
 };
@@ -116,10 +116,10 @@ const KUBERNETES: Guide = Guide {
     steps: &[
         Step {
             title: "Make an account for Hestia",
-            body: "This account can watch everything and change nothing: the view role, plus nodes and their readings. On k3s, write sudo k3s kubectl in place of kubectl.",
+            body: "This account can watch everything and change nothing: the view role, plus nodes, their readings and GitHub's runner pools. On k3s, write sudo k3s kubectl in place of kubectl.",
             code: Some(Code {
                 shell: "Terminal, where kubectl reaches the cluster",
-                text: "kubectl -n kube-system create serviceaccount hestia\nkubectl create clusterrolebinding hestia-view --clusterrole=view --serviceaccount=kube-system:hestia\nkubectl create clusterrole hestia-nodes --verb=get,list,watch --resource=nodes,nodes.metrics.k8s.io,pods.metrics.k8s.io\nkubectl create clusterrolebinding hestia-nodes --clusterrole=hestia-nodes --serviceaccount=kube-system:hestia",
+                text: "kubectl -n kube-system create serviceaccount hestia\nkubectl create clusterrolebinding hestia-view --clusterrole=view --serviceaccount=kube-system:hestia\nkubectl create clusterrole hestia-nodes --verb=get,list,watch --resource=nodes,nodes.metrics.k8s.io,pods.metrics.k8s.io,autoscalingrunnersets.actions.github.com,ephemeralrunners.actions.github.com\nkubectl create clusterrolebinding hestia-nodes --clusterrole=hestia-nodes --serviceaccount=kube-system:hestia",
             }),
         },
         Step {
@@ -172,12 +172,15 @@ const REPORTER: Guide = Guide {
         },
         Step {
             title: "Make a key on the machine",
-            body: "Download hestia-reporter for the machine from the release page and run this beside it. Copy the key it prints into the form's key field. The address field is only a name, such as reporter://win-lab.",
-            code: Some(Code { shell: "PowerShell or Terminal, on the machine", text: "hestia-reporter key" }),
+            body: "This line puts hestia-reporter on a Linux or macOS machine, checked against the release. On Windows the connection's row gives the PowerShell line. Then hestia-reporter key prints a key: copy it into the form's key field. The address field is only a name, such as reporter://win-lab.",
+            code: Some(Code {
+                shell: "Terminal, on the machine",
+                text: "curl -fsSL https://raw.githubusercontent.com/buun-group/hestia-controller/main/install/reporter.sh | sh\nhestia-reporter key",
+            }),
         },
         Step {
-            title: "Add it, then install the reporter",
-            body: "Press Test connection, then Trust and add. The connection's row then shows the install command with the port and fingerprint filled in. Run it on the machine (in an admin PowerShell on Windows), with this computer's address and the key in place.",
+            title: "Add it, then start the reporter",
+            body: "Press Test connection, then Trust and add. The connection's row then shows one line for Linux and macOS and one for Windows, with the port and fingerprint filled in. Put this computer's address and the key in place, and run it on the machine.",
             code: None,
         },
     ],

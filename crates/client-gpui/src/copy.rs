@@ -4,7 +4,10 @@
 use hestia_core::ProviderKind;
 
 mod brands;
+mod commands;
+mod credentials;
 mod fleet;
+mod gateway;
 mod guides;
 mod jobs;
 mod kinds;
@@ -15,7 +18,10 @@ mod settings;
 mod terminal;
 
 pub use brands::*;
+pub use commands::*;
+pub use credentials::*;
 pub use fleet::*;
+pub use gateway::*;
 pub use guides::*;
 pub use jobs::*;
 pub use kinds::{agent_kind, agent_kind_hint, approval_status, health, provider_kind, resource_kind, step_kind, step_outcome, theme_preference};
@@ -29,6 +35,10 @@ pub use terminal::*;
 pub const APP_NAME: &str = "Hestia";
 /// The overview item in the sidebar.
 pub const OVERVIEW: &str = "Overview";
+/// The sidebar's categories.
+pub const NAV_MONITORING: &str = "Monitoring";
+pub const NAV_AUTOMATION: &str = "Automation";
+pub const NAV_SETUP: &str = "Setup";
 /// The overview's heading.
 pub const OVERVIEW_TITLE: &str = "Your lab";
 /// Under the overview's heading.
@@ -53,8 +63,6 @@ pub const DETAILS: &str = "Details";
 pub const ACTIONS: &str = "Actions";
 /// The actions card when there are none.
 pub const ACTIONS_EMPTY: &str = "Nothing to run on this resource.";
-/// The actions card while loading.
-pub const ACTIONS_LOADING: &str = "Loading actions";
 /// Contains, in a resource's summary.
 pub const CHILDREN: &str = "Contains";
 /// While an action runs.

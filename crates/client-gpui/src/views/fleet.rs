@@ -11,7 +11,7 @@ use crate::fleet::{Limit, SANDBOX_ADAPTER};
 use crate::input::TextInput;
 use crate::theme::Theme;
 use crate::views::connections::problem;
-use crate::views::kit::{ICON_SM, brand_mark, button_primary, button_quiet, mono, pill, switch, tip};
+use crate::views::kit::{ICON_SM, brand_mark, button_primary, button_quiet, mono, pill, skeleton_rows, switch, tip};
 use crate::views::settings::{divider, row};
 use crate::workspace::Workspace;
 
@@ -29,7 +29,9 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     let state = &workspace.fleet;
     let mut body = div().flex().flex_col().gap(px(20.0)).child(div().text_sm().text_color(theme.text_secondary).child(copy::FLEET_LEAD));
     body = body.children(state.problem.clone().map(|error| problem(theme, error)));
-    let Some(loaded) = &state.loaded else { return body };
+    let Some(loaded) = &state.loaded else {
+        return if state.problem.is_none() { body.child(skeleton_rows(theme, "fleet-wait", 4, workspace.chrome.prefs.reduce_motion)) } else { body };
+    };
     body.child(keys(workspace, loaded, theme, cx))
         .child(divider(theme))
         .child(machines(workspace, loaded, theme, cx))

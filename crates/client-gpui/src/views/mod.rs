@@ -7,12 +7,14 @@ mod bell;
 mod chart;
 mod confirm;
 mod connections;
+mod credentials;
 mod detail;
 mod devices;
 mod environments;
 mod fleet;
 mod footer;
 mod frame;
+mod gateway;
 mod glyphs;
 mod guide;
 mod import;
@@ -25,6 +27,7 @@ mod overview;
 pub mod palette;
 mod ports;
 mod saved;
+mod security;
 mod sessions;
 mod settings;
 mod shells;
@@ -82,11 +85,27 @@ impl Render for Workspace {
             _ => None,
         };
         let full = shown_terminal.is_some() && self.terminals.full;
+        let place = if full { terminal::Place::Full } else { terminal::Place::Page };
         let main = if let Some(id) = shown_terminal {
-            corners.round(div(), Corners::BOTTOM_RIGHT).flex_1().min_w_0().h_full().child(terminal::render(self, &theme, id, window, cx)).into_any_element()
+            corners
+                .round(div(), Corners::BOTTOM_RIGHT)
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .child(terminal::render(self, &theme, id, place, window, cx))
+                .into_any_element()
         } else {
             self.page(&theme, corners, cx)
         };
+        // A terminal in the panel sits under whatever page is shown, and stays while the person moves between pages.
+        let docked = self.terminals.docked.filter(|id| shown_terminal != Some(*id)).and_then(|id| terminal::panel(self, &theme, id, window, cx));
+        let main = match docked {
+            Some(panel) if !full => {
+                div().flex().flex_col().flex_1().min_w_0().h_full().child(div().flex().flex_1().min_h_0().child(main)).child(panel).into_any_element()
+            }
+            _ => main,
+        };
+        let window_height = f32::from(window.viewport_size().height);
 
         let app = corners
             .round(div(), Corners::ALL)
@@ -119,6 +138,13 @@ impl Render for Workspace {
                     .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| this.resize_to(f32::from(event.position.x), cx)))
                     .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_resize(cx)))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_resize(cx)))
+            })
+            // The panel's edge is grabbed there; follow the pointer from here too.
+            .when(self.terminals.resizing, |app| {
+                app.cursor_row_resize()
+                    .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| this.panel_resize_to(f32::from(event.position.y), window_height, cx)))
+                    .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_panel_resize(cx)))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_panel_resize(cx)))
             })
             .font_family(FONT_SANS)
             .text_sm()
@@ -171,13 +197,14 @@ impl Workspace {
             && self.snapshot.providers.is_empty()
         {
             let error = error.clone();
-            return offline::render(theme, self.daemon_url(), &error, cx).into_any_element();
+            return offline::render(theme, self.daemon_url(), &error, &self.gateway, cx).into_any_element();
         }
         match &self.selection {
             Selection::Overview | Selection::Terminal(_) => overview::render(self, theme, cx).into_any_element(),
             Selection::Resource(id) => detail::render(self, theme, &id.clone(), cx).into_any_element(),
             Selection::Agents => agents::render(self, theme, cx).into_any_element(),
             Selection::Connections => connections::render(self, theme, cx).into_any_element(),
+            Selection::Credentials => credentials::page(self, theme, cx).into_any_element(),
             Selection::Alerts => alerts::render(self, theme, cx).into_any_element(),
             Selection::Jobs => jobs::render(self, theme, cx).into_any_element(),
             Selection::Sessions => sessions::render(self, theme, cx).into_any_element(),

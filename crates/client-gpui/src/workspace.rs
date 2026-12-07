@@ -17,6 +17,8 @@ use crate::theme::Theme;
 
 /// How often the window asks the daemon for a fresh snapshot.
 const REFRESH: Duration = Duration::from_secs(2);
+/// How often the window asks through a gateway: each ask is billed on the owner's Cloudflare plan.
+const REFRESH_REMOTE: Duration = Duration::from_secs(10);
 /// The startup loader shows at least this long, so it plays once through rather than flashing.
 const SPLASH_MIN: Duration = Duration::from_millis(1600);
 /// A manual refresh shows its motion at least this long, one cycle of `Motion::Refreshing`.
@@ -43,6 +45,8 @@ pub enum Selection {
     Agents,
     /// The devices the daemon connects to.
     Connections,
+    /// Saved credentials, picked when adding a connection.
+    Credentials,
     /// What the daemon noticed: open and recently resolved alerts.
     Alerts,
     /// Every resource doing work now, such as a busy CI runner.
@@ -87,6 +91,8 @@ pub struct Workspace {
     pub import: Option<crate::import::Import>,
     /// Saved SSH logins and their form.
     pub shells: crate::shells::Shells,
+    /// Saved credentials and their form.
+    pub credentials: crate::credentials::Credentials,
     /// Open terminals.
     pub terminals: crate::terminal::Terminals,
     /// The connection or SSH login whose icon picker is open.
@@ -107,6 +113,8 @@ pub struct Workspace {
     pub fleet: crate::fleet::Fleet,
     /// The Sessions page.
     pub sessions: crate::sessions::Sessions,
+    /// Remote access through the Hestia Gateway.
+    pub gateway: crate::gateway::Gateway,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
@@ -145,7 +153,7 @@ impl Workspace {
                         return;
                     }
                 }
-                cx.background_executor().timer(REFRESH).await;
+                cx.background_executor().timer(if crate::gateway::active() { REFRESH_REMOTE } else { REFRESH }).await;
             }
         });
         Self {
@@ -166,6 +174,7 @@ impl Workspace {
             connections: Connections::default(),
             import: None,
             shells: crate::shells::Shells::default(),
+            credentials: crate::credentials::Credentials::default(),
             terminals: crate::terminal::Terminals::default(),
             picking: None,
             launched: false,
@@ -177,6 +186,7 @@ impl Workspace {
             notifications: crate::notifications::Notifications::default(),
             fleet: crate::fleet::Fleet::default(),
             sessions: crate::sessions::Sessions::default(),
+            gateway: crate::gateway::Gateway::default(),
             focus,
             _refresh: refresh,
             _activation: activation,
@@ -188,7 +198,7 @@ impl Workspace {
         self.snapshot.providers.is_empty() && (matches!(self.link, Link::Connecting) || self.started.elapsed() < SPLASH_MIN)
     }
 
-    /// Asks the daemon for a fresh snapshot now, rather than at the next tick.
+    /// Has the daemon poll every device now and shows what they answer, rather than waiting for the next tick.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.refreshing {
             return;
@@ -199,7 +209,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let executor = cx.background_executor().clone();
             // The fetch runs while the timer counts, so the motion plays once through even when the daemon answers at once.
-            let fetching = executor.spawn(async move { api.snapshot().and_then(|snapshot| Ok((snapshot, api.audit()?))) });
+            let fetching = executor.spawn(async move { api.refresh().and_then(|snapshot| Ok((snapshot, api.audit()?))) });
             executor.timer(REFRESH_MIN).await;
             let fetched = fetching.await;
             let _ = this.update(cx, |this, cx| {
@@ -221,7 +231,7 @@ impl Workspace {
 
     /// The daemon's address, for the offline state.
     pub fn daemon_url(&self) -> String {
-        self.api.as_deref().map_or_else(crate::api::configured_url, |api| api.base().to_owned())
+        crate::gateway::url().unwrap_or_else(|| self.api.as_deref().map_or_else(crate::api::configured_url, |api| api.base().to_owned()))
     }
 
     /// The client to poll with. Without one (no token yet, or the last was refused) it looks again, so a daemon started

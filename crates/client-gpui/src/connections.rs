@@ -43,11 +43,15 @@ pub struct Form {
     pub error: Option<String>,
     /// The saved SSH login to reach the device through; none to connect straight to it.
     pub via: Option<String>,
+    /// The saved credential whose key the daemon fills in; none when the key is typed.
+    pub credential: Option<String>,
 }
 
 /// The connections page's state.
 #[derive(Default)]
 pub struct Connections {
+    /// True once the first fetch has answered, so the view shows skeletons until then.
+    pub loaded: bool,
     /// Every connection, config first.
     pub list: Vec<ConnectionInfo>,
     /// What the app can connect.
@@ -83,6 +87,7 @@ impl Workspace {
         }
         self.refresh_connections(cx);
         self.refresh_shells(cx);
+        self.refresh_credentials(cx);
     }
 
     /// Fetches the connections and adapters again, such as after an import added some.
@@ -92,6 +97,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let fetched = cx.background_executor().spawn(async move { Ok::<_, crate::api::ClientError>((api.adapters()?, api.connections()?)) }).await;
             let _ = this.update(cx, |this, cx| {
+                this.connections.loaded = true;
                 match fetched {
                     Ok((adapters, answer)) => {
                         this.connections.adapters = adapters;
@@ -113,7 +119,7 @@ impl Workspace {
         let url = cx.new(|cx| TextInput::new(adapter.url_example.clone(), false, cx));
         let account = cx.new(|cx| TextInput::new(adapter.account_example.clone().unwrap_or_default(), false, cx));
         let secret = cx.new(|cx| TextInput::new(crate::copy::SECRET_PLACEHOLDER, true, cx));
-        self.connections.form = Some(Form { adapter, name, url, account, secret, stage: Stage::Editing, error: None, via: None });
+        self.connections.form = Some(Form { adapter, name, url, account, secret, stage: Stage::Editing, error: None, via: None, credential: None });
         cx.notify();
     }
 
@@ -138,6 +144,7 @@ impl Workspace {
             secret: form.secret.read(cx).text().to_owned(),
             fingerprint,
             via: form.via.clone(),
+            credential: form.credential.clone(),
         })
     }
 

@@ -133,6 +133,7 @@ pub fn once(settings: &Settings) -> Result<(), ReporterError> {
 pub fn run(settings: &Settings) -> Result<(), ReporterError> {
     let every = Duration::from_secs(interval(settings));
     runtime()?.block_on(async {
+        tokio::spawn(crate::link::hold());
         let mut wait = BACKOFF_MIN;
         loop {
             match carry(settings, every).await {

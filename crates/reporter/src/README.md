@@ -16,5 +16,6 @@ Runs on a machine Hestia watches but cannot log in to. It reads the machine with
 |---|---|
 | `main.rs` | The commands: `key` (a new random key), `install` (with `--enroll <code>`, the gateway gives the id, key and token), `run` (the loop the service runs), `once`, `uninstall` |
 | `gateway.rs` | Reporting through a Hestia Gateway: one WebSocket held open, a report at most once a minute, each saying how often it comes so the daemon waits for it; enrolling with a one-time code from Add a machine |
+| `link.rs` | The link: `link` and `unlink`, run on this machine, and the running reporter holding the link open so the daemon reaches this machine's own SSH server through the gateway, nothing else |
 | `settings.rs` | `reporter.toml`: the daemon's port, the fingerprint, the connection's id and key, the interval; `%LOCALAPPDATA%\Hestia` on Windows, `~/.config/hestia` elsewhere |
 | `service.rs` | Running as a service from boot: a scheduled task at startup and logon as the user (S4U) on Windows; a system unit as root, or a user unit with lingering, on Linux; restarted if it stops |

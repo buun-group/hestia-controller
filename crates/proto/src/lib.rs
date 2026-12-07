@@ -11,6 +11,7 @@ mod dashboards;
 mod fleet;
 pub mod gateway;
 mod history;
+mod link;
 mod manifest;
 mod notifications;
 mod quick;
@@ -34,6 +35,7 @@ pub use fleet::{
 };
 use hestia_core::{ActionId, ActionResult, ActionSpec, Health, Metric, ProviderInfo, Resource, ResourceId};
 pub use history::{HISTORY_MAX_HOURS, HistoryRequest, HistoryResponse, Series};
+pub use link::{LinkCode, LinkStatus};
 pub use manifest::{ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
 pub use notifications::{ChannelInfo, ChannelKind, ChannelRequest, ChannelTestRequest, ChannelTestResponse, ChannelsResponse, Level};
 pub use quick::{QUICK_COMMAND_MAX, QUICK_LABEL_MAX, QuickCommand, QuickRequest, QuickResponse, TERMINAL_CODE, TerminalLock, TerminalLockRequest};
@@ -118,6 +120,10 @@ pub mod routes {
     pub const GATEWAY_ENROLL: &str = "/v1/gateway/enroll";
     /// `DELETE`: unpairs the app with Noise key `{key}`.
     pub const GATEWAY_DEVICE: &str = "/v1/gateway/devices/{key}";
+    /// The link that carries SSH to a reporter's machine through the gateway. `GET`: whether it is linked and online
+    /// ([`super::LinkStatus`]). `POST`: a one-time code to run with `hestia-reporter link` on the machine
+    /// ([`super::LinkCode`]); takes the reveal code. `DELETE`: unlinks it and closes it at once.
+    pub const CONNECTION_LINK: &str = "/v1/connections/{id}/link";
     /// `GET`: whether terminals ask for the reveal code, as [`super::TerminalLock`]; `PUT`: turns that on or off,
     /// from [`super::TerminalLockRequest`], with the code. While on, a terminal open carries the code in
     /// [`super::TERMINAL_CODE`], or is answered `423 Locked`.

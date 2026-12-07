@@ -14,6 +14,7 @@ Parts of `api.rs`, the one module that calls controllerd. Every call blocks, so 
 | `quick.rs` | The terminal lock (on or off, for the reveal code) and quick commands: list, keep, forget |
 | `saved.rs` | Set a connection's or login's icon; the reveal code's state, setting it, and revealing a kept secret for it |
 | `history.rs` | A resource's readings over time, for its charts |
+| `links.rs` | Links: whether a reporter machine is linked and online, a one-time link code for the reveal code, unlinking |
 | `alerts.rs` | Alerts with the latest resolved; marking one or all seen |
 | `fleet.rs` | Compute agents: the limits, the keys (sent once, never read back), the runs, stopping one |
 | `channels.rs` | Notification channels: list, test, add (the URL goes once), remove |

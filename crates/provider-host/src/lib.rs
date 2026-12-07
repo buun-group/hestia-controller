@@ -129,7 +129,7 @@ pub fn ssh_target(url: &str, user: Option<&str>, secret: &str, pin: Option<&str>
     };
     let secret = secret.trim();
     let login = if secret.starts_with(KEY_START) { Login::Key(secret.to_owned()) } else { Login::Password(secret.to_owned()) };
-    Ok(Target { host, port, user, login, fingerprint: pin.and_then(keyprint::to_openssh) })
+    Ok(Target { host, port, user, login, fingerprint: pin.and_then(keyprint::to_openssh), through: None })
 }
 
 impl HostProvider {

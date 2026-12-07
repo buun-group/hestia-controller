@@ -4,6 +4,7 @@
 //! `gateway/pairing.rs`, the socket in `gateway/hub.rs`, and the streams an app opens are served by the same router as
 //! the loopback API (`gateway/serve.rs`).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -17,20 +18,28 @@ use tokio::task::AbortHandle;
 
 use crate::api::{ApiError, AppState, blocking};
 
+mod admit;
 mod enroll;
 mod hub;
+mod links;
 mod pairing;
 mod serve;
 mod setup;
 
 pub use enroll::code as enroll_code;
+pub use links::{link_code, link_status, remove as remove_link, through, unlink};
 pub use pairing::{pair, unpair};
 pub use setup::{boot, set_up, turn_off};
+
+#[cfg(test)]
+mod tests;
 
 /// How long a pairing code works.
 const CODE_LIFE: Duration = Duration::from_secs(600);
 /// Wrong handshakes a code survives before it is spent.
 const CODE_TRIES: u8 = 5;
+/// Room in each link stream's pipe between an SSH session and the hub.
+const LINK_PIPE: usize = 256 * 1024;
 
 /// The gateway link's shared state: where it points, whether it is up and why not, the running link, and the pairing
 /// code waiting to be used.
@@ -53,6 +62,15 @@ struct Inner {
     task: Option<AbortHandle>,
     code: Option<Pending>,
     enroll: Vec<Pending>,
+    link_code: Option<(Pending, String)>,
+    links: HashMap<String, Opener>,
+}
+
+/// An open link: the gateway channel it is on, and where to hand the hub a pipe to carry as a new stream on it.
+#[derive(Clone)]
+struct Opener {
+    ch: u32,
+    hub: UnboundedSender<(u32, DuplexStream)>,
 }
 
 /// A pairing code waiting to be typed into an app.
@@ -120,6 +138,56 @@ impl Gateway {
     /// Spends the code: an app paired with it.
     pub fn code_used(&self) {
         self.with(|inner| inner.code = None);
+    }
+
+    /// The link code in force, normalised, and the connection it links, if one is.
+    pub fn link_code(&self) -> Option<(String, String)> {
+        self.with(|inner| {
+            inner.link_code.take_if(|(pending, _)| pending.until <= Instant::now() || pending.tries >= CODE_TRIES);
+            inner.link_code.as_ref().map(|(pending, connection)| (pending.code.clone(), connection.clone()))
+        })
+    }
+
+    /// Spends the link code: a machine linked with it.
+    pub fn link_code_used(&self) {
+        self.with(|inner| inner.link_code = None);
+    }
+
+    /// Counts a handshake that failed with the link code.
+    pub fn link_code_failed(&self) {
+        self.with(|inner| {
+            if let Some((pending, _)) = inner.link_code.as_mut() {
+                pending.tries += 1;
+            }
+        });
+    }
+
+    /// Records that `connection`'s link is open on channel `ch`, replacing any older one.
+    fn link_up(&self, connection: String, ch: u32, hub: UnboundedSender<(u32, DuplexStream)>) {
+        self.with(|inner| inner.links.insert(connection, Opener { ch, hub }));
+    }
+
+    /// Forgets the link on channel `ch`, if one was there.
+    fn link_down(&self, ch: u32) {
+        self.with(|inner| inner.links.retain(|_, opener| opener.ch != ch));
+    }
+
+    /// Forgets every open link, once the socket that carried them is gone.
+    fn links_down(&self) {
+        self.with(|inner| inner.links.clear());
+    }
+
+    /// True when `connection`'s link is open now.
+    pub fn link_online(&self, connection: &str) -> bool {
+        self.with(|inner| inner.links.contains_key(connection))
+    }
+
+    /// A new stream to `connection`'s SSH server through its link, or none when the link is not open.
+    pub fn open_link(&self, connection: &str) -> Option<DuplexStream> {
+        let opener = self.with(|inner| inner.links.get(connection).cloned())?;
+        let (ours, theirs) = tokio::io::duplex(LINK_PIPE);
+        opener.hub.send((opener.ch, ours)).ok()?;
+        Some(theirs)
     }
 
     /// Counts a handshake that failed with the code.

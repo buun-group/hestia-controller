@@ -7,7 +7,7 @@ use rusqlite::{OptionalExtension, params};
 use crate::error::DaemonError;
 use crate::store::{Store, from_sql_ms, serde_resource, to_sql_ms};
 
-const COLUMNS: &str = "id, label, host, port, user, login, fingerprint, resource, public_key, created_at";
+const COLUMNS: &str = "id, label, host, port, user, login, fingerprint, resource, public_key, created_at, through";
 
 /// The name a login's secret is kept under in `secrets.json`, apart from connection keys.
 #[must_use]
@@ -40,7 +40,7 @@ pub fn get(store: &Store, id: &str) -> Result<Option<ShellInfo>, DaemonError> {
 /// When the write fails, such as when the id is taken.
 pub fn insert(store: &Store, info: &ShellInfo) -> Result<(), DaemonError> {
     store.lock().execute(
-        &format!("INSERT INTO shell ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"),
+        &format!("INSERT INTO shell ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"),
         params![
             info.id,
             info.label,
@@ -51,7 +51,8 @@ pub fn insert(store: &Store, info: &ShellInfo) -> Result<(), DaemonError> {
             info.fingerprint,
             info.resource.as_ref().map(ToString::to_string),
             info.public_key,
-            to_sql_ms(info.created_at)
+            to_sql_ms(info.created_at),
+            info.through
         ],
     )?;
     Ok(())
@@ -87,6 +88,7 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ShellInfo> {
         public_key: row.get(8)?,
         created_at: from_sql_ms(row.get(9)?),
         icon: None,
+        through: row.get(10)?,
     })
 }
 
@@ -111,6 +113,7 @@ mod tests {
             public_key: Some("ssh-ed25519 AAAA hestia".to_owned()),
             created_at: 1,
             icon: None,
+            through: Some("desk".to_owned()),
         };
         insert(&store, &info)?;
         assert!(insert(&store, &info).is_err());

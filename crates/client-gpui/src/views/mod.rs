@@ -22,6 +22,7 @@ mod guide;
 mod import;
 mod jobs;
 pub(crate) mod kit;
+mod link;
 mod mark;
 mod notify;
 mod offline;

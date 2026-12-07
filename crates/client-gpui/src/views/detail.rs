@@ -80,6 +80,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
         .gap(px(20.0))
         .child(header)
         .children(crate::views::shells::for_resource(workspace, theme, resource, cx))
+        .children(crate::views::link::card_for(workspace, theme, resource, cx))
         // Readings and actions stack on the left, details on the right; each card is only as tall as what it holds.
         .child(
             div()

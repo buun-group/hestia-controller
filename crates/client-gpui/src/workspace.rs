@@ -89,6 +89,8 @@ pub struct Workspace {
     pub agents: Agents,
     /// Connections and the add form.
     pub connections: Connections,
+    /// The open machine's link, when it is a reporter's machine.
+    pub links: crate::links::Links,
     /// The manifest being imported, while its card is open.
     pub import: Option<crate::import::Import>,
     /// Saved SSH logins and their form.
@@ -178,6 +180,7 @@ impl Workspace {
             chrome,
             agents: Agents::default(),
             connections: Connections::default(),
+            links: crate::links::Links::default(),
             import: None,
             shells: crate::shells::Shells::default(),
             credentials: crate::credentials::Credentials::default(),
@@ -270,6 +273,7 @@ impl Workspace {
                 self.link = Link::Online;
                 self.check_updates_when_due(cx);
                 self.refresh_history_when_due(cx);
+                self.refresh_link(cx);
                 self.refresh_dashboard_history(cx);
             }
             Err(error) => {

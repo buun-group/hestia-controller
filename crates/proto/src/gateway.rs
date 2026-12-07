@@ -28,6 +28,11 @@ pub const CHANNEL_BYTES: usize = 4;
 pub const MODE_PAIRED: u8 = 0;
 /// An app's first handshake message starts with this byte when it pairs with a one-time code.
 pub const MODE_PAIRING: u8 = 1;
+/// A reporter's first handshake message starts with this byte when it links its machine's SSH server to the daemon
+/// with a one-time link code. A link never reaches the API: the daemon only opens SSH streams to it.
+pub const MODE_LINKING: u8 = 2;
+/// A reporter's first handshake message starts with this byte when its machine is already linked.
+pub const MODE_LINKED: u8 = 3;
 
 /// A text message between the gateway and the daemon or an app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

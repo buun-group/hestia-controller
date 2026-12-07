@@ -13,8 +13,8 @@ use crate::LinkError;
 use crate::noise::Identity;
 use crate::socket::dial;
 
-mod handshake;
-mod session;
+pub(crate) mod handshake;
+pub(crate) mod session;
 
 use handshake::handshake;
 use session::run;
@@ -130,7 +130,7 @@ pub fn start(remote: Remote) -> Result<Proxy, LinkError> {
     Ok(Proxy { addr, state, stop })
 }
 
-fn runtime() -> Result<tokio::runtime::Runtime, LinkError> {
+pub(crate) fn runtime() -> Result<tokio::runtime::Runtime, LinkError> {
     tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|error| LinkError::Unreachable(error.to_string()))
 }
 

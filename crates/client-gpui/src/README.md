@@ -62,6 +62,7 @@ Code here follows:
 | `import.rs` | Importing a manifest: choose a file (or type its path where there is no file picker), the daemon's plan, apply with a second press for changes |
 | `input.rs` | A one-line text field on GPUI's input handler: typing, IME, selection, clipboard; masked fields show dots and refuse copy |
 | `line.rs` | The text field's painted line (text, selection, caret) and its box |
+| `links.rs` | A reporter machine's link on its page: status, a link code made with the reveal code, unlinking, and the SSH form that goes through it |
 | `theme.rs` | Buun Group tokens for light and dark, and the card, plate, well and dialog shadows; `theme/terminal.rs` the terminal's sixteen ANSI colours per theme, xterm's 256 and the selection wash; `theme/syntax.rs` the guide commands' colours, from the same ANSI hues; `theme/brands.rs` the brand logos the picker offers and their colours |
 | `assets.rs` | Bundled Geist fonts, Phosphor icons, the Hestia mark's halves and wordmark (from `pnpm brand`) and the Buun Group logo; `Icon`, in `assets/icon.rs` |
 | `art.rs` | The Hestia mark, the Buun Group logo, the grain, and product logos (Simple Icons, CC0) by brand, tinted by `Theme::logo` |

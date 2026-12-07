@@ -205,15 +205,27 @@ fn form_body(theme: &Theme, form: &Form, choices: Div, busy: bool, cx: &mut Cont
         Method::Password => field(theme, copy::FIELD_PASSWORD, form.password.clone()),
     };
 
-    let mut body = card(theme)
-        .child(card_title(theme, Icon::Key, copy::SSH_FORM_TITLE))
-        .child(field(theme, copy::FIELD_NAME, form.label.clone()))
-        .child(div().flex().gap(px(12.0)).child(field(theme, copy::FIELD_HOST, form.host.clone()).flex_1()).child(field(
+    let address = if form.through.is_some() {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .text_sm()
+            .text_color(theme.text_secondary)
+            .child(icon(Icon::Gateway, ICON_SM, theme.text_secondary))
+            .child(copy::THROUGH_LINK)
+    } else {
+        div().flex().gap(px(12.0)).child(field(theme, copy::FIELD_HOST, form.host.clone()).flex_1()).child(field(
             theme,
             copy::FIELD_PORT,
             super::ports::field(theme, form.port.clone(), form.port_open, cx),
-        )))
-        .children(super::ports::preset(form.port.read(cx).text()).filter(|preset| !preset.ssh).map(|preset| {
+        ))
+    };
+    let mut body = card(theme)
+        .child(card_title(theme, Icon::Key, copy::SSH_FORM_TITLE))
+        .child(field(theme, copy::FIELD_NAME, form.label.clone()))
+        .child(address)
+        .children(super::ports::preset(form.port.read(cx).text()).filter(|preset| !preset.ssh && form.through.is_none()).map(|preset| {
             div()
                 .flex()
                 .items_start()

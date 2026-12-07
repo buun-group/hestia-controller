@@ -38,6 +38,7 @@ fn login(state: &AppState, info: &ConnectionInfo) -> Option<(ShellInfo, Target)>
         public_key: None,
         created_at: info.created_at,
         icon: info.icon.clone(),
+        through: None,
     };
     Some((shell, target))
 }

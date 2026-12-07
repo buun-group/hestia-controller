@@ -35,10 +35,30 @@ pub struct Settings {
     /// Seconds between reports.
     #[serde(default = "default_interval")]
     pub interval_seconds: u64,
+    /// The link that lets the daemon reach this machine's own SSH server through the gateway; none while it is off.
+    /// Only `hestia-reporter link`, run on this machine, turns it on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<LinkSettings>,
+}
+
+/// A link's keys and the SSH port it reaches on loopback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkSettings {
+    /// This machine's private Noise key for the link, in hex. It never leaves this file.
+    pub identity: String,
+    /// The daemon's public Noise key, in hex: the only daemon the link answers.
+    pub daemon: String,
+    /// The SSH server's port on loopback.
+    #[serde(default = "default_port")]
+    pub port: u16,
 }
 
 fn default_interval() -> u64 {
     DEFAULT_INTERVAL
+}
+
+fn default_port() -> u16 {
+    hestia_link::machine::DEFAULT_PORT
 }
 
 /// Where the file lives for this user.

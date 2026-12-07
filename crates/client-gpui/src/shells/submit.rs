@@ -12,7 +12,7 @@ impl Workspace {
     fn shell_request(&self, cx: &Context<Self>, fingerprint: Option<String>) -> Result<ShellRequest, String> {
         let form = self.shells.form.as_ref().ok_or_else(String::new)?;
         let read = |field: &Entity<TextInput>| field.read(cx).text().trim().to_owned();
-        let (host, user) = (read(&form.host), read(&form.user));
+        let (host, user) = (form.through.clone().unwrap_or_else(|| read(&form.host)), read(&form.user));
         let login = match form.method {
             Method::Made => ShellLogin::Made { key: form.made.as_ref().map(|made| made.key.clone()).ok_or_else(|| crate::copy::MAKE_KEY_FIRST.to_owned())? },
             Method::File => {
@@ -31,6 +31,7 @@ impl Workspace {
             login,
             fingerprint,
             resource: form.resource.clone(),
+            through: form.through.clone(),
         })
     }
 

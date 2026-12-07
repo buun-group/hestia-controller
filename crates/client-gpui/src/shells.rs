@@ -75,6 +75,9 @@ pub struct Form {
     pub stage: Stage,
     /// The last thing that went wrong.
     pub error: Option<String>,
+    /// The reporter connection whose link the login goes through, when it does; the address and port then do not
+    /// apply, since the link reaches only the machine's own SSH server.
+    pub through: Option<String>,
 }
 
 /// The SSH logins' state.
@@ -153,6 +156,7 @@ impl Workspace {
             copied: false,
             stage: Stage::Editing,
             error: None,
+            through: None,
         });
         cx.notify();
     }

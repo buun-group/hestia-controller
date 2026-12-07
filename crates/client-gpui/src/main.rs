@@ -31,6 +31,7 @@ mod jobs;
 mod keys;
 mod launch;
 mod line;
+mod links;
 mod marks;
 mod notifications;
 mod palette;

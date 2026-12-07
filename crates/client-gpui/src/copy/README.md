@@ -14,6 +14,7 @@ Parts of `copy.rs`, split out to keep each file short. Every word the client wri
 | `guides.rs` | The setup guides, per adapter: steps with plain words and the commands to copy (Windows, Linux, Kubernetes, Proxmox, UniFi, reporter) |
 | `brands.rs` | The icon picker: brand names as their owners write them, the glyphs' names |
 | `kinds.rs` | The words for each kind of thing: providers, resources, health, steps, agents, approvals, themes |
+| `links.rs` | A reporter machine's link through the gateway, and the SSH login that goes through it |
 | `jobs.rs` | The Active jobs page: its heading, the empty state, a job's kind |
 | `sessions.rs` | The Sessions page and its environments: fields, states, a session's name |
 | `notifications.rs` | Desktop notifications and channels: the settings section, the form, how to get each URL |

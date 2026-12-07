@@ -3,12 +3,10 @@
 //! resolves those that ended. `GET /v1/alerts` lists them; `POST /v1/alerts/ack` marks them seen. The snapshot carries
 //! the open ones, so the window's bell needs no second request.
 
-use std::collections::HashMap;
-
 use axum::Json;
 use axum::extract::{Query, State};
 use hestia_proto::{AckRequest, Alert, AlertsResponse, Severity, Snapshot};
-use rusqlite::{Row, params};
+use rusqlite::{OptionalExtension, Row, params};
 use serde::Deserialize;
 
 use crate::api::{ApiError, AppState, blocking};
@@ -16,17 +14,16 @@ use crate::error::DaemonError;
 use crate::store::{Store, from_sql_ms, serde_resource, to_sql_ms};
 
 mod rules;
+mod settle;
 
 use rules::problems;
+pub use settle::Settle;
 
 /// How long a resolved alert is kept, in milliseconds (30 days).
 const KEEP_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 /// How many resolved alerts the list answers by default, and the most it answers.
 const DEFAULT_RESOLVED: u32 = 50;
 const MAX_RESOLVED: u32 = 500;
-/// How long a problem must last before its alert opens, and how long it must be gone before its alert resolves, in
-/// milliseconds: a pod that restarts every minute, or a reading over its limit for one poll, does not ring the bell.
-const SETTLE_MS: u64 = 2 * 60 * 1000;
 const COLUMNS: &str = "id, subject, resource, severity, title, detail, opened_at, resolved_at, acknowledged";
 
 fn severity_text(severity: Severity) -> &'static str {
@@ -80,55 +77,6 @@ pub struct Evaluated {
     pub events: Vec<Event>,
 }
 
-/// When each problem was first seen, and when each open alert's problem was first missing, kept between polls so an
-/// alert opens and resolves only once the change has lasted.
-#[derive(Debug)]
-pub struct Settle {
-    /// How long a change must last, in milliseconds.
-    hold_ms: u64,
-    /// Problem subjects, and when each was first seen in an unbroken row of polls.
-    seen: HashMap<String, u64>,
-    /// Open alert subjects whose problem is missing, and since when.
-    gone: HashMap<String, u64>,
-}
-
-impl Default for Settle {
-    fn default() -> Self {
-        Self::new(SETTLE_MS)
-    }
-}
-
-impl Settle {
-    /// Waits `hold_ms` before opening or resolving.
-    #[must_use]
-    pub fn new(hold_ms: u64) -> Self {
-        Self { hold_ms, seen: HashMap::new(), gone: HashMap::new() }
-    }
-
-    /// Notes the problems seen at `at`, and keeps those that have lasted, or whose alert is already open.
-    fn ready(&mut self, now: Vec<rules::Problem>, open: &[Alert], at: u64) -> Vec<rules::Problem> {
-        self.seen.retain(|subject, _| now.iter().any(|problem| &problem.subject == subject));
-        let hold = self.hold_ms;
-        now.into_iter()
-            .filter(|problem| {
-                self.gone.remove(&problem.subject);
-                let first = *self.seen.entry(problem.subject.clone()).or_insert(at);
-                at.saturating_sub(first) >= hold || open.iter().any(|alert| alert.subject == problem.subject)
-            })
-            .collect()
-    }
-
-    /// True when the open alert `subject`, whose problem is missing at `at`, has been missing long enough to resolve.
-    fn ended(&mut self, subject: &str, at: u64) -> bool {
-        let first = *self.gone.entry(subject.to_owned()).or_insert(at);
-        let ended = at.saturating_sub(first) >= self.hold_ms;
-        if ended {
-            self.gone.remove(subject);
-        }
-        ended
-    }
-}
-
 /// Brings the alert table in line with `snapshot` at `at`: answers the open alerts and what changed. A problem opens
 /// an alert only once it has lasted `settle`'s hold, and an alert resolves only once its problem has been gone as long.
 ///
@@ -166,6 +114,7 @@ pub fn evaluate(store: &Store, settle: &mut Settle, snapshot: &Snapshot, at: u64
                 }
             }
             Some(_) => {}
+            None if reopened(&transaction, settle, problem, at, &mut events)? => {}
             None => {
                 transaction.execute(
                     "INSERT INTO alert (subject, resource, severity, title, detail, opened_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -200,6 +149,11 @@ pub fn evaluate(store: &Store, settle: &mut Settle, snapshot: &Snapshot, at: u64
             continue;
         }
         transaction.execute("UPDATE alert SET resolved_at = ?1 WHERE id = ?2", params![to_sql_ms(at), alert.id])?;
+        if settle.quiet.remove(&alert.subject) {
+            // It has come and gone before: no word until it stays gone.
+            tracing::info!(alert = %alert.title, "alert resolved again, quietly");
+            continue;
+        }
         tracing::info!(alert = %alert.title, "alert resolved");
         events.push(Event { alert: Alert { resolved_at: Some(at), ..alert.clone() }, change: Change::Resolved });
     }
@@ -211,6 +165,39 @@ pub fn evaluate(store: &Store, settle: &mut Settle, snapshot: &Snapshot, at: u64
     };
     transaction.commit()?;
     Ok(Evaluated { open: alerts, events })
+}
+
+/// Reopens the alert `problem` had, when it resolved within `settle`'s flap window: the same trouble back, so no new
+/// alert and no word, unless it came back worse. Answers whether it reopened one.
+fn reopened(
+    transaction: &rusqlite::Transaction<'_>,
+    settle: &mut Settle,
+    problem: &rules::Problem,
+    at: u64,
+    events: &mut Vec<Event>,
+) -> Result<bool, DaemonError> {
+    let since = to_sql_ms(at.saturating_sub(settle.flap_ms));
+    let recent = transaction
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM alert WHERE subject = ?1 AND resolved_at >= ?2 ORDER BY resolved_at DESC LIMIT 1"),
+            params![problem.subject, since],
+            from_row,
+        )
+        .optional()?;
+    let Some(old) = recent else { return Ok(false) };
+    let seen = old.acknowledged && problem.severity <= old.severity;
+    transaction.execute(
+        "UPDATE alert SET resolved_at = NULL, severity = ?1, title = ?2, detail = ?3, acknowledged = ?4 WHERE id = ?5",
+        params![severity_text(problem.severity), problem.title, problem.detail, seen, old.id],
+    )?;
+    settle.quiet.insert(problem.subject.clone());
+    tracing::info!(alert = %problem.title, "alert back soon after it resolved, reopened quietly");
+    if problem.severity > old.severity {
+        let alert =
+            Alert { severity: problem.severity, title: problem.title.clone(), detail: problem.detail.clone(), resolved_at: None, acknowledged: false, ..old };
+        events.push(Event { alert, change: Change::Worse });
+    }
+    Ok(true)
 }
 
 #[derive(Deserialize)]
@@ -265,7 +252,7 @@ mod tests {
     #[test]
     fn a_problem_opens_once_and_resolves_when_it_ends() -> Result<(), DaemonError> {
         let store = Store::in_memory()?;
-        let mut settle = Settle::new(0);
+        let mut settle = Settle::new(0, 0);
         let first = evaluate(&store, &mut settle, &lab(Health::Down, 20.0), 1)?;
         assert_eq!(first.open.len(), 1);
         assert_eq!(first.open[0].title, "k3s-01 is down");
@@ -280,7 +267,7 @@ mod tests {
     #[test]
     fn a_reading_turning_critical_asks_again() -> Result<(), DaemonError> {
         let store = Store::in_memory()?;
-        let mut settle = Settle::new(0);
+        let mut settle = Settle::new(0, 0);
         evaluate(&store, &mut settle, &lab(Health::Healthy, 91.0), 1)?;
         store.lock().execute("UPDATE alert SET acknowledged = 1", [])?;
         let worse = evaluate(&store, &mut settle, &lab(Health::Healthy, 97.0), 2)?;
@@ -292,7 +279,7 @@ mod tests {
     #[test]
     fn a_flapping_problem_rings_once_it_lasts_and_ends_once_it_stays_gone() -> Result<(), DaemonError> {
         let store = Store::in_memory()?;
-        let mut settle = Settle::new(100);
+        let mut settle = Settle::new(100, 0);
         // Down for one poll, back, down again: never long enough to open.
         assert_eq!(changes(&evaluate(&store, &mut settle, &lab(Health::Down, 20.0), 0)?), []);
         assert_eq!(changes(&evaluate(&store, &mut settle, &lab(Health::Healthy, 20.0), 50)?), []);
@@ -306,6 +293,26 @@ mod tests {
         // Healthy past the hold: it resolves.
         assert_eq!(changes(&evaluate(&store, &mut settle, &lab(Health::Healthy, 20.0), 210)?), []);
         assert_eq!(changes(&evaluate(&store, &mut settle, &lab(Health::Healthy, 20.0), 320)?), [Change::Resolved]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_problem_back_soon_after_it_resolved_reopens_quietly() -> Result<(), DaemonError> {
+        let store = Store::in_memory()?;
+        let mut settle = Settle::new(0, 1000);
+        // The first time rings, and so does the first end.
+        assert_eq!(changes(&evaluate(&store, &mut settle, &lab(Health::Down, 20.0), 1)?), [Change::Opened]);
+        assert_eq!(changes(&evaluate(&store, &mut settle, &lab(Health::Healthy, 20.0), 2)?), [Change::Resolved]);
+        // Back within the window, again and again: the same alert, and not a word.
+        for at in [100, 300, 500] {
+            let back = evaluate(&store, &mut settle, &lab(Health::Down, 20.0), at)?;
+            assert_eq!((back.open.len(), back.events.len()), (1, 0));
+            assert_eq!(changes(&evaluate(&store, &mut settle, &lab(Health::Healthy, 20.0), at + 1)?), []);
+        }
+        let rows: i64 = store.lock().query_row("SELECT COUNT(*) FROM alert", [], |row| row.get(0))?;
+        assert_eq!(rows, 1);
+        // Gone longer than the window: the next time rings again.
+        assert_eq!(changes(&evaluate(&store, &mut settle, &lab(Health::Down, 20.0), 2000)?), [Change::Opened]);
         Ok(())
     }
 }

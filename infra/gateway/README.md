@@ -42,6 +42,14 @@ You need Node 22 and pnpm 10, and a free Cloudflare account. Nothing here needs 
    Keep both tokens in your password manager; they are not shown again. Run it again to deploy a new version: it keeps
    the tokens. `pnpm gateway:setup --rotate` makes new ones.
 
+   To pick the Cloudflare account without a browser sign in, keep it in a `.envrc` at the repository root (git ignores
+   it) and let [direnv](https://direnv.net) load it. The token needs Workers Scripts: Edit on that account:
+
+   ```sh
+   export CLOUDFLARE_ACCOUNT_ID=<your account id>
+   export CLOUDFLARE_API_TOKEN=<an API token>
+   ```
+
 2. In the Hestia app on the daemon's machine, open Settings, Remote access, paste the three values and press Connect.
    The daemon dials the gateway once with the daemon token before it keeps anything, seals both tokens in its
    `secrets.json`, and stays connected from then on, across restarts. Turn off forgets them.

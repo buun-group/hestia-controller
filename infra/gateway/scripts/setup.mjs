@@ -93,6 +93,9 @@ async function main() {
       if (/not authenticated/i.test(out)) throw new Error("signed out");
     });
   } catch {
+    if (process.env.CLOUDFLARE_API_TOKEN) {
+      throw new Error("Cloudflare refused CLOUDFLARE_API_TOKEN. Check the token in your .envrc has Workers Scripts: Edit, and CLOUDFLARE_ACCOUNT_ID names its account.");
+    }
     say("Signing in to Cloudflare. A browser window opens.\n");
     await attached(["login"]);
   }

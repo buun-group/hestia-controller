@@ -16,3 +16,5 @@ node_modules/
 # Secrets CryptFlare writes (cf pull). Never commit them.
 .env
 .env.*
+# direnv: your Cloudflare account for pnpm gateway:setup. Never commit it.
+.envrc

@@ -17,11 +17,13 @@ use tokio::task::AbortHandle;
 
 use crate::api::{ApiError, AppState, blocking};
 
+mod enroll;
 mod hub;
 mod pairing;
 mod serve;
 mod setup;
 
+pub use enroll::code as enroll_code;
 pub use pairing::{pair, unpair};
 pub use setup::{boot, set_up, turn_off};
 
@@ -50,6 +52,7 @@ struct Inner {
     error: Option<String>,
     task: Option<AbortHandle>,
     code: Option<Pending>,
+    enroll: Vec<Pending>,
 }
 
 /// A pairing code waiting to be typed into an app.

@@ -49,6 +49,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
             Some(form) => form_card(workspace, theme, form, cx).into_any_element(),
             None => choices(workspace, theme, cx).into_any_element(),
         })
+        .child(crate::views::enroll::render(workspace, theme, cx))
         .child(crate::views::import::render(workspace, theme, cx))
         .child(list(workspace, theme, cx))
         .child(crate::views::shells::render(workspace, theme, cx))

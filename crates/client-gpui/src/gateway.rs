@@ -18,7 +18,10 @@ use crate::copy;
 use crate::input::TextInput;
 use crate::workspace::{Link, Workspace};
 
+mod enroll;
 mod settings;
+
+pub use enroll::Enroll;
 
 /// The pairing's file, beside the preferences.
 const FILE: &str = "gateway.json";
@@ -141,6 +144,8 @@ pub struct Gateway {
     pub made: Option<PairCode>,
     /// Settings: the set up form: gateway address, daemon token, client token.
     pub setup: Option<(Entity<TextInput>, Entity<TextInput>, Entity<TextInput>)>,
+    /// Connections: Add a machine.
+    pub enroll: Enroll,
 }
 
 impl Workspace {

@@ -1,7 +1,7 @@
 //! Remote access through the Hestia Gateway, as the daemon sees it: whether its link is up, the paired apps, a
 //! one-time pairing code (for the reveal code), unpairing an app, and setting the gateway up or turning it off.
 
-use hestia_proto::gateway::{GatewaySetup, GatewayStatus, PairCode};
+use hestia_proto::gateway::{EnrollCode, GatewaySetup, GatewayStatus, PairCode};
 use hestia_proto::{AUTHORIZATION, TERMINAL_CODE, routes};
 
 use super::{ApiClient, ClientError, TEST_TIMEOUT, read, read_empty};
@@ -32,6 +32,14 @@ impl ApiClient {
     /// When `config.toml` sets the gateway, or the daemon cannot be reached.
     pub fn gateway_turn_off(&self) -> Result<(), ClientError> {
         read_empty(self.agent.delete(self.url(routes::GATEWAY)).header(AUTHORIZATION, self.bearer()).call().map_err(|_| self.unreachable())?)
+    }
+
+    /// A one-time code for Add a machine, with the install lines that carry it.
+    ///
+    /// # Errors
+    /// When no gateway with a client token is set up, or the daemon cannot be reached.
+    pub fn gateway_enroll(&self) -> Result<EnrollCode, ClientError> {
+        read(self.agent.post(self.url(routes::GATEWAY_ENROLL)).header(AUTHORIZATION, self.bearer()).send_empty().map_err(|_| self.unreachable())?)
     }
 
     /// A pairing code for one more app, for the reveal code `code`.

@@ -9,10 +9,15 @@
 # Through a Hestia Gateway, HESTIA_DAEMON is the gateway's wss:// address and HESTIA_GATEWAY_CLIENT_TOKEN takes the
 # fingerprint's place.
 #
+# Easiest: Hestia's Add a machine gives a line that fetches this script from your Hestia Gateway, which sets
+# $HestiaGateway to its own address, with a one-time code that sets everything else up:
+#
+#   $env:HESTIA_ENROLL='K7QF-3MZD-9WXR'; irm 'https://hestia-gateway.you.workers.dev/install.ps1?v=0.3.0' | iex
+#
 # It picks the newest release that carries a reporter for this machine (a stable one before a beta), or the tag in
 # HESTIA_VERSION, such as v0.3.0-beta.19. The download must match the release's SHA256SUMS. The program goes in
 # %LOCALAPPDATA%\Programs\hestia-reporter, which joins this user's PATH. Running it again updates the reporter in place.
-# Run it in an admin PowerShell, which registering a task at logon needs; the reporter itself runs as you, so it sees
+# Run it in an admin PowerShell, which registering a task at startup needs; the reporter itself runs as you, so it sees
 # your WSL distributions and Docker Desktop.
 
 $ErrorActionPreference = 'Stop'
@@ -79,7 +84,12 @@ if (($path -split ';') -notcontains $folder) {
     Write-Host "Added $folder to your PATH; new terminals find $name by name."
 }
 
-if ($env:HESTIA_DAEMON -and $env:HESTIA_GATEWAY_CLIENT_TOKEN -and $env:HESTIA_ID -and $env:HESTIA_REPORTER_KEY) {
+if ($env:HESTIA_ENROLL -and $HestiaGateway) {
+    # Served by a Hestia Gateway, whose /install.ps1 sets $HestiaGateway: the code from Add a machine does the rest.
+    $code = $env:HESTIA_ENROLL
+    Remove-Item Env:HESTIA_ENROLL
+    & $exe install --daemon $HestiaGateway --enroll $code
+} elseif ($env:HESTIA_DAEMON -and $env:HESTIA_GATEWAY_CLIENT_TOKEN -and $env:HESTIA_ID -and $env:HESTIA_REPORTER_KEY) {
     # Through a Hestia Gateway: no fingerprint, and the token reaches install through HESTIA_GATEWAY_CLIENT_TOKEN.
     & $exe install --daemon $env:HESTIA_DAEMON --id $env:HESTIA_ID
 } elseif ($env:HESTIA_DAEMON -and $env:HESTIA_FINGERPRINT -and $env:HESTIA_ID -and $env:HESTIA_REPORTER_KEY) {

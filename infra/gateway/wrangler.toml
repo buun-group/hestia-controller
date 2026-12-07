@@ -5,6 +5,12 @@ main = "src/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+# The install scripts it serves (src/install.ts) are bundled from install/ as text.
+[[rules]]
+type = "Text"
+globs = ["**/*.sh", "**/*.ps1"]
+fallthrough = false
+
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"

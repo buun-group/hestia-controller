@@ -10,6 +10,7 @@ mod connections;
 mod credentials;
 mod detail;
 mod devices;
+mod enroll;
 mod environments;
 mod fleet;
 mod footer;

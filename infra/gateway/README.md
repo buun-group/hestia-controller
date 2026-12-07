@@ -54,7 +54,7 @@ You need Node 22 and pnpm 10, and a free Cloudflare account. Nothing here needs 
    The daemon dials the gateway once with the daemon token before it keeps anything, seals both tokens in its
    `secrets.json`, and stays connected from then on, across restarts. Turn off forgets them.
 
-3. Pair a PC. In the same section, Pair a computer makes a one-time code with your reveal code. On the other PC, the
+3. Optional: drive Hestia from another PC. In the same section, Drive Hestia from another computer makes a one-time code with your reveal code. On the other PC, the
    app's Connect through a gateway form (under "controllerd is not answering") takes the gateway address, the client
    token and that code.
 
@@ -132,6 +132,8 @@ Paths, on the Worker:
 | `GET /v1/daemon`, WebSocket upgrade, `DAEMON_TOKEN` | The daemon's socket |
 | `GET /v1/app`, WebSocket upgrade, `CLIENT_TOKEN` | An app's socket |
 | `GET /v1/reporter`, WebSocket upgrade, `CLIENT_TOKEN` | A reporter's socket |
+| `GET /v1/enroll`, WebSocket upgrade, no token | A machine enrolling with a one-time code from Add a machine: one message, one answer, closed |
+| `GET /install.sh`, `GET /install.ps1`, optional `?v=<version>` | The repository's install scripts, bundled at deploy, with this gateway's address (and the release) in front. No secret |
 | Any path but `/healthz`, a secret not set | 503; the Worker's log names the secret to set |
 | Wrong or missing token | 401 |
 | One of the three paths, not an upgrade | 426 |
@@ -145,6 +147,8 @@ Every socket meets in one Durable Object, `Hub`, named `hub`. Each app gets a ch
 | Daemon | Binary `ch` then `P` | Sends `P` to the app on `ch`. No such app: sends the daemon `{"t":"close","ch":n}`. Under 4 bytes: ignored |
 | Daemon | `{"t":"kick","ch":n}` | Closes that app with 1008, "refused by the daemon" |
 | Reporter | `{"id","key","output","every"?}` | Sends the daemon `{"t":"report",...}`. No daemon: keeps it as that reporter's latest |
+| Enrolling machine | `{"code","name","os"}`, each at most 64 characters | Sends the daemon `{"t":"enroll","ch":n,...}` on a channel of its own. No daemon or not valid: sends `{"t":"offline"}` and closes. Only the first message counts |
+| Daemon | `{"t":"enrolled","ch":n,...}` or `{"t":"refuse","ch":n,"why"}` | Sends it to that enrolling machine, then closes it |
 | Gateway | `{"t":"open","ch":n}` to the daemon | When an app connects while the daemon is there, and for every app when the daemon connects |
 | Gateway | `{"t":"close","ch":n}` to the daemon | When an app's socket closes or fails |
 | Gateway | `{"t":"online"}` / `{"t":"offline"}` to apps | To every app when the daemon connects or leaves, and to each new app right away |

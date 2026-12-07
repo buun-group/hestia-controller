@@ -31,6 +31,7 @@ Code here follows:
 | `titlebar.rs` | Mark (Refreshing while a refresh runs), sidebar toggle, the search pill that opens the command palette, refresh, settings, help (opens the repository), a green update button while a newer release is out (opens Settings at Updates), and window controls where the app draws them; every icon button has a tooltip |
 | `sidebar.rs` | The pages by category under headings with icons (`sidebar/nav.rs`: Overview; Monitoring with Alerts and Active jobs, counts or a dot; Automation with AI agents and Sessions; Setup with Connections and Credentials), open Terminals (a dot while live), then providers by family under their heading and icon, with their resources as a folding tree; collapses to a rail that peeks open on hover |
 | `tree.rs` | A provider's resources in tree order, folded children left out |
+| `enroll.rs` | Connections, Add a machine: one-time install lines for Linux and macOS and for Windows, each with Copy |
 | `security.rs` | Settings, Security: the reveal code (set or change it) and the terminal lock it turns on and off |
 | `gateway.rs` | Settings, Remote access: the daemon's gateway link, a one-time pairing code for the reveal code, the paired computers with Unpair; on a remote window, which gateway and Forget |
 | `fleet.rs` | Settings, Compute agents: the Claude and git tokens, the Linux machines lent with their caps, the limits per agent, the recent runs with Stop |

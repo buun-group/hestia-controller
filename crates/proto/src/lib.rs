@@ -108,6 +108,9 @@ pub mod routes {
     /// `POST`: a one-time code that pairs one more app to reach the daemon through the gateway
     /// ([`super::gateway::PairCode`]). Takes the reveal code.
     pub const GATEWAY_PAIR: &str = "/v1/gateway/pair";
+    /// `POST`: a one-time code for Add a machine, and the install lines that use it
+    /// ([`super::gateway::EnrollCode`]). Needs a gateway with its client token.
+    pub const GATEWAY_ENROLL: &str = "/v1/gateway/enroll";
     /// `DELETE`: unpairs the app with Noise key `{key}`.
     pub const GATEWAY_DEVICE: &str = "/v1/gateway/devices/{key}";
     /// `GET`: whether terminals ask for the reveal code, as [`super::TerminalLock`]; `PUT`: turns that on or off,

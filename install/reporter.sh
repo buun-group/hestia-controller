@@ -7,6 +7,11 @@
 #
 #   curl -fsSL .../install/reporter.sh | sh -s -- --daemon https://hestia.lan:7421 --fingerprint AB:CD:... --id my-pc --key <key>
 #
+# Easiest: Hestia's Add a machine gives a line that fetches this script from your Hestia Gateway, with the gateway's
+# address in HESTIA_GATEWAY, and a one-time code that sets everything else up:
+#
+#   curl -fsSL 'https://hestia-gateway.you.workers.dev/install.sh?v=0.3.0' | sh -s -- K7QF-3MZD-9WXR
+#
 # It picks the newest release that carries a reporter for this machine (a stable one before a beta), or the tag in
 # HESTIA_VERSION, such as v0.3.0-beta.19. The download must match the release's SHA256SUMS. The program goes in
 # HESTIA_BIN_DIR, ~/.local/bin by default. Running it again updates the reporter in place.
@@ -84,6 +89,10 @@ case ":$PATH:" in
   *) printf 'Add %s to PATH to run %s by name.\n' "$DEST" "$NAME" ;;
 esac
 
+# Served by a Hestia Gateway (its /install.sh sets HESTIA_GATEWAY): the one argument is the code from Add a machine.
+if [ -n "${HESTIA_GATEWAY:-}" ] && [ "$#" -eq 1 ] && [ "${1#--}" = "$1" ]; then
+  exec "$DEST/$NAME" install --daemon "$HESTIA_GATEWAY" --enroll "$1"
+fi
 if [ "$#" -gt 0 ]; then
   exec "$DEST/$NAME" install "$@"
 fi

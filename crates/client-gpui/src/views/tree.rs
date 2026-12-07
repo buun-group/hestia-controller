@@ -41,6 +41,15 @@ pub fn rows<'a>(resources: &'a [Resource], folded: impl Fn(&ResourceId) -> bool)
     ordered
 }
 
+/// The one top-level resource named as its provider is, such as a reporter's machine under the connection named after
+/// it. The sidebar shows it as the provider's own row rather than the same name twice.
+pub fn same_as_provider<'a>(resources: &'a [Resource], label: &str) -> Option<&'a ResourceId> {
+    let known: HashSet<&ResourceId> = resources.iter().map(|resource| &resource.id).collect();
+    let mut tops = resources.iter().filter(|resource| resource.parent.as_ref().is_none_or(|parent| !known.contains(parent)));
+    let top = tops.next()?;
+    (tops.next().is_none() && top.name.trim().eq_ignore_ascii_case(label.trim())).then_some(&top.id)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -76,6 +85,15 @@ mod tests {
         let order = names(&rows(&lab, |_| false));
         let want = [("gw", 0, true), ("switch", 1, true), ("port", 2, false), ("lan", 1, false)];
         assert_eq!(order, want.map(|(name, depth, kids)| (name.to_owned(), depth, kids)));
+    }
+
+    #[test]
+    fn a_lone_top_named_as_its_provider_stands_for_it() {
+        let lab = lab();
+        assert_eq!(same_as_provider(&lab, "GW"), Some(&ResourceId::new("p", "gw")));
+        assert_eq!(same_as_provider(&lab, "Lab"), None);
+        let two = [resource("gw", None), resource("nas", None)];
+        assert_eq!(same_as_provider(&two, "gw"), None);
     }
 
     #[test]

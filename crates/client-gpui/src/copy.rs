@@ -128,6 +128,12 @@ pub const FOLD_ALL: &str = "Fold all";
 pub const UNFOLD_ALL: &str = "Unfold all";
 /// The sidebar's edge.
 pub const RESIZE_SIDEBAR: &str = "Drag to resize. Double click to reset.";
+/// A sidebar connection's name, on hover.
+pub const RENAME_HINT: &str = "Double click to rename";
+/// The rename field, when emptied.
+pub const RENAME_PLACEHOLDER: &str = "Name";
+/// The toast when the daemon refuses a new name.
+pub const RENAME_FAILED: &str = "Could not rename it";
 /// Window controls.
 pub const MINIMISE: &str = "Minimise";
 /// Window controls.

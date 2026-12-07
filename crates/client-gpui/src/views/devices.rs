@@ -1,15 +1,19 @@
 //! The sidebar's devices: each provider's header and, unless folded, its resources as a tree. On the rail, the header
 //! alone. Split from `sidebar.rs`; it draws whatever the daemon reports, so a new adapter needs nothing here.
 
-use gpui::{Animation, AnimationExt, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, ease_out_quint, prelude::*, px};
+use gpui::{
+    Animation, AnimationExt, ClickEvent, Context, Div, FontWeight, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled, div, ease_out_quint,
+    prelude::*, px,
+};
 use hestia_core::{Health, ProviderKind};
 use hestia_proto::ProviderSnapshot;
 
 use crate::assets::Icon;
+use crate::copy;
 use crate::theme::Theme;
 use crate::views::kit::{DURATION_FAST, ICON_SM, brand_mark, caret, dot, health_colors, kind_icon, tip};
 use crate::views::sidebar::row;
-use crate::views::tree::{Row, rows};
+use crate::views::tree::{Row, rows, same_as_provider};
 use crate::workspace::{Selection, Workspace};
 
 /// How far each level of the tree steps in.
@@ -22,7 +26,10 @@ pub(super) fn provider_rows(workspace: &Workspace, theme: &Theme, provider: &Pro
     let id = provider.info.id.clone();
     let folded = workspace.is_folded(&id);
     let group_name = SharedString::from(format!("provider-{id}"));
-    let header = row(theme, group_name.clone(), false, rail)
+    // A machine named as its connection is drawn as the connection's own row, not a second line with the same name.
+    let merged = same_as_provider(&provider.resources, &provider.info.label).cloned();
+    let selected = merged.as_ref().is_some_and(|root| workspace.selection == Selection::Resource(root.clone()));
+    let header = row(theme, group_name.clone(), selected, rail)
         .group(group_name.clone())
         .relative()
         .font_weight(FontWeight::SEMIBOLD)
@@ -37,11 +44,56 @@ pub(super) fn provider_rows(workspace: &Workspace, theme: &Theme, provider: &Pro
             None => this.select_overview(cx),
         }))
     } else {
-        let fold_id = id.clone();
+        let (fold_id, caret_id, rename_id, label) = (id.clone(), id.clone(), id.clone(), provider.info.label.clone());
+        let target = merged.clone();
+        let editing = workspace.renaming.as_ref().filter(|renaming| renaming.id == id).map(|renaming| renaming.input.clone());
+        let name = match editing {
+            Some(input) => div()
+                .id(SharedString::from(format!("rename-{id}")))
+                .flex_1()
+                .min_w_0()
+                .font_weight(FontWeight::NORMAL)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| match event.keystroke.key.as_str() {
+                    "enter" => this.finish_rename(cx),
+                    "escape" => this.cancel_rename(cx),
+                    _ => {}
+                }))
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| this.finish_rename(cx)))
+                // Clicks in the field place the caret; they neither fold nor select the row.
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(input)
+                .into_any_element(),
+            None => div().flex_1().truncate().child(provider.info.label.clone()).into_any_element(),
+        };
+        let caret_hover = theme.alpha_8;
         header
-            .child(div().flex_1().truncate().child(provider.info.label.clone()))
-            .child(fold_mark(theme, &group_name, &id, folded))
-            .on_click(cx.listener(move |this, _, _, cx| this.toggle_fold(&fold_id, cx)))
+            .tooltip(tip(copy::RENAME_HINT))
+            .child(name)
+            .child(
+                div()
+                    .id(SharedString::from(format!("fold-provider-{id}")))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(18.0))
+                    .rounded(px(4.0))
+                    .hover(move |style| style.bg(caret_hover))
+                    .child(fold_mark(theme, &group_name, &id, folded))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_fold(&caret_id, cx);
+                    })),
+            )
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if event.click_count() >= 2 {
+                    this.start_rename(rename_id.clone(), &label, window, cx);
+                    return;
+                }
+                match &target {
+                    Some(root) => this.select(root.clone(), cx),
+                    None => this.toggle_fold(&fold_id, cx),
+                }
+            }))
     };
 
     let group = div().flex().flex_col().gap(px(1.0)).child(header);
@@ -49,7 +101,13 @@ pub(super) fn provider_rows(workspace: &Workspace, theme: &Theme, provider: &Pro
         return group;
     }
     let mut resources = div().flex().flex_col().gap(px(1.0));
-    for tree_row in rows(&provider.resources, |resource| workspace.is_folded(resource.as_str())) {
+    for mut tree_row in rows(&provider.resources, |resource| workspace.is_folded(resource.as_str())) {
+        if merged.as_ref() == Some(&tree_row.resource.id) {
+            continue;
+        }
+        if merged.is_some() {
+            tree_row.depth = tree_row.depth.saturating_sub(1);
+        }
         resources = resources.child(resource_row(workspace, theme, &tree_row, cx));
     }
     group.child(resources.with_animation(

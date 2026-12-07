@@ -20,12 +20,18 @@ pub type Shared = Arc<RwLock<Snapshot>>;
 
 /// Runs forever: poll, publish, keep the readings, wait for the interval or a nudge.
 pub async fn run(registry: Registry, store: Store, secrets: Secrets, snapshot: Shared, interval: Duration, nudge: Arc<Notify>) {
+    let settle = Arc::new(std::sync::Mutex::new(crate::alerts::Settle::default()));
     loop {
         let mut polled = poll_all(&registry.current()).await;
         let metrics: Vec<_> = polled.providers.iter().flat_map(|provider| provider.metrics.clone()).collect();
         let at = polled.polled_at;
-        let (alert_store, judged) = (store.clone(), polled.clone());
-        match tokio::task::spawn_blocking(move || crate::alerts::evaluate(&alert_store, &judged, at)).await {
+        let (alert_store, judged, settle) = (store.clone(), polled.clone(), settle.clone());
+        match tokio::task::spawn_blocking(move || {
+            let mut settle = settle.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            crate::alerts::evaluate(&alert_store, &mut settle, &judged, at)
+        })
+        .await
+        {
             Ok(Ok(evaluated)) => {
                 polled.alerts = evaluated.open;
                 if !evaluated.events.is_empty() {

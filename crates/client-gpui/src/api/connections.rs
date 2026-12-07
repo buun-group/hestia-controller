@@ -1,9 +1,9 @@
-//! Connections added in the app: the adapters on offer, testing, adding, trusting a renewed certificate, removing,
-//! and importing a manifest. A key goes on test and add only, and is never kept here.
+//! Connections added in the app: the adapters on offer, testing, adding, trusting a renewed certificate, renaming,
+//! removing, and importing a manifest. A key goes on test and add only, and is never kept here.
 
 use hestia_proto::{
-    ACTOR, AUTHORIZATION, AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionsResponse, ImportReport, ImportRequest, TestResponse,
-    TrustRequest, routes,
+    ACTOR, AUTHORIZATION, AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionsResponse, ImportReport, ImportRequest, RenameRequest,
+    TestResponse, TrustRequest, routes,
 };
 
 use super::{ACTOR_NAME, ApiClient, ClientError, IMPORT_TIMEOUT, read, read_empty};
@@ -50,6 +50,16 @@ impl ApiClient {
     pub fn trust_connection(&self, id: &str, fingerprint: &str) -> Result<ConnectionInfo, ClientError> {
         let route = routes::CONNECTION_TRUST.replace("{id}", id);
         read(self.device_call(&route).send_json(TrustRequest { fingerprint: fingerprint.to_owned() }).map_err(|_| self.unreachable())?)
+    }
+
+    /// Renames a connection added in the app.
+    ///
+    /// # Errors
+    /// When the daemon cannot be reached, or refuses the name or the connection (one from `config.toml`).
+    pub fn rename_connection(&self, id: &str, label: &str) -> Result<ConnectionInfo, ClientError> {
+        let route = routes::CONNECTION.replace("{id}", id);
+        let request = self.agent.patch(self.url(&route)).header(AUTHORIZATION, self.bearer());
+        read(request.send_json(RenameRequest { label: label.to_owned() }).map_err(|_| self.unreachable())?)
     }
 
     /// Removes a connection added in the app; the daemon forgets its key.

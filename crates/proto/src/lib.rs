@@ -19,8 +19,8 @@ mod shells;
 pub use agents::{AgentInfo, AgentsResponse, Approval, ApprovalStatus, ApprovalsResponse, DecideRequest, NewAgentRequest, NewAgentResponse};
 pub use alerts::{AckRequest, Alert, AlertsResponse, Severity};
 pub use connections::{
-    AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, ReportRequest, ReporterEndpoint, TestResponse,
-    TrustRequest,
+    AdapterSpec, AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, RenameRequest, ReportRequest, ReporterEndpoint,
+    TestResponse, TrustRequest,
 };
 pub use credentials::{CredentialInfo, CredentialRequest, CredentialsResponse};
 pub use fleet::{
@@ -72,7 +72,7 @@ pub mod routes {
     pub const CONNECTIONS: &str = "/v1/connections";
     /// `POST` [`super::ConnectionRequest`]: tries a connection without keeping it; answers [`super::TestResponse`].
     pub const CONNECTION_TEST: &str = "/v1/connections/test";
-    /// `DELETE`: removes a connection added in the app, with its key.
+    /// `DELETE`: removes a connection added in the app, with its key. `PATCH` [`super::RenameRequest`]: renames it.
     pub const CONNECTION: &str = "/v1/connections/{id}";
     /// `POST` [`super::TrustRequest`]: pins a renewed certificate; answers the [`super::ConnectionInfo`].
     pub const CONNECTION_TRUST: &str = "/v1/connections/{id}/trust";

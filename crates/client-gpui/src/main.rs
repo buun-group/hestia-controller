@@ -34,6 +34,7 @@ mod marks;
 mod notifications;
 mod palette;
 mod remote;
+mod rename;
 mod reveal;
 mod sessions;
 mod shells;

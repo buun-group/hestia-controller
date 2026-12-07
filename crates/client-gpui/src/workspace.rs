@@ -115,6 +115,8 @@ pub struct Workspace {
     pub sessions: crate::sessions::Sessions,
     /// Remote access through the Hestia Gateway.
     pub gateway: crate::gateway::Gateway,
+    /// The sidebar name being edited, after a double click.
+    pub renaming: Option<crate::rename::Renaming>,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
@@ -187,6 +189,7 @@ impl Workspace {
             fleet: crate::fleet::Fleet::default(),
             sessions: crate::sessions::Sessions::default(),
             gateway: crate::gateway::Gateway::default(),
+            renaming: None,
             focus,
             _refresh: refresh,
             _activation: activation,

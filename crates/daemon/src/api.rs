@@ -80,7 +80,7 @@ pub fn router(state: AppState) -> Router {
         .route(routes::ADAPTERS, get(connections::adapters))
         .route(routes::CONNECTIONS, get(connections::list).post(connections::add))
         .route(routes::CONNECTION_TEST, post(connections::test))
-        .route(routes::CONNECTION, delete(connections::remove))
+        .route(routes::CONNECTION, delete(connections::remove).patch(connections::rename))
         .route(routes::CONNECTION_TRUST, post(connections::trust))
         .route(routes::IMPORT, post(import::route))
         .route(routes::SHELLS, get(shells::list).post(shells::add))

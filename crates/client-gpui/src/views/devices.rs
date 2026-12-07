@@ -91,7 +91,10 @@ pub(super) fn provider_rows(workspace: &Workspace, theme: &Theme, provider: &Pro
         resources = resources.child(div().px(px(ROW_INSET)).py(px(4.0)).text_xs().text_color(theme.text_muted).child(copy::CHOOSE_ROWS_HINT));
     }
     let hidden = |resource: &ResourceId| !choosing && workspace.is_hidden(resource.as_str());
-    for mut tree_row in rows(&provider.resources, |resource| workspace.is_folded(resource.as_str()), hidden) {
+    // A machine drawn as its connection's row folds with that row's caret, so a fold saved on the machine's own row
+    // (from before the two were merged) must not shut its children away where no caret can open them again.
+    let folded_row = |resource: &ResourceId| merged.as_ref() != Some(resource) && workspace.is_folded(resource.as_str());
+    for mut tree_row in rows(&provider.resources, folded_row, hidden) {
         if merged.as_ref() == Some(&tree_row.resource.id) {
             continue;
         }

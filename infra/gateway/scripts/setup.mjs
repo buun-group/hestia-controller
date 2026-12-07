@@ -20,6 +20,8 @@ const TOKEN_BYTES = 32;
 /** How often, and how many times, to ask /healthz while the deploy settles. */
 const HEALTH_WAIT_MS = 2000;
 const HEALTH_TRIES = 15;
+/** The longest one /healthz request may take. */
+const HEALTH_TIMEOUT_MS = 5000;
 /** Wrangler's address for a workers.dev deploy. */
 const WORKERS_DEV = /https:\/\/[a-z0-9.-]+\.workers\.dev/i;
 
@@ -76,7 +78,7 @@ async function secretsSet() {
 async function healthy(https) {
   for (let attempt = 0; attempt < HEALTH_TRIES; attempt += 1) {
     try {
-      const answer = await fetch(`${https}/healthz`);
+      const answer = await fetch(`${https}/healthz`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
       if (answer.ok) return true;
     } catch {
       // Not up yet: a new workers.dev name can take a few seconds.

@@ -271,6 +271,7 @@ impl Workspace {
                 self.check_updates_when_due(cx);
                 self.refresh_history_when_due(cx);
                 self.refresh_dashboard_history(cx);
+                self.refresh_group_history(cx);
             }
             Err(error) => {
                 if matches!(error, ClientError::Unauthorized) {

@@ -9,6 +9,7 @@ use hestia_proto::{Dashboard, Widget};
 use crate::assets::Icon;
 use crate::copy;
 use crate::dashboards::Editing;
+use crate::dashboards::shape::Kind;
 use crate::theme::Theme;
 use crate::views::connections::problem;
 use crate::views::kit::{ICON_SM, button_danger, button_primary, button_quiet, empty_state, icon, icon_button, tip};
@@ -24,6 +25,8 @@ const GAP: f32 = 16.0;
 const RING: f32 = 2.0;
 /// The add slot's height.
 const SLOT_HEIGHT: f32 = 96.0;
+/// The open add slot's columns of widget types.
+const SLOT_COLUMNS: u16 = 3;
 
 /// The page.
 pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
@@ -128,9 +131,10 @@ fn grid(workspace: &Workspace, theme: &Theme, dashboard: &Dashboard, editing: Op
         };
         rows = place(rows, &mut row, &mut used, span, element);
     }
-    if editing.is_some() {
-        let span = crate::dashboards::shape::scaled(3, columns);
-        rows = place(rows, &mut row, &mut used, span, add_slot(theme, cx));
+    if let Some(editing) = editing {
+        // Open, the slot takes a whole row to show every type of widget.
+        let span = if editing.adding { columns } else { crate::dashboards::shape::scaled(3, columns) };
+        rows = place(rows, &mut row, &mut used, span, add_slot(theme, editing.adding, cx));
     }
     if !row.is_empty() {
         rows = rows.child(finish(row, columns - used));
@@ -180,8 +184,34 @@ fn frame(theme: &Theme, index: usize, chosen: bool, card: AnyElement, cx: &mut C
         .into_any_element()
 }
 
-/// The empty slot at the end of the canvas: shows the add list.
-fn add_slot(theme: &Theme, cx: &mut Context<Workspace>) -> AnyElement {
+/// The empty slot at the end of the canvas. Closed, a button; open, every type of widget, each adding itself there.
+fn add_slot(theme: &Theme, open: bool, cx: &mut Context<Workspace>) -> AnyElement {
+    if open {
+        let mut kinds = div().grid().grid_cols(SLOT_COLUMNS).gap(px(4.0));
+        for kind in Kind::ALL {
+            kinds = kinds.child(inspector::kind_option(theme, kind, cx));
+        }
+        return div()
+            .m(px(RING))
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .p(px(12.0))
+            .rounded(px(12.0))
+            .border_1()
+            .border_color(theme.border_faint)
+            .bg(theme.surface_card)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(copy::ADD_WHICH))
+                    .child(button_quiet(theme, "board-add-cancel", copy::ADD_CANCEL).on_click(cx.listener(|this, _, _, cx| this.toggle_adding(cx)))),
+            )
+            .child(kinds)
+            .into_any_element();
+    }
     let hover = theme.alpha_6;
     div()
         .id("board-add")
@@ -201,7 +231,7 @@ fn add_slot(theme: &Theme, cx: &mut Context<Workspace>) -> AnyElement {
         .text_color(theme.text_secondary)
         .child(icon(Icon::Add, ICON_SM, theme.text_muted))
         .child(copy::ADD_WIDGET_SLOT)
-        .on_click(cx.listener(|this, _, _, cx| this.choose_widget(None, cx)))
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_adding(cx)))
         .into_any_element()
 }
 

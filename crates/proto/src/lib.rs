@@ -26,7 +26,7 @@ pub use connections::{
 pub use credentials::{CredentialInfo, CredentialRequest, CredentialsResponse};
 pub use dashboards::{
     AlertList, Chart, DEFAULT_COLUMNS, Dashboard, DashboardDoc, DashboardInfo, DashboardSource, DashboardsResponse, Gauge, HealthGrid, MAX_COLUMNS, MAX_NAME,
-    MAX_SOURCE, MAX_WIDGETS, Note, Reduce, Select, Stat, Table, Widget,
+    MAX_SOURCE, MAX_WIDGETS, Note, Reduce, Select, Stat, Table, Widget, WidgetIcon,
 };
 pub use fleet::{
     AgentRun, DeviceCode, EnvironmentRequest, FleetEnvironment, FleetKey, FleetKeyRequest, FleetResponse, FleetSettings, GithubAccount, GithubLink, RunStatus,

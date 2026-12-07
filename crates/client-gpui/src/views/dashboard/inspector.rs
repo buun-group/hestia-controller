@@ -2,7 +2,7 @@
 //! add. With one chosen: its type, title and width, what it picks (from, kind, name, health), its reading, and the
 //! options its type has, each a row of chips built from what the lab has now.
 
-use gpui::{Context, Div, FontWeight, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 use hestia_core::Health;
 use hestia_proto::Widget;
 
@@ -12,21 +12,26 @@ use crate::dashboards::shape::{self, Kind, WIDTHS};
 use crate::dashboards::{Editing, eval, options};
 use crate::theme::Theme;
 use crate::views::connections::field;
-use crate::views::kit::{button_quiet, card, tile};
+use crate::views::kit::{button_quiet, card, icon_button, tile, tip};
 
-use super::choices::{chip, chips, columns, combine, range, severity};
+use super::choices::{chip, chips, columns, combine, icons, range, severity};
 use crate::workspace::Workspace;
 
 /// The panel's width.
 pub const WIDTH: f32 = 320.0;
 /// The healths a widget can filter on.
 const HEALTHS: [Health; 4] = [Health::Healthy, Health::Degraded, Health::Down, Health::Stopped];
-/// The panel.
+/// The panel, or a slim rail with the button that brings it back while it is tucked away.
 pub fn render(workspace: &Workspace, theme: &Theme, editing: &Editing, cx: &mut Context<Workspace>) -> Div {
+    if editing.tucked {
+        return card(theme).flex_none().p(px(6.0)).child(
+            icon_button(theme, "panel-show", Icon::CaretLeft).tooltip(tip(copy::SHOW_PANEL)).on_click(cx.listener(|this, _, _, cx| this.toggle_inspector(cx))),
+        );
+    }
     let panel = card(theme).w(px(WIDTH)).flex_none().gap(px(16.0));
     match editing.chosen.and_then(|at| editing.draft.widgets.get(at)) {
         Some(widget) => chosen(workspace, theme, editing, widget, cx, panel),
-        None => adding(theme, editing, cx, panel),
+        None => page(theme, editing, cx, panel),
     }
 }
 
@@ -34,47 +39,42 @@ fn heading(theme: &Theme, text: &'static str) -> Div {
     div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_primary).child(text)
 }
 
-/// The page's name, then each type of widget to add.
-fn adding(theme: &Theme, editing: &Editing, cx: &mut Context<Workspace>, panel: Div) -> Div {
-    let mut list = div().flex().flex_col().gap(px(2.0));
-    let hover = theme.alpha_6;
-    for kind in Kind::ALL {
-        let (name, lead, glyph) = describe(kind);
-        list = list.child(
-            div()
-                .id(SharedString::from(format!("add-{name}")))
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .p(px(6.0))
-                .rounded(px(8.0))
-                .cursor_pointer()
-                .hover(move |style| style.bg(hover))
-                .child(tile(theme, glyph, theme.text_secondary))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .min_w_0()
-                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(theme.text_primary).child(name))
-                        .child(div().text_xs().text_color(theme.text_muted).child(lead)),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| this.add_widget(kind, cx))),
-        );
-    }
+/// The button that tucks the panel away.
+fn tuck(theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
+    icon_button(theme, "panel-hide", Icon::CaretRight).tooltip(tip(copy::HIDE_PANEL)).on_click(cx.listener(|this, _, _, cx| this.toggle_inspector(cx)))
+}
+
+/// The page's own settings, while no widget is chosen.
+fn page(theme: &Theme, editing: &Editing, cx: &mut Context<Workspace>, panel: Div) -> Div {
     panel
-        .child(heading(theme, copy::DASHBOARD_SETTINGS))
+        .child(div().flex().items_center().justify_between().child(heading(theme, copy::DASHBOARD_SETTINGS)).child(tuck(theme, cx)))
         .child(field(theme, copy::DASHBOARD_NAME, editing.name.clone()))
-        .child(div().h(px(1.0)).bg(theme.border_faint))
+        .child(div().text_xs().text_color(theme.text_muted).child(copy::PAGE_HINT))
+}
+
+/// One type of widget to add: its glyph, name and what it shows. Adds it.
+pub(super) fn kind_option(theme: &Theme, kind: Kind, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let (name, lead, glyph) = describe(kind);
+    let hover = theme.alpha_6;
+    div()
+        .id(SharedString::from(format!("add-{name}")))
+        .flex()
+        .items_center()
+        .gap(px(10.0))
+        .p(px(8.0))
+        .rounded(px(8.0))
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .child(tile(theme, glyph, theme.text_secondary))
         .child(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(4.0))
-                .child(heading(theme, copy::ADD_WIDGET))
-                .child(div().text_xs().text_color(theme.text_muted).child(copy::ADD_WIDGET_LEAD)),
+                .min_w_0()
+                .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(theme.text_primary).child(name))
+                .child(div().text_xs().text_color(theme.text_muted).child(lead)),
         )
-        .child(list)
+        .on_click(cx.listener(move |this, _, _, cx| this.add_widget(kind, cx)))
 }
 
 /// The chosen widget's fields.
@@ -82,12 +82,14 @@ fn chosen(workspace: &Workspace, theme: &Theme, editing: &Editing, widget: &Widg
     let kind = Kind::of(widget);
     let mut panel = panel
         .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(heading(theme, describe(kind).0))
-                .child(button_quiet(theme, "inspector-done", copy::WIDGET_DONE).on_click(cx.listener(|this, _, _, cx| this.choose_widget(None, cx)))),
+            div().flex().items_center().justify_between().child(heading(theme, describe(kind).0)).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(button_quiet(theme, "inspector-done", copy::WIDGET_DONE).on_click(cx.listener(|this, _, _, cx| this.choose_widget(None, cx))))
+                    .child(tuck(theme, cx)),
+            ),
         )
         .child(field(
             theme,
@@ -100,7 +102,7 @@ fn chosen(workspace: &Workspace, theme: &Theme, editing: &Editing, widget: &Widg
     if kind == Kind::Text {
         panel = panel.child(field(theme, copy::FIELD_TEXT, editing.words.clone()));
     }
-    panel = panel.child(field(theme, copy::FIELD_TITLE, editing.title.clone())).child(width(theme, editing, widget, cx));
+    panel = panel.child(field(theme, copy::FIELD_TITLE, editing.title.clone())).child(icons(theme, widget.icon(), cx)).child(width(theme, editing, widget, cx));
     if let Some(select) = shape::select(widget) {
         panel = panel.child(picking(workspace, theme, editing, select, cx));
         let picked = eval::pick(&workspace.snapshot, select);

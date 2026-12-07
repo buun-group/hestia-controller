@@ -37,6 +37,7 @@ mod palette;
 mod remote;
 mod rename;
 mod reveal;
+mod rollup;
 mod sessions;
 mod shells;
 mod terminal;

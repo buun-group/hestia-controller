@@ -238,7 +238,7 @@ mod tests {
     fn stats_count_or_fold_readings() {
         let lab = lab();
         let hosts = Select { kind: Some(ResourceKind::Host), ..Select::default() };
-        let count = Stat { title: None, span: None, select: hosts.clone(), metric: None, reduce: None };
+        let count = Stat { title: None, span: None, icon: None, select: hosts.clone(), metric: None, reduce: None };
         assert_eq!(stat(&lab, &count), Some((2.0, Unit::Count)));
         let avg = Stat { metric: Some("cpu".to_owned()), ..count.clone() };
         assert_eq!(stat(&lab, &avg), Some((40.0, Unit::Percent)));
@@ -254,6 +254,7 @@ mod tests {
         let memory = Gauge {
             title: None,
             span: None,
+            icon: None,
             select: Select { provider: Some("desk".to_owned()), ..Select::default() },
             metric: "memory".to_owned(),
             warn: None,

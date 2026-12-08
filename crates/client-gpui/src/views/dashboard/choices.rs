@@ -1,17 +1,19 @@
 //! The inspector's choices for the options some widget types have (a table's columns, how a number combines, a chart's
-//! range, which alerts show) and the chips every choice is drawn with.
+//! range, which alerts show), the widget's icon, and the chips every choice is drawn with.
 
 use gpui::{Context, Div, ParentElement, SharedString, Stateful, Styled, div, prelude::*, px};
-use hestia_proto::{Reduce, Severity, Widget};
+use hestia_proto::{Reduce, Severity, Widget, WidgetIcon};
 
 use crate::assets::Icon;
 use crate::copy;
-use crate::dashboards::{eval, options};
+use crate::dashboards::{eval, options, shape};
 use crate::theme::Theme;
 use crate::views::connections::field;
 use crate::views::kit::{ICON_SM, icon};
 use crate::workspace::Workspace;
 
+/// An icon choice's size.
+const ICON_CHIP: f32 = 28.0;
 /// Chart ranges offered, in hours.
 const RANGES: [(u64, &str); 5] = [(1, copy::RANGE_HOUR), (6, copy::RANGE_SIX), (24, copy::RANGE_DAY), (72, copy::RANGE_THREE_DAYS), (168, copy::RANGE_WEEK)];
 /// Table columns that are not readings or facts.
@@ -109,6 +111,61 @@ pub(super) fn severity(theme: &Theme, severity: Option<Severity>, cx: &mut Conte
                     cx,
                 );
             }))
+        })),
+    )
+}
+
+/// The glyph to draw for a widget's icon.
+pub(super) fn glyph(chosen: WidgetIcon) -> Icon {
+    match chosen {
+        WidgetIcon::Server => Icon::Host,
+        WidgetIcon::Desktop => Icon::Desktop,
+        WidgetIcon::Cpu => Icon::Cpu,
+        WidgetIcon::Memory => Icon::Memory,
+        WidgetIcon::Disk => Icon::Disk,
+        WidgetIcon::Gpu => Icon::Gpu,
+        WidgetIcon::Temperature => Icon::Temperature,
+        WidgetIcon::Network => Icon::Network,
+        WidgetIcon::Cluster => Icon::Cluster,
+        WidgetIcon::Pod => Icon::Pod,
+        WidgetIcon::Workload => Icon::Workload,
+        WidgetIcon::Container => Icon::Container,
+        WidgetIcon::Runner => Icon::Runner,
+        WidgetIcon::Pool => Icon::Pool,
+        WidgetIcon::Cloud => Icon::Cloud,
+        WidgetIcon::Warning => Icon::Warning,
+        WidgetIcon::Bell => Icon::Bell,
+        WidgetIcon::Check => Icon::CheckCircle,
+        WidgetIcon::Timer => Icon::Timer,
+        WidgetIcon::Lightning => Icon::Action,
+        WidgetIcon::Shield => Icon::Approval,
+        WidgetIcon::Globe => Icon::Gateway,
+    }
+}
+
+/// The widget's icon: a square for each glyph, the chosen one on; choosing it again takes it away.
+pub(super) fn icons(theme: &Theme, current: Option<WidgetIcon>, cx: &mut Context<Workspace>) -> Div {
+    let hover = theme.alpha_6;
+    field(
+        theme,
+        copy::FIELD_ICON,
+        chips(WidgetIcon::ALL.into_iter().enumerate().map(|(nth, each)| {
+            let on = current == Some(each);
+            let ink = if on { theme.action_primary_text } else { theme.text_secondary };
+            div()
+                .id(SharedString::from(format!("icon-{nth}")))
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(ICON_CHIP))
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .when(on, |square| square.bg(theme.action_primary))
+                .when(!on, |square| square.border_1().border_color(theme.border_faint).hover(move |style| style.bg(hover)))
+                .child(icon(glyph(each), ICON_SM, ink))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.change_widget(move |widget| *shape::icon_mut(widget) = if on { None } else { Some(each) }, cx);
+                }))
         })),
     )
 }

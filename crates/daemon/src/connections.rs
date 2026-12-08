@@ -146,10 +146,12 @@ pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Re
     let (store, secrets, row_id) = (state.store.clone(), state.secrets.clone(), id.clone());
     blocking(move || {
         saved::delete(&store, &row_id)?;
+        crate::gateway::remove_link(&store, &row_id)?;
         icons::set(&store, &hestia_proto::Saved::Connection(row_id.clone()), None)?;
         secrets.remove(&row_id)
     })
     .await?;
+    state.gateway.unpaired.notify_one();
     state.providers.remove(&id);
     hestia_provider_host::inbox::forget(&id);
     state.nudge.notify_one();
@@ -219,6 +221,11 @@ fn route(store: &Store, secrets: &Secrets, via: Option<&str>) -> Result<Option<T
     let secret = secrets
         .get(&hosts::secret_id(via))
         .ok_or_else(|| DaemonError::Invalid(format!("the SSH login {via} has no secret kept. Remove it and add it again.")))?;
+    if info.through.is_some() {
+        return Err(DaemonError::Invalid(format!(
+            "the SSH login {via} reaches its machine through a link, which opens terminals only. Pick a login with an address."
+        )));
+    }
     Ok(Some(shells::saved_target(&info, secret)))
 }
 

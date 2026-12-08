@@ -6,7 +6,7 @@ use crate::fake;
 const SIZE: Size = Size { cols: 100, rows: 30 };
 
 fn target(fake: &fake::Fake, login: Login, fingerprint: Option<String>) -> Target {
-    Target { host: fake.address.ip().to_string(), port: fake.address.port(), user: fake::USER.to_owned(), login, fingerprint }
+    Target { host: fake.address.ip().to_string(), port: fake.address.port(), user: fake::USER.to_owned(), login, fingerprint, through: None }
 }
 
 /// Everything the shell prints until `wanted` shows up.
@@ -30,6 +30,42 @@ async fn a_probe_learns_the_host_key_and_a_pin_must_match() -> Result<(), Box<dy
     let wrong = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".to_owned();
     assert!(matches!(probe(&target(&fake, password, Some(wrong))).await, Err(SshError::HostKeyChanged { .. })));
     assert!(matches!(probe(&target(&fake, Login::Password("nope".to_owned()), None)).await, Err(SshError::Refused { .. })));
+    Ok(())
+}
+
+/// A route that hands the session a pipe joined to `address`, as a link hands one joined to the machine's SSH server.
+fn piped(address: std::net::SocketAddr) -> Through {
+    Arc::new(move || {
+        Box::pin(async move {
+            let mut tcp = tokio::net::TcpStream::connect(address).await?;
+            let (ours, theirs) = tokio::io::duplex(64 * 1024);
+            tokio::spawn(async move {
+                let mut ours = ours;
+                let _ = tokio::io::copy_bidirectional(&mut ours, &mut tcp).await;
+            });
+            Ok(theirs)
+        })
+    })
+}
+
+#[tokio::test]
+async fn a_login_runs_over_a_stream_it_is_handed_and_still_checks_the_host_key() -> Result<(), Box<dyn std::error::Error>> {
+    let fake = fake::start(None).await?;
+    let password = Login::Password(fake::PASSWORD.to_owned());
+    // The address is only a name on this route: nothing listens there, so only the handed stream can reach the server.
+    let through = |fingerprint| Target {
+        host: "linked-machine".to_owned(),
+        port: 22,
+        fingerprint,
+        through: Some(piped(fake.address)),
+        ..target(&fake, password.clone(), None)
+    };
+    assert_eq!(probe(&through(Some(fake.fingerprint.clone()))).await?, fake.fingerprint);
+    let wrong = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".to_owned();
+    assert!(matches!(probe(&through(Some(wrong))).await, Err(SshError::HostKeyChanged { .. })), "a route never skips the host key check");
+    let gone: Through = Arc::new(|| Box::pin(async { Err(std::io::Error::other("not linked")) }));
+    let unlinked = Target { through: Some(gone), ..target(&fake, password.clone(), None) };
+    assert!(matches!(probe(&unlinked).await, Err(SshError::Unreachable { .. })));
     Ok(())
 }
 

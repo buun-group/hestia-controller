@@ -10,9 +10,9 @@ use crate::error::DaemonError;
 /// A dashboard's keys, in the order the reference gives them.
 const PAGE_ORDER: [&str; 3] = ["name", "columns", "widgets"];
 /// A widget's and a selector's keys, in the order the reference gives them; any other key follows, in name order.
-const ORDER: [&str; 17] = [
-    "type", "title", "span", "select", "id", "provider", "kind", "health", "metric", "reduce", "warn", "critical", "hours", "columns", "limit", "severity",
-    "text",
+const ORDER: [&str; 18] = [
+    "type", "title", "icon", "span", "select", "id", "provider", "kind", "health", "metric", "reduce", "warn", "critical", "hours", "columns", "limit",
+    "severity", "text",
 ];
 /// The indent for each level.
 const STEP: usize = 2;

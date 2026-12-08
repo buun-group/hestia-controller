@@ -21,7 +21,7 @@ use crate::pump::{Inlet, Outgoing, pump};
 use crate::socket::{Socket, dial};
 
 /// A protocol ping this often keeps the path open; the gateway answers it without waking.
-const PING_EVERY: Duration = Duration::from_secs(30);
+pub(crate) const PING_EVERY: Duration = Duration::from_secs(30);
 /// The first wait before trying the gateway again, and the longest.
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
@@ -82,7 +82,7 @@ async fn connect(remote: &Remote, connections: &mut UnboundedReceiver<TcpStream>
 }
 
 /// Waits on the open socket until the gateway says the daemon is back, pinging so the path stays open.
-async fn wait_online(socket: &mut Socket) -> Result<(), LinkError> {
+pub(crate) async fn wait_online(socket: &mut Socket) -> Result<(), LinkError> {
     let mut ping = tokio::time::interval(PING_EVERY);
     ping.tick().await;
     loop {

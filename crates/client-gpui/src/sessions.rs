@@ -134,6 +134,7 @@ impl Workspace {
             public_key: None,
             created_at: 0,
             icon: Some(CLAUDE_BRAND.to_owned()),
+            through: None,
         };
         self.open_run_terminal(shell, run.id, window, cx);
     }

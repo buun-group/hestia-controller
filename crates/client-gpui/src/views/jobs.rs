@@ -45,7 +45,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
 }
 
 /// One job.
-fn row(theme: &Theme, job: &Active<'_>, now: u64, cx: &mut Context<Workspace>) -> impl IntoElement {
+pub fn row(theme: &Theme, job: &Active<'_>, now: u64, cx: &mut Context<Workspace>) -> impl IntoElement {
     let resource = job.resource;
     let kind = resource.job.as_ref().map(|job| job.kind);
     let started = resource.job.as_ref().and_then(|job| job.started_ms);

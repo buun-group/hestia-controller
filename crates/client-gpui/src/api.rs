@@ -10,6 +10,7 @@ mod dashboards;
 mod fleet;
 mod gateway;
 mod history;
+mod links;
 mod monitor;
 mod quick;
 mod saved;

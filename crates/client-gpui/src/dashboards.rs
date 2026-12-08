@@ -24,6 +24,9 @@ pub use edit::Editing;
 const HISTORY_REFRESH: Duration = Duration::from_secs(60);
 /// A chart's resources when it does not say.
 pub const CHART_LIMIT: u8 = 6;
+/// The children of a group whose history its overview fetches, and over how many hours.
+pub const GROUP_LIMIT: usize = 12;
+pub const GROUP_HOURS: u64 = 24;
 
 /// A chart's history: the resource and how many hours back.
 pub type HistoryKey = (ResourceId, u64);
@@ -192,20 +195,43 @@ impl Workspace {
         if self.selection != Selection::Dashboards {
             return;
         }
-        let (Some(api), Some(dashboard)) = (self.api.clone(), self.dashboards.shown()) else { return };
+        let Some(dashboard) = self.dashboards.shown() else { return };
         let mut wanted: Vec<HistoryKey> = Vec::new();
         for widget in &dashboard.widgets {
             let Widget::Chart(chart) = widget else { continue };
             let hours = chart.hours.unwrap_or(1).clamp(1, HISTORY_MAX_HOURS);
             for picked in eval::pick(&self.snapshot, &chart.select).into_iter().take(usize::from(chart.limit.unwrap_or(CHART_LIMIT))) {
-                let key = (picked.resource.id.clone(), hours);
-                let stale = self.dashboards.history.get(&key).is_none_or(|(at, _)| at.elapsed() >= HISTORY_REFRESH);
-                if stale && !wanted.contains(&key) {
-                    wanted.push(key);
-                }
+                wanted.push((picked.resource.id.clone(), hours));
             }
         }
+        self.fetch_history(wanted, cx);
+    }
+
+    /// Fetches the last day of each child of the open resource that has readings, for its group overview.
+    pub fn refresh_group_history(&mut self, cx: &mut Context<Self>) {
+        let Selection::Resource(id) = &self.selection else { return };
+        let Some((provider, _)) = self.find(id) else { return };
+        let wanted = provider
+            .resources
+            .iter()
+            .filter(|resource| resource.parent.as_ref() == Some(id))
+            .filter(|resource| provider.metrics.iter().any(|metric| metric.resource == resource.id))
+            .take(GROUP_LIMIT)
+            .map(|resource| (resource.id.clone(), GROUP_HOURS))
+            .collect();
+        self.fetch_history(wanted, cx);
+    }
+
+    /// Fetches each of `wanted` whose history is missing or a minute old, into the shared cache, once at a time.
+    pub fn fetch_history(&mut self, wanted: Vec<HistoryKey>, cx: &mut Context<Self>) {
+        let Some(api) = self.api.clone() else { return };
+        let mut asked: Vec<HistoryKey> = Vec::new();
         for key in wanted {
+            let stale = self.dashboards.history.get(&key).is_none_or(|(at, _)| at.elapsed() >= HISTORY_REFRESH);
+            if !stale || asked.contains(&key) {
+                continue;
+            }
+            asked.push(key.clone());
             // Mark it fetched now, so the next poll does not ask again while this one runs.
             let kept = self.dashboards.history.remove(&key).map(|(_, series)| series).unwrap_or_default();
             self.dashboards.history.insert(key.clone(), (Instant::now(), kept));

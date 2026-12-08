@@ -12,11 +12,13 @@ mod run;
 mod shell;
 mod tunnel;
 
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use russh::client;
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
+use tokio::io::DuplexStream;
 
 pub use keys::{KeyPair, new_key, public_key};
 pub use run::{Finished, Ran, run, run_with};
@@ -71,6 +73,11 @@ pub enum Login {
     Password(String),
 }
 
+/// Opens the byte stream a session runs over when it does not run over TCP to `host:port`, such as the machine's own
+/// SSH server reached through the gateway link of its reporter. SSH runs end to end over the stream, so whatever
+/// carries it sees only ciphertext, and the host key is checked as on any other route.
+pub type Through = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = std::io::Result<DuplexStream>> + Send>> + Send + Sync>;
+
 /// A machine to open a shell on.
 #[derive(Clone)]
 pub struct Target {
@@ -84,6 +91,8 @@ pub struct Target {
     pub login: Login,
     /// The host key to accept, as `SHA256:...`; none learns the key the machine shows.
     pub fingerprint: Option<String>,
+    /// The stream to run over instead of TCP to `host:port`; none dials TCP.
+    pub through: Option<Through>,
 }
 
 /// Checks the host key against the pin, and remembers the one shown.
@@ -128,7 +137,12 @@ async fn login(target: &Target) -> Result<Connected, SshError> {
     let seen = Arc::new(Mutex::new(None));
     let checker = Checker { pin: target.fingerprint.clone(), seen: Arc::clone(&seen) };
     let config = Arc::new(client::Config { keepalive_interval: Some(KEEPALIVE), ..client::Config::default() });
-    let connecting = client::connect(config, (target.host.trim(), target.port), checker);
+    let connecting = async {
+        match &target.through {
+            Some(open) => client::connect_stream(config, open().await?, checker).await,
+            None => client::connect(config, (target.host.trim(), target.port), checker).await,
+        }
+    };
     let outcome = tokio::time::timeout(CONNECT_TIMEOUT, connecting).await.map_err(|_| {
         unreachable(format!("no answer in {} seconds. If the machine answers ping, its firewall is dropping this port", CONNECT_TIMEOUT.as_secs()))
     })?;

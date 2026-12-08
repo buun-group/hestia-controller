@@ -54,6 +54,10 @@ pub struct ShellRequest {
     pub fingerprint: Option<String>,
     /// The resource it opens a terminal on, such as a VM, so its page offers the terminal.
     pub resource: Option<ResourceId>,
+    /// The reporter connection whose link carries it, for a machine reached through the gateway; `host` is then
+    /// only a label, since the link always ends at the machine's own SSH server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<String>,
 }
 
 /// A saved login, without its secret.
@@ -82,6 +86,9 @@ pub struct ShellInfo {
     /// The icon the owner chose, such as `icon:server`; none for the terminal glyph.
     #[serde(default)]
     pub icon: Option<String>,
+    /// The reporter connection whose link carries it, when it is reached through the gateway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<String>,
 }
 
 /// What a machine connection's own login id starts with (`connection:<id>`): listed with the saved logins, it opens

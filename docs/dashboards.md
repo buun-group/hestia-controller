@@ -7,8 +7,8 @@ alerts. A dashboard holds no data and no secret, only where to look, so an AI ag
 ## Make one
 
 - **In the app:** open Dashboards and choose New dashboard. Hestia starts one from your machines and opens it on the
-  canvas. Choose a widget to change its type, title, width, what it picks and its reading in the panel beside it,
-  use the tools under it to move, resize or remove it, and add widgets from the slot at the end. Each change is saved
+  canvas. Choose a widget to change its type, title, icon, width, what it picks and its reading in the panel beside it,
+  use the tools under it to move, resize or remove it, and add widgets from the slot at the end: it opens the list of widget types in place. The panel tucks away with its caret. Each change is saved
   as you go; Hestia writes the YAML. Choose Edit to change it again, or paste YAML with New from clipboard.
 - **With an agent:** connect it over MCP ([agents.md](agents.md)). It reads `dashboard_guide` (this page), checks its
   YAML with `check_dashboard`, and saves it with `save_dashboard`. A save shows in the app at once and is audited
@@ -27,11 +27,14 @@ columns: 12             # the grid's columns, 1 to 24; 12 when left out
 widgets:                # left to right, wrapping when a row is full
   - type: stat
     title: Machines down
+    icon: warning       # a glyph beside the title; optional
     span: 3             # columns this widget takes; all of them when left out
     select: { kind: host, health: down }
 ```
 
-Every widget takes `title` and `span`. Most take `select`.
+Every widget takes `title`, `icon` and `span`. Most take `select`. `icon` is one of `server`, `desktop`, `cpu`,
+`memory`, `disk`, `gpu`, `temperature`, `network`, `cluster`, `pod`, `workload`, `container`, `runner`, `pool`,
+`cloud`, `warning`, `bell`, `check`, `timer`, `lightning`, `shield` and `globe`.
 
 ## Select: which resources
 

@@ -1,7 +1,9 @@
 //! `hestia-reporter`: runs on a machine Hestia watches but cannot log in to. It reads the machine with the same script
 //! the daemon runs over SSH (PowerShell on Windows, POSIX shell elsewhere) and sends the output to the daemon's
 //! reporter port over HTTPS, pinning the port's certificate. Nothing listens on the machine, and the reporter can
-//! change nothing on it: it only reads and sends.
+//! change nothing on it: it only reads and sends. The one exception is the link (`link.rs`), off until the owner runs
+//! `hestia-reporter link` here: it lets the daemon reach this machine's own SSH server through the gateway, where the
+//! login still needs the daemon's SSH key.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -14,6 +16,7 @@ use hestia_net::{Client, Pin, Trust};
 use hestia_proto::ReportRequest;
 
 mod gateway;
+mod link;
 mod service;
 mod settings;
 
@@ -91,6 +94,18 @@ enum Command {
     Once,
     /// Stops the reporter and removes its settings and registration.
     Uninstall,
+    /// Lets Hestia open terminals on this machine through the gateway, with a one-time code from the machine's page in
+    /// Hestia. Only the daemon that made the code can use the link, and only to reach this machine's own SSH server.
+    Link {
+        /// The link code Hestia showed.
+        #[arg(long)]
+        code: String,
+        /// The SSH server's port on this machine.
+        #[arg(long, default_value_t = hestia_link::machine::DEFAULT_PORT)]
+        port: u16,
+    },
+    /// Turns the link off: Hestia can no longer open terminals here through the gateway.
+    Unlink,
 }
 
 /// A client for the daemon's reporter port, pinned and carrying the key.
@@ -164,10 +179,10 @@ fn main() -> std::process::ExitCode {
             let settings = if let Some(code) = enroll {
                 let given = gateway::enroll(&daemon, &code)?;
                 eprintln!("Hestia added this machine as {}.", given.id);
-                Settings { daemon, fingerprint: String::new(), gateway_token: Some(given.token), id: given.id, key: given.key, interval_seconds: interval }
+                Settings { daemon, fingerprint: String::new(), gateway_token: Some(given.token), id: given.id, key: given.key, interval_seconds: interval, link: None }
             } else {
                 let gateway_token = gateway_token.filter(|token| !token.trim().is_empty());
-                Settings { daemon, fingerprint, gateway_token, id: id.unwrap_or_default(), key: key.unwrap_or_default(), interval_seconds: interval }
+                Settings { daemon, fingerprint, gateway_token, id: id.unwrap_or_default(), key: key.unwrap_or_default(), interval_seconds: interval, link: None }
             };
             send_once(&settings)?;
             let path = settings::save(&settings)?;
@@ -183,6 +198,14 @@ fn main() -> std::process::ExitCode {
             Ok(())
         }),
         Command::Uninstall => service::uninstall().and_then(|()| settings::remove()).map(|()| eprintln!("The reporter is stopped and removed.")),
+        Command::Link { code, port } => link::link(&code, port).map(|_| {
+            eprintln!(
+                "Linked. The running reporter opens the link within a minute, and Hestia can open terminals here through the gateway. Its SSH login still needs its key: set the SSH server to accept keys only. Turn it off with hestia-reporter unlink."
+            );
+        }),
+        Command::Unlink => link::unlink().map(|was| {
+            eprintln!("{}", if was { "Unlinked. The running reporter closes the link within a minute." } else { "This machine was not linked." });
+        }),
     };
     match outcome {
         Ok(()) => std::process::ExitCode::SUCCESS,

@@ -3,7 +3,7 @@
 //! width. Pure, so it is tested without a window.
 
 use hestia_core::ResourceKind;
-use hestia_proto::{AlertList, Chart, DEFAULT_COLUMNS, Gauge, HealthGrid, Note, Select, Stat, Table, Widget};
+use hestia_proto::{AlertList, Chart, DEFAULT_COLUMNS, Gauge, HealthGrid, Note, Select, Stat, Table, Widget, WidgetIcon};
 
 use crate::copy;
 
@@ -56,6 +56,7 @@ impl Kind {
 struct Common {
     title: Option<String>,
     span: Option<u8>,
+    icon: Option<WidgetIcon>,
     select: Select,
     metric: Option<String>,
 }
@@ -64,7 +65,7 @@ struct Common {
 #[must_use]
 pub fn blank(kind: Kind, span: u8) -> Widget {
     let hosts = Select { kind: Some(ResourceKind::Host), ..Select::default() };
-    build(kind, Common { title: None, span: Some(span), select: hosts, metric: None })
+    build(kind, Common { title: None, span: Some(span), icon: None, select: hosts, metric: None })
 }
 
 /// `widget` as type `kind`, keeping its title, width, what it picks and its reading where the new type has them.
@@ -76,6 +77,7 @@ pub fn convert(widget: &Widget, kind: Kind) -> Widget {
     let common = Common {
         title: title(widget).cloned(),
         span: widget.span(),
+        icon: widget.icon(),
         select: select(widget).cloned().unwrap_or_else(|| Select { kind: Some(ResourceKind::Host), ..Select::default() }),
         metric: metric(widget).map(str::to_owned),
     };
@@ -83,16 +85,16 @@ pub fn convert(widget: &Widget, kind: Kind) -> Widget {
 }
 
 fn build(kind: Kind, common: Common) -> Widget {
-    let Common { title, span, select, metric } = common;
+    let Common { title, span, icon, select, metric } = common;
     let reading = || metric.clone().unwrap_or_else(|| FIRST_METRIC.to_owned());
     match kind {
-        Kind::Stat => Widget::Stat(Stat { title, span, select, metric: metric.clone(), reduce: None }),
-        Kind::Gauge => Widget::Gauge(Gauge { title, span, select, metric: reading(), warn: None, critical: None }),
-        Kind::Chart => Widget::Chart(Chart { title, span, select, metric: reading(), hours: Some(FIRST_HOURS), limit: None }),
-        Kind::Table => Widget::Table(Table { title, span, select, columns: Vec::new(), limit: None }),
-        Kind::Health => Widget::Health(HealthGrid { title, span, select }),
-        Kind::Alerts => Widget::Alerts(AlertList { title, span, severity: None, limit: None }),
-        Kind::Text => Widget::Text(Note { title, span, text: copy::FIELD_TEXT_PLACEHOLDER.to_owned() }),
+        Kind::Stat => Widget::Stat(Stat { title, span, icon, select, metric: metric.clone(), reduce: None }),
+        Kind::Gauge => Widget::Gauge(Gauge { title, span, icon, select, metric: reading(), warn: None, critical: None }),
+        Kind::Chart => Widget::Chart(Chart { title, span, icon, select, metric: reading(), hours: Some(FIRST_HOURS), limit: None }),
+        Kind::Table => Widget::Table(Table { title, span, icon, select, columns: Vec::new(), limit: None }),
+        Kind::Health => Widget::Health(HealthGrid { title, span, icon, select }),
+        Kind::Alerts => Widget::Alerts(AlertList { title, span, icon, severity: None, limit: None }),
+        Kind::Text => Widget::Text(Note { title, span, icon, text: copy::FIELD_TEXT_PLACEHOLDER.to_owned() }),
     }
 }
 
@@ -133,6 +135,19 @@ pub fn span_mut(widget: &mut Widget) -> &mut Option<u8> {
         | Widget::Health(HealthGrid { span, .. })
         | Widget::Alerts(AlertList { span, .. })
         | Widget::Text(Note { span, .. }) => span,
+    }
+}
+
+/// Its glyph, to change.
+pub fn icon_mut(widget: &mut Widget) -> &mut Option<WidgetIcon> {
+    match widget {
+        Widget::Stat(Stat { icon, .. })
+        | Widget::Gauge(Gauge { icon, .. })
+        | Widget::Chart(Chart { icon, .. })
+        | Widget::Table(Table { icon, .. })
+        | Widget::Health(HealthGrid { icon, .. })
+        | Widget::Alerts(AlertList { icon, .. })
+        | Widget::Text(Note { icon, .. }) => icon,
     }
 }
 

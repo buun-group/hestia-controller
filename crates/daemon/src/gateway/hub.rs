@@ -12,12 +12,14 @@ use hestia_link::noise::{Handshake, Identity, Session};
 use hestia_link::pump::{Inlet, Outgoing, pump};
 use hestia_link::socket::{Socket, dial};
 use hestia_link::{LinkError, WELCOME};
-use hestia_proto::gateway::{CHANNEL_BYTES, Control, MODE_PAIRING, paths};
+use hestia_proto::gateway::{CHANNEL_BYTES, Control, paths};
 use tokio::io::DuplexStream;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_tungstenite::tungstenite::{Bytes, Message};
 
-use super::pairing::{add_device, audit_as, paired};
+use super::admit::{Mode, admit};
+use super::links;
+use super::pairing::paired;
 use super::serve;
 use crate::api::{AppState, blocking};
 use crate::reporters;
@@ -36,10 +38,13 @@ const PIPE: usize = 256 * 1024;
 enum Channel {
     /// Connected, waiting for its first handshake message.
     Waiting,
-    /// Mid-handshake; `pairing` when it came with the pairing code.
-    Shaking { noise: Box<Handshake>, pairing: bool },
+    /// Mid-handshake, in the mode its first message named.
+    Shaking { noise: Box<Handshake>, mode: Mode },
     /// Accepted: its session, its key, and its open streams.
     Open { session: Session, key: String, streams: HashMap<u32, Inlet> },
+    /// A linked machine: its session, its key, the streams the daemon opened on it, and the next stream's number.
+    /// Its streams go to its SSH server, never to the API.
+    Link { session: Session, key: String, streams: HashMap<u32, Inlet>, next: u32 },
 }
 
 /// Starts the link to `url` with the daemon `token`, in place of any running one: loads or makes the daemon's key
@@ -75,6 +80,7 @@ async fn run(state: AppState, url: String, token: String, identity: Identity, st
                 state.gateway.connected(true, None);
                 wait = BACKOFF_MIN;
                 let why = carry(socket, &state, &identity, &streams).await.err().map(|error| error.to_string());
+                state.gateway.links_down();
                 tracing::info!(reason = why.as_deref().unwrap_or("closed"), "gateway disconnected");
                 state.gateway.connected(false, why);
             }
@@ -92,13 +98,23 @@ async fn run(state: AppState, url: String, token: String, identity: Identity, st
 async fn carry(mut socket: Socket, state: &AppState, identity: &Identity, streams: &UnboundedSender<DuplexStream>) -> Result<(), LinkError> {
     let mut channels: HashMap<u32, Channel> = HashMap::new();
     let (out, mut outgoing) = unbounded_channel::<Outgoing>();
+    let (openings, mut opening) = unbounded_channel::<(u32, DuplexStream)>();
     let mut ping = tokio::time::interval(PING_EVERY);
     ping.tick().await;
     loop {
         tokio::select! {
             Some((ch, frame)) = outgoing.recv() => {
-                if let Some(Channel::Open { session, .. }) = channels.get_mut(&ch) {
+                if let Some(Channel::Open { session, .. } | Channel::Link { session, .. }) = channels.get_mut(&ch) {
                     let sealed = session.seal(&frame.encode())?;
+                    send(&mut socket, ch, &sealed).await?;
+                }
+            }
+            Some((ch, pipe)) = opening.recv() => {
+                if let Some(Channel::Link { session, streams, next, .. }) = channels.get_mut(&ch) {
+                    let stream = *next;
+                    *next = next.checked_add(1).unwrap_or(1);
+                    streams.insert(stream, pump(pipe, ch, stream, out.clone()));
+                    let sealed = session.seal(&Frame { stream, kind: Kind::Open, data: Vec::new() }.encode())?;
                     send(&mut socket, ch, &sealed).await?;
                 }
             }
@@ -107,14 +123,19 @@ async fn carry(mut socket: Socket, state: &AppState, identity: &Identity, stream
                     let Some((head, payload)) = bytes.split_at_checked(CHANNEL_BYTES) else { continue };
                     let ch = u32::from_be_bytes(head.try_into().unwrap_or_default());
                     let channel = channels.remove(&ch).unwrap_or(Channel::Waiting);
-                    match step(channel, payload, ch, state, identity, &out, streams, &mut socket).await {
-                        Some(next) => { channels.insert(ch, next); }
-                        None => kick(&mut socket, ch).await?,
+                    if let Some(next) = step(channel, payload, ch, state, identity, &out, streams, &openings, &mut socket).await {
+                        channels.insert(ch, next);
+                    } else {
+                        state.gateway.link_down(ch);
+                        kick(&mut socket, ch).await?;
                     }
                 }
                 Some(Ok(Message::Text(text))) => match serde_json::from_str::<Control>(&text) {
                     Ok(Control::Open { ch }) => { channels.insert(ch, Channel::Waiting); }
-                    Ok(Control::Close { ch }) => { channels.remove(&ch); }
+                    Ok(Control::Close { ch }) => {
+                        channels.remove(&ch);
+                        state.gateway.link_down(ch);
+                    }
                     Ok(Control::Report(report)) => {
                         reporters::accept(&state.store, &state.secrets, &report.id, &report.key, report.output, report.every).await;
                     }
@@ -130,6 +151,7 @@ async fn carry(mut socket: Socket, state: &AppState, identity: &Identity, stream
             () = state.gateway.unpaired.notified() => {
                 for ch in unpaired(state, &channels).await {
                     channels.remove(&ch);
+                    state.gateway.link_down(ch);
                     kick(&mut socket, ch).await?;
                 }
             }
@@ -148,46 +170,58 @@ async fn step(
     identity: &Identity,
     out: &UnboundedSender<Outgoing>,
     streams: &UnboundedSender<DuplexStream>,
+    openings: &UnboundedSender<(u32, DuplexStream)>,
     socket: &mut Socket,
 ) -> Option<Channel> {
     match channel {
         Channel::Waiting => {
-            let (mode, first) = payload.split_first()?;
-            let pairing = *mode == MODE_PAIRING;
-            let code = if pairing { Some(state.gateway.code()?) } else { None };
+            let (byte, first) = payload.split_first()?;
+            let (mode, code) = Mode::of(*byte, &state.gateway)?;
             let mut noise = Handshake::responder(identity, code.as_deref()).ok()?;
             if noise.read(first).is_err() {
-                if pairing {
-                    state.gateway.code_failed();
-                }
+                mode.failed(&state.gateway);
                 return None;
             }
             send(socket, ch, &noise.write(&[]).ok()?).await.ok()?;
-            Some(Channel::Shaking { noise: Box::new(noise), pairing })
+            Some(Channel::Shaking { noise: Box::new(noise), mode })
         }
-        Channel::Shaking { mut noise, pairing } => {
+        Channel::Shaking { mut noise, mode } => {
             let Ok(name) = noise.read(payload) else {
-                if pairing {
-                    state.gateway.code_failed();
-                }
+                mode.failed(&state.gateway);
                 return None;
             };
             let key = noise.remote_hex()?;
-            let (store, row) = (state.store.clone(), key.clone());
-            if pairing {
-                let name = String::from_utf8_lossy(&name).into_owned();
-                let named = name.clone();
-                blocking(move || add_device(&store, &row, &named)).await.ok()?;
-                state.gateway.code_used();
-                tracing::info!(key = %&key[..16], "an app paired through the gateway");
-                audit_as(state, name.clone(), true, format!("Paired {name} through the gateway, key {}.", &key[..16])).await;
-            } else if !blocking(move || paired(&store, &row)).await.unwrap_or(false) {
-                tracing::warn!(key = %&key[..16], "an unpaired app was refused");
-                return None;
-            }
+            let link = admit(state, &mode, &key, &name).await?;
             let mut session = noise.into_session().ok()?;
             send(socket, ch, &session.seal(WELCOME).ok()?).await.ok()?;
-            Some(Channel::Open { session, key, streams: HashMap::new() })
+            match link {
+                Some(connection) => {
+                    state.gateway.link_up(connection, ch, openings.clone());
+                    Some(Channel::Link { session, key, streams: HashMap::new(), next: 1 })
+                }
+                None => Some(Channel::Open { session, key, streams: HashMap::new() }),
+            }
+        }
+        Channel::Link { mut session, key, streams: mut open, next } => {
+            let frame = Frame::decode(&session.open(payload).ok()?)?;
+            match frame.kind {
+                // Only the daemon opens a stream on a link. A machine that tries is closed.
+                Kind::Open => {
+                    tracing::warn!(key = %&key[..16], "a linked machine tried to open a stream and was closed");
+                    return None;
+                }
+                Kind::Data => {
+                    if let Some(inlet) = open.get(&frame.stream) {
+                        let _ = inlet.send(frame.data);
+                    }
+                }
+                Kind::Close => {
+                    if let Some(inlet) = open.remove(&frame.stream) {
+                        let _ = inlet.send(Vec::new());
+                    }
+                }
+            }
+            Some(Channel::Link { session, key, streams: open, next })
         }
         Channel::Open { mut session, key, streams: mut open } => {
             let frame = Frame::decode(&session.open(payload).ok()?)?;
@@ -213,12 +247,26 @@ async fn step(
     }
 }
 
-/// The channels whose app is no longer paired.
+/// The channels whose app is no longer paired, or whose machine is no longer linked.
 async fn unpaired(state: &AppState, channels: &HashMap<u32, Channel>) -> Vec<u32> {
-    let open: Vec<(u32, String)> =
-        channels.iter().filter_map(|(ch, channel)| if let Channel::Open { key, .. } = channel { Some((*ch, key.clone())) } else { None }).collect();
+    let open: Vec<(u32, String, bool)> = channels
+        .iter()
+        .filter_map(|(ch, channel)| match channel {
+            Channel::Open { key, .. } => Some((*ch, key.clone(), false)),
+            Channel::Link { key, .. } => Some((*ch, key.clone(), true)),
+            Channel::Waiting | Channel::Shaking { .. } => None,
+        })
+        .collect();
     let store = state.store.clone();
-    blocking(move || Ok(open.into_iter().filter(|(_, key)| !paired(&store, key).unwrap_or(false)).map(|(ch, _)| ch).collect())).await.unwrap_or_default()
+    blocking(move || {
+        Ok(open
+            .into_iter()
+            .filter(|(_, key, link)| if *link { !matches!(links::linked(&store, key), Ok(Some(_))) } else { !paired(&store, key).unwrap_or(false) })
+            .map(|(ch, ..)| ch)
+            .collect())
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Sends `bytes` to the app on channel `ch`.

@@ -83,6 +83,34 @@ To stop, choose Forget this gateway in Settings, Remote access on that computer.
 daemon's side, choose Unpair beside it in the list of paired computers; its sessions close at once, and it stops
 trying until it is paired again.
 
+## Open terminals on a monitored machine (optional)
+
+A machine with the monitoring install can let Hestia open terminals on it through the gateway, with no port open on the
+machine or your router. It is off until you turn it on at the machine itself.
+
+1. In Hestia, open the machine's page. Under Terminal through the gateway, type your reveal code and choose Make link
+   code. The code works once, for 10 minutes, and five wrong tries spend it.
+2. On the machine, run the command Hestia shows, as the user the reporter runs as:
+   `hestia-reporter link --code <CODE>`. Add `--port <PORT>` when its SSH server is not on port 22.
+3. Within a minute the page shows Linked, online. Choose Set up terminal login and save an SSH login as usual: make a
+   key and add its public line to the machine's `~/.ssh/authorized_keys`, then Test and Trust.
+
+To turn it off, run `hestia-reporter unlink` on the machine, or choose Unlink on its page. Removing the machine's
+connection unlinks it too.
+
+What the link can and cannot do:
+
+- Only this daemon can use it. Linking pins the daemon's Noise key on the machine and the machine's key on the daemon;
+  a daemon with another key is refused before anything is carried, and the gateway only relays sealed bytes.
+- It reaches one place: the machine's own SSH server on `127.0.0.1`. It cannot reach any other port or machine.
+- SSH runs end to end inside it, with the host key pinned, so it adds a second layer rather than replacing one. The
+  login still needs the daemon's SSH key. Set the SSH server to accept keys only (`PasswordAuthentication no`), so the
+  link never takes a password guess.
+- Only the machine can turn it on, and only the owner can make a link code. AI agents cannot make codes or reach the
+  link. Making a code, linking, unlinking and every terminal's open and close are audit rows.
+- The link key lives in `reporter.toml` (owner only), apart from paired computers: a link key never reaches the API,
+  and a paired computer's key never opens a link.
+
 ## What is protected, and how
 
 - Between a paired computer and the daemon, everything is end to end encrypted with Noise (`XX`, X25519,

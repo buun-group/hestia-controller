@@ -41,6 +41,7 @@ Code here follows:
 | `update.rs` | The lower right corner: the update pop-up while a newer release is out and not dismissed (Install, What's new, dismiss), and the toast for a check or an install |
 | `saved.rs` | On a connection or SSH login row: its icon (opens the picker of brand logos and glyphs) and the eye (asks the reveal code, then shows the secret with Copy and Hide) |
 | `overview.rs` | Summary tiles, provider cards with headline readings, recent activity |
+| `contents.rs` | A group's overview on its page: tiles for what it holds and how they are doing, shared numbers added up, a chart of each shared reading added up, a card for each child |
 | `dashboard.rs` | The Dashboards page: the picker and buttons, what the daemon said about the last save, the widgets on their grid |
 | `dashboard/widgets.rs` | One dashboard widget as a card: a stat, gauge, charts, table, health dots, alerts or words |
 | `detail.rs` | One resource: header, readings, details (each with a copy button on hover), history charts, actions and the last outcome |
@@ -68,3 +69,4 @@ Code here follows:
 | `environments.rs` | The Sessions page's environments card: each repository's setup command and variable names with Remove, and the fields to keep one |
 | `jobs.rs` | The Active jobs page: each resource at work, its logo, where it runs, its kind, how long, its CPU and memory; a click opens it |
 | `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, the busy arrow and busy primary button, motion durations; `kit/icons.rs` the icon-led pieces: card headings with an icon, buttons with an icon, a row's icon square, the dashed empty state; `kit/skeleton.rs` skeleton blocks, lines and rows that pulse slowly while a page waits (still under reduce motion) |
+| `link.rs` | The link card on a reporter machine's page: status, a link code with the reveal code, the command to run on the machine, unlinking |

@@ -66,7 +66,7 @@ pub(crate) async fn login(state: &AppState, id: &str) -> Result<(ShellInfo, Targ
         .secrets
         .get(&hosts::secret_id(id))
         .ok_or_else(|| ApiError(StatusCode::CONFLICT, format!("{id} has no secret kept. Remove the login and add it again.")))?;
-    let target = shells::saved_target(&info, secret);
+    let target = shells::reach(&state.gateway, &info, secret);
     Ok((info, target))
 }
 

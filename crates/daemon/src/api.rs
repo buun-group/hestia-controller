@@ -95,6 +95,7 @@ pub fn router(state: AppState) -> Router {
         .route(routes::GATEWAY_ENROLL, post(crate::gateway::enroll_code))
         .route(routes::GATEWAY_PAIR, post(crate::gateway::pair))
         .route(routes::GATEWAY_DEVICE, delete(crate::gateway::unpair))
+        .route(routes::CONNECTION_LINK, get(crate::gateway::link_status).post(crate::gateway::link_code).delete(crate::gateway::unlink))
         .route(routes::TERMINAL_LOCK, get(crate::quick::lock_status).put(crate::quick::set_lock))
         .route(routes::QUICK, get(crate::quick::list).post(crate::quick::add))
         .route(routes::QUICK_ONE, delete(crate::quick::remove))

@@ -14,6 +14,7 @@ use hestia_proto::{LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellReques
 use hestia_ssh::{Login, SshError, Target};
 
 use crate::api::{ApiError, AppState, blocking};
+use crate::gateway::{self, Gateway};
 use crate::{connections, hosts, icons, poller};
 
 /// How long a made key waits for a login to keep it.
@@ -121,6 +122,7 @@ pub async fn add(State(state): State<AppState>, Json(request): Json<ShellRequest
         public_key,
         created_at: poller::now_ms(),
         icon: None,
+        through: request.through.as_deref().map(str::trim).filter(|connection| !connection.is_empty()).map(str::to_owned),
     };
     let secret = match &target.login {
         Login::Key(private) => private.clone(),
@@ -168,7 +170,14 @@ pub fn saved_target(info: &ShellInfo, secret: String) -> Target {
         LoginKind::Key => Login::Key(secret),
         LoginKind::Password => Login::Password(secret),
     };
-    Target { host: info.host.clone(), port: info.port, user: info.user.clone(), login, fingerprint: Some(info.fingerprint.clone()) }
+    Target { host: info.host.clone(), port: info.port, user: info.user.clone(), login, fingerprint: Some(info.fingerprint.clone()), through: None }
+}
+
+/// The machine to open a terminal on for a saved login: through its machine's link when it goes through one, else
+/// over TCP to its address.
+#[must_use]
+pub fn reach(gateway: &Gateway, info: &ShellInfo, secret: String) -> Target {
+    Target { through: info.through.as_deref().map(|connection| gateway::through(gateway, connection)), ..saved_target(info, secret) }
 }
 
 /// The machine a request names, with the public line of its key when it logs in with one.
@@ -178,7 +187,9 @@ fn target(state: &AppState, request: &ShellRequest) -> Result<(Target, Option<St
     if label.is_empty() || label.chars().count() > MAX_LABEL {
         return Err(bad(format!("a login's name must be 1 to {MAX_LABEL} characters.")));
     }
-    let host = request.host.trim();
+    // Through a link the stream always ends at the machine's own SSH server, so the address is only its name.
+    let through = request.through.as_deref().map(str::trim).filter(|connection| !connection.is_empty());
+    let host = through.unwrap_or_else(|| request.host.trim());
     if host.is_empty() || host.contains(char::is_whitespace) {
         return Err(bad("the machine's address is missing.".to_owned()));
     }
@@ -199,5 +210,6 @@ fn target(state: &AppState, request: &ShellRequest) -> Result<(Target, Option<St
         ShellLogin::Password { password } => (Login::Password(password.clone()), None),
     };
     let fingerprint = request.fingerprint.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
-    Ok((Target { host: host.to_owned(), port: request.port, user: request.user.trim().to_owned(), login, fingerprint }, public))
+    let through = through.map(|connection| gateway::through(&state.gateway, connection));
+    Ok((Target { host: host.to_owned(), port: request.port, user: request.user.trim().to_owned(), login, fingerprint, through }, public))
 }

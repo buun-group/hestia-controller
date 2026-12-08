@@ -16,8 +16,20 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Runs the handshake as the app, and waits for the daemon's welcome. Answers the session and the daemon's key.
 pub(super) async fn handshake(socket: &mut Socket, identity: &Identity, code: Option<&str>, payload: &[u8]) -> Result<(Session, String), LinkError> {
+    handshake_as(socket, identity, if code.is_some() { MODE_PAIRING } else { MODE_PAIRED }, code, payload).await
+}
+
+/// Runs the handshake in `mode`, keyed by `code` when it has one, and waits for the daemon's welcome. Answers the
+/// session and the daemon's key.
+pub(crate) async fn handshake_as(
+    socket: &mut Socket,
+    identity: &Identity,
+    mode: u8,
+    code: Option<&str>,
+    payload: &[u8],
+) -> Result<(Session, String), LinkError> {
     let mut noise = Handshake::initiator(identity, code)?;
-    let mut first = vec![if code.is_some() { MODE_PAIRING } else { MODE_PAIRED }];
+    let mut first = vec![mode];
     first.extend(noise.write(&[])?);
     send(socket, first).await?;
     let reply = step(next_binary(socket)).await?;
@@ -43,7 +55,7 @@ async fn step<T>(future: impl Future<Output = Result<T, LinkError>>) -> Result<T
 }
 
 /// The next binary message, passing over the gateway's word that the daemon is online.
-pub(super) async fn next_binary(socket: &mut Socket) -> Result<Vec<u8>, LinkError> {
+pub(crate) async fn next_binary(socket: &mut Socket) -> Result<Vec<u8>, LinkError> {
     loop {
         match socket.next().await {
             Some(Ok(Message::Binary(bytes))) => return Ok(bytes.to_vec()),
@@ -58,6 +70,6 @@ pub(super) async fn next_binary(socket: &mut Socket) -> Result<Vec<u8>, LinkErro
     }
 }
 
-pub(super) async fn send(socket: &mut Socket, bytes: Vec<u8>) -> Result<(), LinkError> {
+pub(crate) async fn send(socket: &mut Socket, bytes: Vec<u8>) -> Result<(), LinkError> {
     socket.send(Message::Binary(bytes.into())).await.map_err(|_| LinkError::Closed)
 }

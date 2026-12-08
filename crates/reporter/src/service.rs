@@ -20,7 +20,10 @@ const SYSTEM_UNITS: &str = "/etc/systemd/system";
 
 /// Runs `program` with `args`, failing with what it printed.
 fn run(program: &str, args: &[&str]) -> Result<(), ReporterError> {
-    let output = Command::new(program).args(args).output().map_err(|source| ReporterError::Tool { tool: program.to_owned(), reason: source.to_string() })?;
+    let output = hestia_provider_host::no_window(&mut Command::new(program))
+        .args(args)
+        .output()
+        .map_err(|source| ReporterError::Tool { tool: program.to_owned(), reason: source.to_string() })?;
     if output.status.success() {
         return Ok(());
     }

@@ -23,6 +23,10 @@ pub struct Editing {
     pub draft: Dashboard,
     /// The widget the inspector shows, by place; none shows the add list and the page's own settings.
     pub chosen: Option<usize>,
+    /// True while the add slot shows the widget types to pick from.
+    pub adding: bool,
+    /// True while the panel is tucked away to give the page room; choosing a widget brings it back.
+    pub tucked: bool,
     /// The page's name.
     pub name: Entity<TextInput>,
     /// The chosen widget's title.
@@ -61,7 +65,8 @@ impl Workspace {
             Self::follow(&filter, Field::Filter, cx),
             Self::follow(&words, Field::Words, cx),
         ];
-        self.dashboards.editing = Some(Editing { id, draft, chosen: None, name, title, filter, words, unsaved: false, _typing: typing, save: None });
+        self.dashboards.editing =
+            Some(Editing { id, draft, chosen: None, adding: false, tucked: false, name, title, filter, words, unsaved: false, _typing: typing, save: None });
         self.dashboards.confirm_remove = false;
         cx.notify();
     }
@@ -117,6 +122,8 @@ impl Workspace {
     pub fn choose_widget(&mut self, at: Option<usize>, cx: &mut Context<Self>) {
         let Some(editing) = self.dashboards.editing.as_mut() else { return };
         editing.chosen = at.filter(|at| *at < editing.draft.widgets.len());
+        editing.adding = false;
+        editing.tucked &= editing.chosen.is_none();
         let widget = editing.chosen.and_then(|at| editing.draft.widgets.get(at));
         let title = widget.and_then(|widget| shape::title(widget).cloned()).unwrap_or_default();
         let filter = widget.and_then(shape::select).and_then(|select| select.name.clone()).unwrap_or_default();
@@ -129,6 +136,20 @@ impl Workspace {
         title_input.update(cx, |input, cx| input.set_text(&title, cx));
         filter_input.update(cx, |input, cx| input.set_text(&filter, cx));
         words_input.update(cx, |input, cx| input.set_text(&words, cx));
+        cx.notify();
+    }
+
+    /// Opens or closes the add slot's list of widget types.
+    pub fn toggle_adding(&mut self, cx: &mut Context<Self>) {
+        let Some(editing) = self.dashboards.editing.as_mut() else { return };
+        editing.adding = !editing.adding;
+        cx.notify();
+    }
+
+    /// Tucks the panel away, or brings it back.
+    pub fn toggle_inspector(&mut self, cx: &mut Context<Self>) {
+        let Some(editing) = self.dashboards.editing.as_mut() else { return };
+        editing.tucked = !editing.tucked;
         cx.notify();
     }
 

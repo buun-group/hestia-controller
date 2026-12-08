@@ -8,6 +8,9 @@
 use hestia_core::{Health, ResourceKind};
 use serde::{Deserialize, Serialize};
 
+mod icon;
+pub use icon::WidgetIcon;
+
 /// Grid columns when a dashboard does not say.
 pub const DEFAULT_COLUMNS: u8 = 12;
 /// The most columns a dashboard may have.
@@ -95,6 +98,20 @@ pub enum Widget {
 }
 
 impl Widget {
+    /// The glyph beside its title, when it has one.
+    #[must_use]
+    pub fn icon(&self) -> Option<WidgetIcon> {
+        match self {
+            Self::Stat(widget) => widget.icon,
+            Self::Gauge(widget) => widget.icon,
+            Self::Chart(widget) => widget.icon,
+            Self::Table(widget) => widget.icon,
+            Self::Health(widget) => widget.icon,
+            Self::Alerts(widget) => widget.icon,
+            Self::Text(widget) => widget.icon,
+        }
+    }
+
     /// How many columns it spans, when it says.
     #[must_use]
     pub fn span(&self) -> Option<u8> {
@@ -120,6 +137,9 @@ pub struct Stat {
     /// Columns it spans.
     #[serde(default)]
     pub span: Option<u8>,
+    /// A glyph beside its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<WidgetIcon>,
     /// The resources it counts or reads.
     #[serde(default)]
     pub select: Select,
@@ -141,6 +161,9 @@ pub struct Gauge {
     /// Columns it spans.
     #[serde(default)]
     pub span: Option<u8>,
+    /// A glyph beside its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<WidgetIcon>,
     /// The resource; the first match when several do.
     #[serde(default)]
     pub select: Select,
@@ -164,6 +187,9 @@ pub struct Chart {
     /// Columns it spans.
     #[serde(default)]
     pub span: Option<u8>,
+    /// A glyph beside its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<WidgetIcon>,
     /// The resources, one line each.
     #[serde(default)]
     pub select: Select,
@@ -187,6 +213,9 @@ pub struct Table {
     /// Columns it spans.
     #[serde(default)]
     pub span: Option<u8>,
+    /// A glyph beside its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<WidgetIcon>,
     /// The resources, one row each.
     #[serde(default)]
     pub select: Select,
@@ -209,6 +238,9 @@ pub struct HealthGrid {
     /// Columns it spans.
     #[serde(default)]
     pub span: Option<u8>,
+    /// A glyph beside its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<WidgetIcon>,
     /// The resources, a dot each.
     #[serde(default)]
     pub select: Select,
@@ -224,6 +256,9 @@ pub struct AlertList {
     /// Columns it spans.
     #[serde(default)]
     pub span: Option<u8>,
+    /// A glyph beside its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<WidgetIcon>,
     /// Only this severity or worse: `warning` (every alert) or `critical`.
     #[serde(default)]
     pub severity: Option<crate::Severity>,
@@ -242,6 +277,9 @@ pub struct Note {
     /// Columns it spans.
     #[serde(default)]
     pub span: Option<u8>,
+    /// A glyph beside its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<WidgetIcon>,
     /// The words. A blank line starts a new paragraph.
     pub text: String,
 }

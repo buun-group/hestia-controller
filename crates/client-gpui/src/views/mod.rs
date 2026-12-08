@@ -7,6 +7,7 @@ mod bell;
 mod chart;
 mod confirm;
 mod connections;
+mod contents;
 mod credentials;
 mod dashboard;
 mod detail;

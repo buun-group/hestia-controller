@@ -81,6 +81,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, id: &ResourceId, cx: &mut Co
         .child(header)
         .children(crate::views::shells::for_resource(workspace, theme, resource, cx))
         .children(crate::views::link::card_for(workspace, theme, resource, cx))
+        // A group (a namespace, a cluster) leads with what it holds, rolled up.
+        .children(crate::views::contents::render(workspace, theme, id, cx))
         // Readings and actions stack on the left, details on the right; each card is only as tall as what it holds.
         .child(
             div()

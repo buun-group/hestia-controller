@@ -41,6 +41,7 @@ Code here follows:
 | `update.rs` | The lower right corner: the update pop-up while a newer release is out and not dismissed (Install, What's new, dismiss), and the toast for a check or an install |
 | `saved.rs` | On a connection or SSH login row: its icon (opens the picker of brand logos and glyphs) and the eye (asks the reveal code, then shows the secret with Copy and Hide) |
 | `overview.rs` | Summary tiles, provider cards with headline readings, recent activity |
+| `contents.rs` | A group's overview on its page: tiles for what it holds and how they are doing, shared numbers added up, a chart of each shared reading added up, a card for each child |
 | `dashboard.rs` | The Dashboards page: the picker and buttons, what the daemon said about the last save, the widgets on their grid |
 | `dashboard/widgets.rs` | One dashboard widget as a card: a stat, gauge, charts, table, health dots, alerts or words |
 | `detail.rs` | One resource: header, readings, details (each with a copy button on hover), history charts, actions and the last outcome |

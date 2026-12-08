@@ -45,6 +45,7 @@ Code here follows:
 | `notifications.rs` | Desktop notifications for new alerts while the window is behind others (notify-rust), and the daemon's notification channels: load, test, add, remove |
 | `remote.rs` | Remote Desktop to a Windows machine: starts the system's RDP client (mstsc, Remmina or FreeRDP, Windows App) on the connection's address |
 | `rename.rs` | Renaming a connection from the sidebar: double click its name, Enter saves it on the daemon, Escape keeps the old one |
+| `rollup.rs` | What a group holds, rolled up from its children: healths counted, shared readings and numeric facts added up, histories summed for one chart. Pure, tested |
 | `reveal.rs` | The reveal code: the eye's prompt, the secret on screen for 30 seconds then dropped, Copy, and setting or changing the code in Settings |
 | `history.rs` | The open resource's readings over time: loaded when its page opens or the range (1h, 24h, 7d) changes, and every 30 seconds while open |
 | `palette.rs` | The command palette (Ctrl+K, Cmd+K): every page, resource and command, and the open resource's actions; fuzzy match that favours word starts; arrow keys and Enter |

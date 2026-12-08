@@ -11,7 +11,9 @@ use crate::dashboards::eval::{self, Cell, DEFAULT_COLUMNS, Level};
 use crate::format;
 use crate::theme::Theme;
 use crate::views::chart::chart;
-use crate::views::kit::{card, dot, health_colors, mono};
+use crate::views::kit::{ICON_SM, card, dot, health_colors, icon, mono};
+
+use super::choices::glyph;
 use crate::workspace::Workspace;
 
 /// A gauge bar's height.
@@ -44,8 +46,16 @@ pub fn render(workspace: &Workspace, theme: &Theme, index: usize, widget: &Widge
     };
     card(theme)
         .min_w_0()
-        .when(!title.is_empty(), |card| {
-            card.child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_muted).truncate().child(title.to_uppercase()))
+        .when(!title.is_empty() || widget.icon().is_some(), |card| {
+            card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .min_w_0()
+                    .children(widget.icon().map(|chosen| icon(glyph(chosen), ICON_SM, theme.text_secondary)))
+                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_muted).truncate().child(title.to_uppercase())),
+            )
         })
         .child(body)
         .into_any_element()

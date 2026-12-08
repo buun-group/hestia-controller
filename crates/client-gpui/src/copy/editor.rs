@@ -1,9 +1,5 @@
 //! The dashboard editor's words: the inspector beside the canvas, the tools on each widget, and the choices.
 
-/// The inspector's heading with no widget chosen.
-pub const ADD_WIDGET: &str = "Add a widget";
-/// Under it.
-pub const ADD_WIDGET_LEAD: &str = "Pick one to place at the end of the page. Choose a widget on the canvas to change it.";
 /// The empty slot at the end of the canvas.
 pub const ADD_WIDGET_SLOT: &str = "Add a widget";
 /// The dashboard's own settings, with no widget chosen.
@@ -34,6 +30,16 @@ pub const KIND_TEXT_LEAD: &str = "A heading or a note";
 pub const FIELD_TYPE: &str = "Type";
 pub const FIELD_TITLE: &str = "Title";
 pub const FIELD_TITLE_PLACEHOLDER: &str = "Shown above the widget";
+/// The widget's icon, beside its title.
+pub const FIELD_ICON: &str = "Icon";
+/// The editor panel's buttons to tuck it away and bring it back.
+pub const HIDE_PANEL: &str = "Hide the panel";
+pub const SHOW_PANEL: &str = "Show the panel";
+/// The add slot, open: its prompt and the button that closes it.
+pub const ADD_WHICH: &str = "Pick a widget to add";
+pub const ADD_CANCEL: &str = "Cancel";
+/// The panel when no widget is chosen.
+pub const PAGE_HINT: &str = "Choose a widget on the page to change it, or add one with the slot at the end.";
 pub const FIELD_WIDTH: &str = "Width";
 pub const FIELD_FROM: &str = "From";
 pub const FIELD_KIND: &str = "Kind";

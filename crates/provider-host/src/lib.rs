@@ -8,7 +8,7 @@
 mod attach;
 mod docker;
 mod here;
-pub use here::read_here;
+pub use here::{no_window, read_here};
 pub use map::HOST;
 pub use probe::{OUTPUT_LIMIT, WINDOWS_COMMAND};
 pub mod inbox;

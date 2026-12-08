@@ -71,7 +71,10 @@ fn stable_exe() -> Result<PathBuf, DaemonError> {
 
 /// Runs a platform tool; an error names the command and what it said.
 fn run(program: &str, args: &[&str]) -> Result<(), DaemonError> {
-    let output = Command::new(program).args(args).output().map_err(|error| DaemonError::Invalid(format!("cannot run {program}: {error}.")))?;
+    let output = hestia_provider_host::no_window(&mut Command::new(program))
+        .args(args)
+        .output()
+        .map_err(|error| DaemonError::Invalid(format!("cannot run {program}: {error}.")))?;
     if output.status.success() {
         return Ok(());
     }

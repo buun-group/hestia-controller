@@ -264,13 +264,13 @@ fn row(workspace: &Workspace, theme: &Theme, info: &ConnectionInfo, health: Heal
         .when(!detail.is_empty(), |row| row.child(mono(detail).text_xs().text_color(theme.text_muted).truncate()))
         .children(info.fingerprint.clone().map(|fingerprint| mono(fingerprint).text_xs().text_color(theme.text_muted).truncate()))
         .children(error.map(|error| div().text_xs().text_color(theme.danger).child(error)))
-        .children((info.adapter == REPORTER_ADAPTER).then(|| reporter_hint(theme, page.reporter.as_ref(), &info.id, cx)))
+        .children((info.adapter == REPORTER_ADAPTER).then(|| reporter_hint(theme, page.reporter.as_ref(), page.through_gateway, &info.id, cx)))
         .children(saved::under_row(workspace, theme, &target, cx))
 }
 
-/// Under a reporter connection: the one line to run on the machine, for each system, or how to turn on the daemon's
-/// reporter port.
-fn reporter_hint(theme: &Theme, endpoint: Option<&ReporterEndpoint>, id: &str, cx: &mut Context<Workspace>) -> Div {
+/// Under a reporter connection: the one line to run on the machine, for each system; a note that it reports through
+/// the gateway; or, with neither route, how to turn on the daemon's reporter port.
+fn reporter_hint(theme: &Theme, endpoint: Option<&ReporterEndpoint>, through_gateway: bool, id: &str, cx: &mut Context<Workspace>) -> Div {
     let hint = div().flex().flex_col().gap(px(8.0)).text_xs();
     match endpoint {
         Some(endpoint) => {
@@ -279,6 +279,7 @@ fn reporter_hint(theme: &Theme, endpoint: Option<&ReporterEndpoint>, id: &str, c
                 .child(code_block(theme, "reporter-unix", copy::REPORTER_UNIX_SHELL, copy::reporter_unix(port, fingerprint, id), cx))
                 .child(code_block(theme, "reporter-windows", copy::REPORTER_WINDOWS_SHELL, copy::reporter_windows(port, fingerprint, id), cx))
         }
+        None if through_gateway => hint.child(div().text_color(theme.text_muted).child(copy::REPORTER_THROUGH_GATEWAY)),
         None => hint.child(div().text_color(theme.warning).child(copy::REPORTER_OFF)),
     }
 }

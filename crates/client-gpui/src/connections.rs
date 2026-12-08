@@ -66,6 +66,8 @@ pub struct Connections {
     pub error: Option<String>,
     /// The daemon's reporter port, when it listens for reporters.
     pub reporter: Option<hestia_proto::ReporterEndpoint>,
+    /// True when reporters reach the daemon through the gateway (it has the client token), so no port is needed.
+    pub through_gateway: bool,
     /// The manifest path field, for systems without a file picker; made when the page first opens.
     pub manifest_path: Option<Entity<TextInput>>,
 }
@@ -95,14 +97,21 @@ impl Workspace {
         let Some(api) = self.api.clone() else { return };
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let fetched = cx.background_executor().spawn(async move { Ok::<_, crate::api::ClientError>((api.adapters()?, api.connections()?)) }).await;
+            let fetched = cx
+                .background_executor()
+                .spawn(async move {
+                    let gateway = api.gateway_status().is_ok_and(|status| status.reporters);
+                    Ok::<_, crate::api::ClientError>((api.adapters()?, api.connections()?, gateway))
+                })
+                .await;
             let _ = this.update(cx, |this, cx| {
                 this.connections.loaded = true;
                 match fetched {
-                    Ok((adapters, answer)) => {
+                    Ok((adapters, answer, gateway)) => {
                         this.connections.adapters = adapters;
                         this.connections.list = answer.connections;
                         this.connections.reporter = answer.reporter;
+                        this.connections.through_gateway = gateway;
                         this.connections.error = None;
                     }
                     Err(error) => this.connections.error = Some(error.to_string()),

@@ -19,6 +19,8 @@ use crate::theme::Theme;
 const REFRESH: Duration = Duration::from_secs(2);
 /// How often the window asks through a gateway: each ask is billed on the owner's Cloudflare plan.
 const REFRESH_REMOTE: Duration = Duration::from_secs(10);
+/// Failed polls in a row before the window says the daemon stopped answering, so one slow answer never flashes it.
+const OFFLINE_AFTER: u8 = 2;
 /// The startup loader shows at least this long, so it plays once through rather than flashing.
 const SPLASH_MIN: Duration = Duration::from_millis(1600);
 /// A manual refresh shows its motion at least this long, one cycle of `Motion::Refreshing`.
@@ -125,6 +127,8 @@ pub struct Workspace {
     pub dashboards: crate::dashboards::Dashboards,
     /// True once this window has tried to start a daemon, so it tries once.
     launched: bool,
+    /// Polls that failed in a row since the last one that answered.
+    misses: u8,
     /// Holds keyboard focus, so the window's shortcuts work before anything is clicked.
     pub focus: FocusHandle,
     _refresh: Task<()>,
@@ -187,6 +191,7 @@ impl Workspace {
             terminals: crate::terminal::Terminals::default(),
             picking: None,
             launched: false,
+            misses: 0,
             reveal: crate::reveal::Reveal::default(),
             updates: crate::updater::Updates::default(),
             history: crate::history::History::default(),
@@ -271,6 +276,7 @@ impl Workspace {
                     self.refresh_shells(cx);
                 }
                 self.link = Link::Online;
+                self.misses = 0;
                 self.check_updates_when_due(cx);
                 self.refresh_history_when_due(cx);
                 self.refresh_link(cx);
@@ -281,10 +287,15 @@ impl Workspace {
                 if matches!(error, ClientError::Unauthorized) {
                     self.api = None;
                 }
-                if matches!(error, ClientError::Unreachable { .. }) {
-                    self.launch_daemon(cx);
+                self.misses = self.misses.saturating_add(1);
+                // A daemon that answered before gets one more poll's grace: a single slow answer is not an outage.
+                let grace = matches!(self.link, Link::Online) && self.misses < OFFLINE_AFTER && !matches!(error, ClientError::Unauthorized);
+                if !grace {
+                    if matches!(error, ClientError::Unreachable { .. }) {
+                        self.launch_daemon(cx);
+                    }
+                    self.link = Link::Offline(error);
                 }
-                self.link = Link::Offline(error);
             }
         }
         cx.notify();

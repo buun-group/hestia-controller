@@ -5,16 +5,17 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use hestia_core::{ActionId, Metric, ResourceId};
+use hestia_core::{ActionId, ResourceId};
 use hestia_proto::AuditEntry;
 use rusqlite::{Connection, params};
 
 use crate::error::DaemonError;
+use history::Sampling;
+
+mod history;
 
 /// The database file's name inside the storage directory.
 pub const DB_FILE: &str = "hestia.db";
-/// How long metric history is kept, in milliseconds (seven days).
-const HISTORY_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 /// The most audit entries one request may ask for.
 pub const MAX_AUDIT: u32 = 500;
 
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS metric_sample (
     value REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS metric_sample_by_resource ON metric_sample (resource, key, at);
+CREATE INDEX IF NOT EXISTS metric_sample_by_at ON metric_sample (at);
 CREATE TABLE IF NOT EXISTS agent (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -213,6 +215,8 @@ fn migrate(connection: &Connection) -> Result<(), DaemonError> {
 #[derive(Clone)]
 pub struct Store {
     connection: Arc<Mutex<Connection>>,
+    /// When each reading was last kept, and when old history was last dropped, so writes stay small.
+    sampling: Arc<Mutex<Sampling>>,
 }
 
 impl Store {
@@ -234,10 +238,10 @@ impl Store {
     }
 
     fn from_connection(connection: Connection) -> Result<Self, DaemonError> {
-        connection.execute_batch("PRAGMA journal_mode = WAL;")?;
+        connection.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
         connection.execute_batch(SCHEMA)?;
         migrate(&connection)?;
-        Ok(Self { connection: Arc::new(Mutex::new(connection)) })
+        Ok(Self { connection: Arc::new(Mutex::new(connection)), sampling: Arc::default() })
     }
 
     /// The connection, for the modules that own a table (`agents.rs`, `approvals.rs`). Calls block.
@@ -277,41 +281,6 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
-    }
-
-    /// Keeps one poll's readings and drops history older than seven days.
-    ///
-    /// # Errors
-    /// When the write fails.
-    pub fn record_metrics(&self, at: u64, metrics: &[Metric]) -> Result<(), DaemonError> {
-        let mut connection = self.lock();
-        let transaction = connection.transaction()?;
-        {
-            let mut insert = transaction.prepare_cached("INSERT INTO metric_sample (at, resource, key, value) VALUES (?1, ?2, ?3, ?4)")?;
-            for metric in metrics {
-                insert.execute(params![to_sql_ms(at), metric.resource.as_str(), metric.key.0, metric.value])?;
-            }
-        }
-        transaction.execute("DELETE FROM metric_sample WHERE at < ?1", [to_sql_ms(at.saturating_sub(HISTORY_MS))])?;
-        transaction.commit()?;
-        Ok(())
-    }
-}
-
-impl Store {
-    /// One metric's samples for a resource since `since`, oldest first, at most `limit` evenly spread.
-    ///
-    /// # Errors
-    /// When the read fails.
-    pub fn metric_history(&self, resource: &ResourceId, key: &str, since: u64, limit: usize) -> Result<Vec<(u64, f64)>, DaemonError> {
-        let connection = self.lock();
-        let mut statement = connection.prepare("SELECT at, value FROM metric_sample WHERE resource = ?1 AND key = ?2 AND at >= ?3 ORDER BY at")?;
-        let rows = statement.query_map(params![resource.as_str(), key, to_sql_ms(since)], |row| {
-            Ok((u64::try_from(row.get::<_, i64>(0)?).unwrap_or_default(), row.get::<_, f64>(1)?))
-        })?;
-        let all = rows.collect::<Result<Vec<_>, _>>()?;
-        let step = all.len().div_ceil(limit.max(1)).max(1);
-        Ok(all.into_iter().step_by(step).collect())
     }
 }
 

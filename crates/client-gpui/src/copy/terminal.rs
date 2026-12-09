@@ -213,8 +213,10 @@ pub fn rdp_failed(error: &str) -> String {
     format!("Could not open Remote Desktop: {error}. On Linux, install Remmina or FreeRDP; on a Mac, Windows App from the App Store.")
 }
 
-/// A reporter connection's row, when the daemon has no reporter port.
+/// A reporter connection's row, when the daemon has no reporter port and no gateway for reporters.
 pub const REPORTER_OFF: &str = "The daemon is not listening for reporters. Add [reporters] bind = \"0.0.0.0:7421\" to config.toml and restart it.";
+/// A reporter connection's row, when reporters come through the gateway.
+pub const REPORTER_THROUGH_GATEWAY: &str = "Reports through the gateway. To install or update it on a machine, use Add a machine.";
 /// A reporter connection's row: what to run on the machine.
 pub const REPORTER_INSTALL: &str =
     "Run one line on the machine, with this computer's address and the key you pasted in place. It downloads the reporter, checks it and starts it.";

@@ -10,24 +10,24 @@ const GATEWAY: &str = "device/udm";
 const SWITCH: &str = "device/usw-24";
 const PORT_PREFIX: &str = "port/";
 
-/// The networks of the reference setup: name, VLAN, subnet, purpose.
+/// The networks of the demo lab, all made up: name, VLAN, subnet, purpose.
 const NETWORKS: [(&str, &str, &str, &str); 6] = [
-    ("Default (Mgmt)", "1", "192.168.1.0/24", "UniFi gear, hypervisor management, NAS admin, controllerd"),
-    ("IoT", "-", "192.168.2.0/24", "Smart devices"),
-    ("Trusted", "20", "192.168.20.0/24", "Laptops, phones"),
-    ("Servers", "30", "192.168.30.0/24", "NAS shares, VMs (.2-.99 static, DHCP .100-.254)"),
-    ("Guest", "50", "192.168.50.0/24", "Guest Wi-Fi"),
-    ("Storage", "60", "192.168.60.0/24", "Hypervisor to NAS NFS and iSCSI, not routed"),
+    ("Management", "110", "10.40.110.0/24", "Switches, access points, the hypervisor"),
+    ("Smart home", "120", "10.40.120.0/24", "Lights, sensors, speakers"),
+    ("Home", "130", "10.40.130.0/24", "Laptops, phones"),
+    ("Lab", "140", "10.40.140.0/24", "VMs and shares"),
+    ("Visitors", "150", "10.40.150.0/24", "Visitor Wi-Fi"),
+    ("Storage", "160", "10.40.160.0/24", "Hypervisor to NAS"),
 ];
 
 /// The switch ports in use: number, what is plugged in, native VLAN.
 const PORTS: [(u8, &str, &str); 6] = [
-    (1, "Uplink to UDM", "1"),
-    (2, "pve-01 management", "1"),
-    (3, "pve-01 VM trunk", "30"),
-    (4, "nas-01 LAN 1", "30"),
-    (5, "nas-01 LAN 2 (storage)", "60"),
-    (8, "U6 Pro Lounge (PoE)", "1"),
+    (1, "Uplink to UDM", "110"),
+    (2, "pve-01 management", "110"),
+    (3, "pve-01 VM trunk", "140"),
+    (4, "nas-01 LAN 1", "140"),
+    (5, "nas-01 LAN 2 (storage)", "160"),
+    (8, "U6 Pro Lounge (PoE)", "110"),
 ];
 
 /// Access points: own id, name, model.
@@ -44,13 +44,13 @@ pub fn resources(provider: &str, state: &LabState, now: f64) -> Vec<Resource> {
             ("Model", "UDM-Pro"),
             ("Firmware", "4.1.13"),
             ("Network app", "9.0.114"),
-            ("IP address", "192.168.1.1"),
-            ("WAN", "Fibre, 1000/50 Mbps"),
+            ("IP address", "10.40.110.1"),
+            ("WAN", "Fibre, 500/100 Mbps"),
         ]),
         Node::new(provider, SWITCH, Some(GATEWAY), ResourceKind::Switch, "Switch Pro 24", Health::Healthy).with(&[
             ("Model", "USW-Pro-24-PoE"),
             ("Firmware", "7.1.26"),
-            ("IP address", "192.168.1.2"),
+            ("IP address", "10.40.110.2"),
         ]),
     ];
     for (index, (name, vlan, subnet, purpose)) in NETWORKS.iter().enumerate() {

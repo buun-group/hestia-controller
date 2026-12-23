@@ -1,4 +1,4 @@
-//! A simulated home lab, shaped like the reference setup: a UniFi gateway with its VLANs, switch and access points; a
+//! A simulated home lab, with made-up names and addresses: a UniFi gateway with its VLANs, switch and access points; a
 //! Synology NAS with volumes, disks and containers; a Proxmox host with VMs and a golden template.
 //!
 //! Contributors develop the daemon and the client against it without any hardware. Readings drift over time, and

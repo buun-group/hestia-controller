@@ -21,7 +21,7 @@ const DISKS: [(&str, &str, &str); 4] = [
 
 /// Shares: own id, name, protocol.
 const SHARES: [(&str, &str, &str); 3] =
-    [("share/media", "media", "SMB"), ("share/backups", "backups", "SMB"), ("share/vm-store", "vm-store", "NFS on VLAN 60")];
+    [("share/media", "media", "SMB"), ("share/backups", "backups", "SMB"), ("share/vm-store", "vm-store", "NFS on VLAN 160")];
 
 /// Containers: name, image.
 const CONTAINERS: [(&str, &str); 3] = [("controllerd", "ghcr.io/buun-group/hestia-controllerd"), ("jellyfin", "jellyfin/jellyfin"), ("caddy", "caddy:2")];
@@ -32,8 +32,8 @@ pub fn resources(provider: &str, state: &LabState) -> Vec<Resource> {
         Node::new(provider, NAS, None, ResourceKind::Nas, "nas-01", Health::Healthy).with(&[
             ("Model", "DS920+"),
             ("DSM", "7.2.2-72806"),
-            ("IP address", "192.168.30.10"),
-            ("Storage IP", "192.168.60.10"),
+            ("IP address", "10.40.140.10"),
+            ("Storage IP", "10.40.160.10"),
             ("Memory", "20 GB"),
         ]),
         Node::new(provider, VOLUME, Some(NAS), ResourceKind::Volume, "Volume 1", Health::Healthy).with(&[

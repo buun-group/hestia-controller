@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Hestia: an open-source home lab controller. A headless daemon (`controllerd`, Rust, tokio, axum, SQLite) manages the hardware; a thin desktop client (Rust, GPUI) shows it. [README](README.md) has the quick start; [the brief](homelab-controller-brief.md) has the goals and phases.
+Hestia: an open-source home lab controller. A headless daemon (`controllerd`, Rust, tokio, axum, SQLite) manages the hardware; a thin desktop client (Rust, GPUI) shows it. [README](README.md) has the quick start.
 
 This project follows the [Buun Group coding standards](./.standards/docs/index.md), installed at `.standards` through the Buun gateway.
 

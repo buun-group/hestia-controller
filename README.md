@@ -267,7 +267,6 @@ More in [docs/troubleshooting.md](docs/troubleshooting.md).
 | [docs/security.md](docs/security.md) | Tokens, sealed secrets, the reveal code, TLS, the audit log |
 | [docs/agents.md](docs/agents.md) | Connecting Claude over MCP, the tools, approvals, agent tokens |
 | [docs/manifests.md](docs/manifests.md) | Setting things up in bulk from YAML |
-| [homelab-controller-brief.md](homelab-controller-brief.md) | The project brief: goals, reference environment, phases |
 | [CLAUDE.md](CLAUDE.md) | Rules for working in this repository |
 
 <div align="center">

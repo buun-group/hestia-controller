@@ -11,12 +11,12 @@ const HOST: &str = "host/pve-01";
 const VM_PREFIX: &str = "vm/";
 const HOST_MEMORY: f64 = 256.0 * GIB;
 
-/// VMs: own id, name, vCPUs, memory in GiB, static IP on the Servers VLAN.
+/// VMs: own id, name, vCPUs, memory in GiB, static IP on the Lab VLAN.
 const VMS: [(&str, &str, &str, f64, &str); 4] = [
-    ("vm/101", "k3s-01", "4", 16.0, "192.168.30.21"),
-    ("vm/102", "k3s-02", "4", 16.0, "192.168.30.22"),
-    ("vm/103", "docker-01", "8", 32.0, "192.168.30.30"),
-    ("vm/104", "win11-lab", "4", 8.0, "192.168.30.40"),
+    ("vm/101", "k3s-01", "4", 16.0, "10.40.140.21"),
+    ("vm/102", "k3s-02", "4", 16.0, "10.40.140.22"),
+    ("vm/103", "docker-01", "8", 32.0, "10.40.140.30"),
+    ("vm/104", "win11-lab", "4", 8.0, "10.40.140.40"),
 ];
 
 /// GitHub runner containers on `docker-01`: own id, name, and where in the job cycle they start, in seconds.
@@ -41,7 +41,7 @@ pub fn resources(provider: &str, state: &LabState, now: f64) -> Vec<Resource> {
         ("Hypervisor", "Proxmox VE 9.1"),
         ("CPU", "AMD EPYC 7302P, 16 cores"),
         ("Memory", "256 GB"),
-        ("IP address", "192.168.1.20"),
+        ("IP address", "10.40.110.20"),
     ])];
     for (local, name, cpus, memory, ip) in VMS {
         let health = if state.stopped_vms.contains(local) { Health::Stopped } else { Health::Healthy };
@@ -50,7 +50,7 @@ pub fn resources(provider: &str, state: &LabState, now: f64) -> Vec<Resource> {
             ("vCPUs", cpus),
             ("Memory", &memory),
             ("IP address", ip),
-            ("VLAN", "30"),
+            ("VLAN", "140"),
         ]));
     }
     out.push(

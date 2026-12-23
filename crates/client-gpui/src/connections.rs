@@ -5,6 +5,7 @@
 use gpui::{AppContext, Context, Entity};
 use hestia_proto::{AdapterSpec, ConnectionInfo, ConnectionRequest, TestResponse};
 
+use crate::api::ClientError;
 use crate::input::TextInput;
 use crate::workspace::{Selection, Workspace};
 
@@ -45,6 +46,17 @@ pub struct Form {
     pub via: Option<String>,
     /// The saved credential whose key the daemon fills in; none when the key is typed.
     pub credential: Option<String>,
+    /// The reveal code field, once the daemon asked for the code: a saved key was not used at this address before.
+    pub code: Option<Entity<TextInput>>,
+}
+
+impl Form {
+    /// Goes back to editing with why, and a field for the reveal code when the daemon asked for it.
+    fn refused(&mut self, error: &ClientError, cx: &mut Context<Workspace>) {
+        self.stage = Stage::Editing;
+        self.code = matches!(error, ClientError::Locked(_)).then(|| cx.new(|cx| TextInput::new(crate::copy::ENTER_CODE, true, cx)));
+        self.error = Some(error.to_string());
+    }
 }
 
 /// The connections page's state.
@@ -128,7 +140,7 @@ impl Workspace {
         let url = cx.new(|cx| TextInput::new(adapter.url_example.clone(), false, cx));
         let account = cx.new(|cx| TextInput::new(adapter.account_example.clone().unwrap_or_default(), false, cx));
         let secret = cx.new(|cx| TextInput::new(crate::copy::SECRET_PLACEHOLDER, true, cx));
-        self.connections.form = Some(Form { adapter, name, url, account, secret, stage: Stage::Editing, error: None, via: None, credential: None });
+        self.connections.form = Some(Form { adapter, name, url, account, secret, stage: Stage::Editing, error: None, via: None, credential: None, code: None });
         cx.notify();
     }
 
@@ -154,6 +166,7 @@ impl Workspace {
             fingerprint,
             via: form.via.clone(),
             credential: form.credential.clone(),
+            code: form.code.as_ref().map(read).filter(|code| !code.is_empty()),
         })
     }
 
@@ -166,7 +179,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Asks the daemon to try the form's connection, learning the device's certificate.
+    /// Has the daemon read the certificate or host key the form's device shows. The key is not sent to the device until
+    /// the person trusts it ([`Self::add_form`]).
     pub fn test_form(&mut self, cx: &mut Context<Self>) {
         let (Some(api), Some(request)) = (self.api.clone(), self.form_request(cx, None)) else { return };
         if let Some(form) = &mut self.connections.form {
@@ -179,11 +193,11 @@ impl Workspace {
             let _ = this.update(cx, |this, cx| {
                 if let Some(form) = &mut this.connections.form {
                     match tested {
-                        Ok(found) => form.stage = Stage::Tested(found),
-                        Err(error) => {
-                            form.stage = Stage::Editing;
-                            form.error = Some(error.to_string());
+                        Ok(found) => {
+                            form.code = None;
+                            form.stage = Stage::Tested(found);
                         }
+                        Err(error) => form.refused(&error, cx),
                     }
                 }
                 cx.notify();
@@ -214,8 +228,7 @@ impl Workspace {
                     }
                     Err(error) => {
                         if let Some(form) = &mut this.connections.form {
-                            form.stage = Stage::Editing;
-                            form.error = Some(error.to_string());
+                            form.refused(&error, cx);
                         }
                     }
                 }

@@ -20,6 +20,8 @@ const OPT_OUT: &str = "HESTIA_NO_AUTOSTART";
 const APP_FOLDER: &str = "hestia";
 /// Where an installed daemon keeps its token, under the data folder.
 const TOKEN_FILE: &str = "data/api-token";
+/// Where downloaded installers go, under the data folder.
+const UPDATES_FOLDER: &str = "updates";
 /// How the Windows setup program's file name ends.
 const SETUP_SUFFIX: &str = "-setup.exe";
 /// The setup program's flags for an update: a progress bar only, then open the new version.
@@ -28,6 +30,16 @@ const QUIET_INSTALL: [&str; 2] = ["/P", "/R"];
 /// The token file an installed daemon writes: `api-token` in its data folder.
 #[must_use]
 pub fn installed_token_file() -> Option<PathBuf> {
+    data_folder().map(|folder| folder.join(TOKEN_FILE))
+}
+
+/// Where this window keeps an installer it downloaded and checked.
+pub fn updates_folder() -> Option<PathBuf> {
+    data_folder().map(|folder| folder.join(UPDATES_FOLDER))
+}
+
+/// Hestia's folder in the platform's data folder.
+fn data_folder() -> Option<PathBuf> {
     let base = if cfg!(target_os = "windows") {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {
@@ -35,7 +47,7 @@ pub fn installed_token_file() -> Option<PathBuf> {
     } else {
         std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
     };
-    base.map(|base| base.join(APP_FOLDER).join(TOKEN_FILE))
+    base.map(|base| base.join(APP_FOLDER))
 }
 
 /// The daemon installed beside this window, when this window may start it.

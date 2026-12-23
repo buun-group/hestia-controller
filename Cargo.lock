@@ -3104,6 +3104,7 @@ dependencies = [
  "gpui-pre-platform",
  "hestia-core",
  "hestia-link",
+ "hestia-net",
  "hestia-proto",
  "notify-rust",
  "serde",

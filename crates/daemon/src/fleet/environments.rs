@@ -3,15 +3,17 @@
 //! `secrets.json` as `fleet:env:<repo>` and only their names are listed. A repository's own `.hestia/setup.sh` runs
 //! after the command, with no setup here at all.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
-use hestia_proto::{EnvironmentRequest, FleetEnvironment};
+use axum::http::{HeaderMap, StatusCode};
+use hestia_core::plain;
+use hestia_proto::{EnvironmentRequest, FleetEnvironment, FleetSettings};
 use rusqlite::params;
 
 use crate::api::{ApiError, AppState, blocking};
+use crate::audit;
 use crate::error::DaemonError;
 use crate::secrets::Secrets;
 use crate::store::Store;
@@ -48,6 +50,16 @@ pub fn list(store: &Store) -> Result<Vec<FleetEnvironment>, DaemonError> {
     Ok(out)
 }
 
+/// The repositories agents may work in without asking, as [`key`] spells them: the owner's list, and each repository the
+/// owner keeps an environment for.
+///
+/// # Errors
+/// When the read fails.
+pub fn allowed(store: &Store, settings: &FleetSettings) -> Result<BTreeSet<String>, DaemonError> {
+    let kept = list(store)?.into_iter().map(|environment| key(&environment.repo));
+    Ok(settings.repos.iter().flatten().map(|repo| key(repo)).chain(kept).collect())
+}
+
 /// What a sandbox for `repo` gets: the setup command and the variables, when an environment matches.
 ///
 /// # Errors
@@ -62,7 +74,7 @@ pub fn for_repo(store: &Store, secrets: &Secrets, repo: &str) -> Result<(String,
 }
 
 /// `PUT /v1/fleet/environments`.
-pub async fn put(State(state): State<AppState>, Json(request): Json<EnvironmentRequest>) -> Result<Json<Vec<FleetEnvironment>>, ApiError> {
+pub async fn put(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<EnvironmentRequest>) -> Result<Json<Vec<FleetEnvironment>>, ApiError> {
     let bad = |reason: String| ApiError(StatusCode::BAD_REQUEST, reason);
     let repo = request.repo.trim().to_owned();
     if !repo.starts_with("https://") || repo.contains(char::is_whitespace) {
@@ -77,7 +89,9 @@ pub async fn put(State(state): State<AppState>, Json(request): Json<EnvironmentR
         None => None,
     };
     let (store, secrets, remove) = (state.store.clone(), state.secrets.clone(), request.remove);
+    let message = format!("{} the environment for {}.", if remove { "Removed" } else { "Saved" }, plain(&repo));
     blocking(move || save(&store, &secrets, &repo, &setup, vars.as_ref(), remove)).await?;
+    audit::record(&state, &audit::actor(&headers), super::AUDITED, "change_environment", true, message).await;
     let store = state.store.clone();
     Ok(Json(blocking(move || list(&store)).await?))
 }
@@ -140,6 +154,19 @@ mod tests {
     fn repositories_match_however_they_are_written() {
         assert_eq!(key("https://github.com/Buun-Group/App.git/"), "https://github.com/buun-group/app");
         assert_eq!(key("https://github.com/buun-group/app"), key("https://github.com/buun-group/app.git"));
+    }
+
+    #[test]
+    fn only_listed_repositories_need_no_asking() -> Result<(), DaemonError> {
+        let store = Store::in_memory()?;
+        let settings = FleetSettings { repos: Some(vec!["https://github.com/me/App.git".to_owned()]), ..FleetSettings::default() };
+        store.lock().execute("INSERT INTO fleet_environment (repo, setup, env_keys) VALUES ('https://github.com/me/tools', '', '[]')", [])?;
+        let allowed = allowed(&store, &settings)?;
+        assert!(allowed.contains(&key("https://github.com/me/app/")));
+        assert!(allowed.contains(&key("https://github.com/me/tools.git")), "one with an environment was listed by the owner too");
+        assert!(!allowed.contains(&key("https://github.com/me/app-evil")) && !allowed.contains(&key("https://github.com/me")));
+        assert!(super::allowed(&Store::in_memory()?, &FleetSettings::default())?.is_empty(), "nothing is listed until the owner lists it");
+        Ok(())
     }
 
     #[test]

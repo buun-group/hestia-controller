@@ -64,6 +64,16 @@ pub const FLEET_MACHINES: &str = "Machines";
 pub const FLEET_MACHINES_HINT: &str = "Agents only run on machines you turn on here. They need Docker, and the SSH user in the docker group.";
 /// When no connection can start sandboxes.
 pub const FLEET_NO_MACHINES: &str = "No Linux machine is connected yet. Add one in Connections, then turn it on here.";
+/// The repositories block.
+pub const FLEET_REPOS: &str = "Repositories";
+/// What listing a repository means.
+pub const FLEET_REPOS_HINT: &str = "Agents work in these without asking you, and in any repository you keep an environment for. For any other they wait for your approval, since an agent there runs that repository's code with your Claude token and network.";
+/// When none is listed.
+pub const FLEET_NO_REPOS: &str = "None listed yet, so an agent asks you before each start.";
+/// Lists the typed repository.
+pub const FLEET_REPO_ADD: &str = "Add";
+/// Takes one off the list.
+pub const FLEET_REPO_REMOVE: &str = "Remove";
 /// Before a machine's cap.
 pub const FLEET_AT_ONCE: &str = "at once";
 /// The limits block.

@@ -181,7 +181,7 @@ fn updates(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>) ->
                     .when(state.installing, |button| button.opacity(0.6))
                     .on_click(cx.listener(|this, _, _, cx| this.install_update(cx))),
             )
-            .child(button_quiet(theme, "update-notes", copy::WHATS_NEW).on_click(move |_, _, cx| cx.open_url(&release.url)));
+            .child(button_quiet(theme, "update-notes", copy::WHATS_NEW).on_click(move |_, _, cx| crate::web::open(&release.url, cx)));
     }
     div()
         .flex()

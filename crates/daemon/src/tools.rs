@@ -228,7 +228,10 @@ async fn run_action(state: &AppState, agent: &Agent, arguments: &Value) -> Resul
     let store = state.store.clone();
     let agent_name = agent.name.clone();
     let approval = tokio::task::spawn_blocking(move || {
-        approvals::create(&store, &Request { agent: &agent_name, resource: &id, resource_name: &resource_name, spec: &spec, reason: &reason, payload: None })
+        approvals::create(
+            &store,
+            &Request { agent: &agent_name, resource: &id, resource_name: &resource_name, spec: &spec, reason: &reason, payload: None, effects: &[] },
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -254,7 +257,14 @@ async fn get_approval(state: &AppState, arguments: &Value) -> Result<Value, Stri
     let store = state.store.clone();
     let found = tokio::task::spawn_blocking(move || approvals::get(&store, id)).await.map_err(|error| error.to_string())?.map_err(|error| error.to_string())?;
     let approval = found.ok_or_else(|| format!("there is no approval {id}"))?;
-    serde_json::to_value(approval).map_err(|error| error.to_string())
+    let mut told = serde_json::to_value(approval).map_err(|error| error.to_string())?;
+    // What the owner reads and confirms is between the owner and the daemon; the agent wrote it and gets where it stands.
+    if let Some(fields) = told.as_object_mut() {
+        for field in ["effects", "content", "digest"] {
+            fields.remove(field);
+        }
+    }
+    Ok(told)
 }
 
 async fn read_audit(state: &AppState, arguments: &Value) -> Result<Value, String> {

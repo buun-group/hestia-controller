@@ -33,6 +33,16 @@ async fn a_probe_learns_the_host_key_and_a_pin_must_match() -> Result<(), Box<dy
     Ok(())
 }
 
+#[tokio::test]
+async fn the_host_key_is_read_without_logging_in() -> Result<(), Box<dyn std::error::Error>> {
+    let fake = fake::start(None).await?;
+    let wrong = Login::Password("never sent".to_owned());
+    assert_eq!(host_key(&target(&fake, wrong.clone(), None)).await?, fake.fingerprint, "a refused login does not matter: none is tried");
+    let other = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".to_owned();
+    assert!(matches!(host_key(&target(&fake, wrong, Some(other))).await, Err(SshError::HostKeyChanged { .. })));
+    Ok(())
+}
+
 /// A route that hands the session a pipe joined to `address`, as a link hands one joined to the machine's SSH server.
 fn piped(address: std::net::SocketAddr) -> Through {
     Arc::new(move || {

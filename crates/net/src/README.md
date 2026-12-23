@@ -15,7 +15,7 @@ Code here follows:
 
 | Rule | Departs from | Why |
 |---|---|---|
-| Never accept a certificate without a pin, except `Pin::Learn` while testing a connection that is not saved | - | Home lab devices sign their own certificates, so pinning is the only check there is |
+| Never send a request without a pinned certificate: `shown` reads a new device's certificate from a handshake alone, for the owner to compare | - | Home lab devices sign their own certificates, so pinning is the only check there is |
 | Never log a header | - | Headers carry the device's key |
 
 ## Contents
@@ -23,5 +23,6 @@ Code here follows:
 | Path | Purpose |
 |---|---|
 | `lib.rs` | `Client` (GET, POST as a form or JSON, PATCH and DELETE, fixed headers, timeouts, size limit) and `NetError` |
+| `installer.rs` | This machine's installer for a release: fetched from GitHub, checked against its `SHA256SUMS`, saved, and checked again before it is opened; which version is newer |
 | `pin.rs` | `Pin` (a fingerprint, learn while testing, or `Public` for a cloud API the Mozilla roots vouch for), `Trust` (what is pinned, what the device showed), the fingerprint format, and the rustls verifier |
-| `tls.rs` | The TLS step in ureq's connector chain, built with the pinned verifier |
+| `tls.rs` | The TLS step in ureq's connector chain, built with the pinned verifier; `shown`, the certificate a device shows, with nothing sent to it |

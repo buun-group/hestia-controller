@@ -3,15 +3,21 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
+use hestia_core::plain;
 use hestia_proto::{ConnectionInfo, RenameRequest};
 
-use super::{MAX_LABEL, find_saved, rebuild};
+use super::{CONNECTION, MAX_LABEL, find_saved, rebuild};
 use crate::api::{ApiError, AppState, blocking};
-use crate::saved;
+use crate::{audit, saved};
 
 /// Renames connection `id`, and rebuilds its provider under the new name.
-pub async fn rename(State(state): State<AppState>, Path(id): Path<String>, Json(request): Json<RenameRequest>) -> Result<Json<ConnectionInfo>, ApiError> {
+pub async fn rename(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<RenameRequest>,
+) -> Result<Json<ConnectionInfo>, ApiError> {
     let label = request.label.trim().to_owned();
     if label.is_empty() || label.chars().count() > MAX_LABEL {
         return Err(ApiError(StatusCode::BAD_REQUEST, format!("give a name of 1 to {MAX_LABEL} characters.")));
@@ -26,6 +32,6 @@ pub async fn rename(State(state): State<AppState>, Path(id): Path<String>, Json(
     .await?;
     state.providers.put(provider);
     state.nudge.notify_one();
-    tracing::info!(%id, label = %info.label, "connection renamed");
+    audit::record(&state, &audit::actor(&headers), (CONNECTION, &id), "rename", true, format!("Renamed {id} to {}.", plain(&info.label))).await;
     Ok(Json(info))
 }

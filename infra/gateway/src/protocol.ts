@@ -22,7 +22,7 @@ export type Attachment =
   | { role: "daemon" }
   | { role: "app"; ch: number }
   | { role: "reporter" }
-  | { role: "enroll"; ch: number; asked: boolean };
+  | { role: "enroll"; ch: number; asked: boolean; at: number };
 
 /** The most bytes of any message the gateway reads. Bigger ones are dropped. */
 export const MAX_MESSAGE_BYTES = 1_048_576;
@@ -92,6 +92,9 @@ export function parseReport(raw: string): Report | undefined {
   }
   return { t: "report", id, key, output, every };
 }
+
+/** The most machines enrolling at once. The path takes no token, so this bounds what strangers can hold open. */
+export const MAX_ENROLL = 20;
 
 /** The longest code, name or system an enrolling machine may send. */
 export const ENROLL_FIELD_MAX = 64;

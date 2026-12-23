@@ -1,11 +1,12 @@
 //! Starting an agent run: check the ask, pick the machine, record the run and its audit line, then build the image (the
 //! first time) and start the sandbox in the background, so the agent that asked has its run id at once. Over the
-//! owner's cap, an agent's ask becomes an approval instead. Stopping a run is here too.
+//! owner's cap, or for a repository the owner did not list, an agent's ask becomes an approval instead. Stopping a run
+//! is here too.
 
 use std::sync::Arc;
 
-use hestia_core::{ActionId, ActionSpec, Need, Provider, ResourceId, SandboxSpec, place};
-use hestia_proto::{AgentRun, Approval, FleetSettings, RunStatus};
+use hestia_core::{ActionId, ActionSpec, Effect, Need, Provider, ResourceId, SandboxSpec, place, plain};
+use hestia_proto::{AgentRun, Approval, RunStatus};
 use serde::{Deserialize, Serialize};
 
 use super::runs::{self, Ending, NewRun};
@@ -29,6 +30,8 @@ const MAX_TASK: usize = 20_000;
 const MAX_REPO: usize = 300;
 /// Seconds in a minute.
 const MINUTE: u64 = 60;
+/// Where the GitHub token may go: repositories on GitHub itself.
+const GITHUB: &str = "https://github.com/";
 /// The sandbox mode for an interactive session.
 const SESSION_MODE: &str = "session";
 
@@ -77,11 +80,12 @@ pub struct Ask {
 pub enum Spawned {
     /// The run is recorded and starting.
     Started(AgentRun),
-    /// Over the cap: the owner decides.
+    /// Over the cap, or a repository not listed: the owner decides.
     Filed(Approval),
 }
 
-/// Checks `ask`, places it and starts it for `who`. When every slot is taken and `may_file` is set, files an approval.
+/// Checks `ask`, places it and starts it for `who`. `may_file` is set for an agent: its ask for a repository the owner
+/// did not list, or for one more agent than the cap, is filed as an approval. The owner's own ask is not held to the list.
 ///
 /// # Errors
 /// A sentence saying what to change or why no machine can take it.
@@ -93,15 +97,26 @@ pub async fn spawn(state: &AppState, ask: &Ask, who: &str, may_file: bool) -> Re
         ));
     };
     let store = state.store.clone();
-    let (settings, live) = blocking(move || Ok((runs::settings(&store)?, runs::live(&store)?))).await?;
+    let (settings, live, listed) = blocking({
+        let repo = ask.repo.clone();
+        move || {
+            let settings = runs::settings(&store)?;
+            let listed = super::environments::allowed(&store, &settings)?.contains(&super::environments::key(&repo));
+            Ok((settings, runs::live(&store)?, listed))
+        }
+    })
+    .await?;
     if settings.workers.is_empty() {
         return Err(FleetError::NoRoom("No machine is lent to agents yet. Ask the owner to turn one on in Settings, Compute agents.".to_owned()));
+    }
+    if may_file && !listed {
+        return file(state, ask, who, "This repository is not on your list in Settings, Compute agents.", false).await.map(Spawned::Filed);
     }
     if u32::try_from(live.len()).unwrap_or(u32::MAX) >= settings.max_total {
         if !may_file {
             return Err(FleetError::NoRoom(format!("All {} agent slots are busy. Wait for one to finish.", settings.max_total)));
         }
-        return file(state, ask, who, &settings).await.map(Spawned::Filed);
+        return file(state, ask, who, &format!("All {} agent slots are busy.", settings.max_total), true).await.map(Spawned::Filed);
     }
 
     let candidates = super::place::candidates(state, &settings, &live).await;
@@ -124,11 +139,13 @@ pub async fn spawn(state: &AppState, ask: &Ask, who: &str, may_file: bool) -> Re
     let (setup, vars) = blocking(move || super::environments::for_repo(&store, &secrets, &repo)).await?;
     let mut env = vec![
         ("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), claude),
-        ("GH_TOKEN".to_owned(), git),
         ("HESTIA_REPO".to_owned(), ask.repo.clone()),
         ("HESTIA_BRANCH".to_owned(), run.branch.clone()),
         ("HESTIA_TASK_B64".to_owned(), super::base64(&ask.task)),
     ];
+    if on_github(&ask.repo) {
+        env.push(("GH_TOKEN".to_owned(), git));
+    }
     if let Some(base) = &ask.base {
         env.push(("HESTIA_BASE".to_owned(), base.clone()));
     }
@@ -204,24 +221,54 @@ pub async fn cancel(state: &AppState, id: i64, who: &str) -> Result<AgentRun, Fl
 }
 
 /// Files the ask as an approval the owner answers in the app.
-async fn file(state: &AppState, ask: &Ask, who: &str, settings: &FleetSettings) -> Result<Approval, FleetError> {
+async fn file(state: &AppState, ask: &Ask, who: &str, why: &str, listed: bool) -> Result<Approval, FleetError> {
     let payload = serde_json::json!({ PAYLOAD_KEY: ask }).to_string();
     let spec = ActionSpec {
         id: ActionId(SPAWN_ACTION.to_owned()),
         label: "Start a Claude agent".to_owned(),
-        description: format!("All {} agent slots are busy. Start one more on {}: {}", settings.max_total, ask.repo, first_line(&ask.task)),
+        description: format!("{why} Start an agent once on {}: {}", plain(&ask.repo), first_line(&ask.task)),
         destructive: true,
     };
+    let effects = effects(ask, listed);
     let store = state.store.clone();
     let (agent, reason) = (who.to_owned(), if ask.reason.is_empty() { first_line(&ask.task) } else { ask.reason.clone() });
     blocking(move || {
         let resource = ResourceId::new(FLEET, "agents");
         approvals::create(
             &store,
-            &Request { agent: &agent, resource: &resource, resource_name: FLEET_NAME, spec: &spec, reason: &reason, payload: Some(&payload) },
+            &Request {
+                agent: &agent,
+                resource: &resource,
+                resource_name: FLEET_NAME,
+                spec: &spec,
+                reason: &reason,
+                payload: Some(&payload),
+                effects: &effects,
+            },
         )
     })
     .await
+}
+
+/// What starting `ask` would do, for the owner to read; the whole brief is shown beside it.
+fn effects(ask: &Ask, listed: bool) -> Vec<Effect> {
+    let mut out =
+        vec![if listed { Effect::note("Repository", &ask.repo) } else { Effect::risk("Repository", &format!("{}, which you have not listed", ask.repo)) }];
+    out.push(Effect::risk("Runs", "The repository's own code and setup, and Claude without permission prompts, in a container that can reach your network."));
+    if on_github(&ask.repo) {
+        out.push(Effect::risk("Pushes", "One branch, hestia/agent-<id>, with your GitHub token. The code in the container is not given the token."));
+    } else {
+        out.push(Effect::note("Pushes", "Your GitHub token is not used: the repository is not on github.com."));
+    }
+    out.push(Effect::risk("Uses", "Your Claude token, while Claude runs."));
+    out.push(Effect::note("Starts from", ask.base.as_deref().unwrap_or("the default branch")));
+    out.push(Effect::note("Machine", ask.machine.as_deref().unwrap_or("the idlest one you lent")));
+    out
+}
+
+/// True for a repository on github.com itself, the only place the GitHub token is offered to.
+fn on_github(repo: &str) -> bool {
+    repo.trim().get(..GITHUB.len()).is_some_and(|start| start.eq_ignore_ascii_case(GITHUB))
 }
 
 /// Refuses an ask that cannot work.
@@ -233,14 +280,19 @@ fn check(ask: &Ask) -> Result<(), FleetError> {
     if ask.task.chars().count() > MAX_TASK {
         return invalid("task is too long. Keep the brief under 20,000 characters and point to files in the repository.");
     }
-    let repo = ask.repo.trim();
-    if !repo.starts_with("https://") || repo.len() > MAX_REPO || repo.chars().any(|c| c.is_whitespace() || c == '@') {
-        return invalid("repo must be an https address without credentials, such as https://github.com/me/app.git.");
-    }
+    check_repo(ask.repo.trim())?;
     if let Some(base) = &ask.base
         && (base.is_empty() || base.starts_with('-') || !base.chars().all(|c| c.is_ascii_alphanumeric() || "._/-".contains(c)))
     {
         return invalid("base must be a branch name, such as main or dev.");
+    }
+    Ok(())
+}
+
+/// Refuses a repository address agents cannot use: only plain https, with no key in it.
+pub(super) fn check_repo(repo: &str) -> Result<(), FleetError> {
+    if !repo.starts_with("https://") || repo.len() > MAX_REPO || repo.chars().any(|c| c.is_whitespace() || c.is_control() || "@\\'\"".contains(c)) {
+        return Err(FleetError::Invalid("repo must be an https address without credentials, such as https://github.com/me/app.git.".to_owned()));
     }
     Ok(())
 }
@@ -275,7 +327,7 @@ pub(super) async fn audit(state: &AppState, who: &str, provider: &str, action: &
 /// The task's first line, short, for audit lines and approvals.
 fn first_line(task: &str) -> String {
     const SHORT: usize = 120;
-    task.trim().lines().next().unwrap_or_default().chars().take(SHORT).collect()
+    plain(&task.trim().lines().next().unwrap_or_default().chars().take(SHORT).collect::<String>())
 }
 
 /// Runs store work on the blocking pool.
@@ -298,5 +350,29 @@ mod tests {
         assert!(check(&ask("https://me:secret@github.com/me/app.git")).is_err());
         assert!(check(&Ask { base: Some("--upload-pack=x".to_owned()), ..ask("https://github.com/me/app.git") }).is_err());
         assert!(check(&Ask { task: " ".to_owned(), ..ask("https://github.com/me/app.git") }).is_err());
+    }
+
+    #[test]
+    fn the_github_token_goes_to_github_alone() {
+        assert!(on_github("https://github.com/me/app.git"));
+        assert!(on_github("https://GitHub.com/me/app"));
+        for other in [
+            "https://github.com.example.com/me/app",
+            "https://github.example.com/me/app",
+            "https://git.example.com/github.com/app",
+            "https://github.com:8443/me/app",
+            "http://github.com/me/app",
+            "https://github.com",
+        ] {
+            assert!(!on_github(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn the_owner_reads_where_an_agent_would_work() {
+        let shown = effects(&ask("https://git.example.com/me/app"), false);
+        assert!(shown[0].risk && shown[0].value.contains("not listed"));
+        assert!(shown.iter().any(|effect| effect.value.contains("GitHub token is not used")));
+        assert!(!effects(&ask("https://github.com/me/app"), true)[0].risk);
     }
 }

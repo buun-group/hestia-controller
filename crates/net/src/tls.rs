@@ -3,13 +3,59 @@
 
 use std::fmt;
 use std::io::{Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
+use std::time::Duration;
 
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
 use ureq::unversioned::transport::{Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, Transport, TransportAdapter};
 
-use crate::pin::{PinnedVerifier, Trust};
+use crate::NetError;
+use crate::pin::{Pin, PinnedVerifier, Trust};
+
+/// How long connecting, and each step of a handshake, may take when only the certificate is asked for.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(6);
+/// The port an `https://` address means when it names none.
+const HTTPS_PORT: u16 = 443;
+
+/// The SHA-256 of the certificate the device at `url` shows, from a handshake alone: no request follows it, so nothing
+/// secret can be sent before the owner has read the fingerprint.
+///
+/// # Errors
+/// When the address is not `https://`, or nothing there finishes a TLS handshake.
+pub fn shown(url: &str) -> Result<String, NetError> {
+    let url = url.trim();
+    let uri: ureq::http::Uri = url.parse().map_err(|_| NetError::BadUrl(format!("{url} is not a URL. Write it like https://pve.lan:8006")))?;
+    if uri.scheme_str() != Some("https") {
+        return Err(NetError::BadUrl(format!("{url} must start with https://")));
+    }
+    let host = uri.host().unwrap_or_default().trim_start_matches('[').trim_end_matches(']').to_owned();
+    let name = ServerName::try_from(host.clone()).map_err(|_| NetError::BadUrl(format!("{url} has no usable host name")))?;
+    let unreachable = |error: std::io::Error| NetError::Unreachable(error.to_string());
+    let mut last = NetError::Unreachable(format!("{host} has no address"));
+    for address in (host.as_str(), uri.port_u16().unwrap_or(HTTPS_PORT)).to_socket_addrs().map_err(unreachable)? {
+        let mut tcp = match TcpStream::connect_timeout(&address, HANDSHAKE_TIMEOUT) {
+            Ok(tcp) => tcp,
+            Err(error) => {
+                last = unreachable(error);
+                continue;
+            }
+        };
+        tcp.set_read_timeout(Some(HANDSHAKE_TIMEOUT)).map_err(unreachable)?;
+        tcp.set_write_timeout(Some(HANDSHAKE_TIMEOUT)).map_err(unreachable)?;
+        let trust = Trust::new(Pin::Learn);
+        let tls = PinnedTls::new(Arc::clone(&trust)).map_err(|error| NetError::BadUrl(error.to_string()))?;
+        let mut conn = ClientConnection::new(tls.config, name.clone()).map_err(|error| NetError::Unreachable(error.to_string()))?;
+        while conn.is_handshaking() {
+            conn.complete_io(&mut tcp).map_err(unreachable)?;
+        }
+        conn.send_close_notify();
+        let _ = conn.complete_io(&mut tcp);
+        return trust.seen().ok_or_else(|| NetError::Unreachable(format!("{host} showed no certificate")));
+    }
+    Err(last)
+}
 
 /// Wraps the TCP transport in TLS that accepts only the pinned certificate.
 pub(crate) struct PinnedTls {

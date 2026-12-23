@@ -121,6 +121,7 @@ a newer release is out.
 | Reveal code | The eye on a row shows a kept secret only after your code; five wrong tries lock it for 15 minutes; every reveal audited |
 | Pinned TLS | Each device's certificate is trusted by SHA-256 when you add it; the handshake refuses any other |
 | Confirmations | Destructive actions ask first, and the daemon refuses them without `confirmed: true` |
+| Approvals | What an agent asks for shows what it would really do, and approving takes your reveal code |
 | Audit log | Who did what, when, and the result, for every action from every caller |
 | Loopback only | The API listens on this machine only until TLS lands, behind a bearer token |
 

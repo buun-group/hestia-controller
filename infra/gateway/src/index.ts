@@ -20,6 +20,9 @@ const HEALTH_PATH = "/healthz";
 /** The one body every refused token gets, so a wrong token and a missing one look the same. */
 const UNAUTHORIZED_BODY = "A valid token is needed. Send it as Authorization: Bearer <token>.\n";
 
+/** The header Cloudflare puts the caller's address in. A caller cannot set it. */
+const ADDRESS_HEADER = "CF-Connecting-IP";
+
 /** Answers a plain text response. */
 function text(status: number, body: string): Response {
   return new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -76,6 +79,12 @@ export default {
       const given = bearer(request);
       if (given === undefined || expected === undefined || !(await tokenMatches(given, expected))) {
         return text(401, UNAUTHORIZED_BODY);
+      }
+    } else {
+      // Anyone can reach this path, so one address gets only a few tries before the hub hears of them.
+      const { success } = await env.ENROLL_LIMIT.limit({ key: request.headers.get(ADDRESS_HEADER) ?? "" });
+      if (!success) {
+        return text(429, "Too many tries from this address. Wait a minute, then try again.\n");
       }
     }
 

@@ -6,14 +6,14 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use hestia_core::{ActionId, ResourceId};
-use hestia_proto::{ACTOR, ConnectionInfo, ConnectionRequest, ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
+use hestia_core::{ActionId, Effect, ResourceId, plain};
+use hestia_proto::{ConnectionInfo, ConnectionRequest, ImportReport, ImportRequest, ImportStep, StepKind, StepOutcome};
 use serde_json::Value;
 
 use crate::agents::Agent;
 use crate::api::{ApiError, AppState, blocking, parse_resource};
 use crate::manifest::{self, Connection, Manifest};
-use crate::{connections, registry, run, saved, steps};
+use crate::{audit, connections, quick, registry, run, saved, steps};
 
 /// Who imports, which decides what runs at once.
 pub enum Who<'a> {
@@ -61,7 +61,11 @@ pub struct Planned {
 /// `POST /v1/import`.
 pub async fn route(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ImportRequest>) -> Result<Json<ImportReport>, ApiError> {
     let parsed = manifest::parse(&request.yaml).map_err(|error| ApiError(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or("owner");
+    let actor = audit::actor(&headers);
+    if request.apply && request.confirmed {
+        // Only a manifest whose steps the owner had to confirm is held to the lock, as a single action is.
+        quick::admit_change(&state, &headers, request.code.as_deref(), "apply this manifest").await?;
+    }
     Ok(Json(import(&state, &parsed, &Who::Owner(format!("{actor} (manifest)")), request.apply, request.confirmed).await?))
 }
 
@@ -90,7 +94,7 @@ pub async fn import(state: &AppState, parsed: &Manifest, who: &Who<'_>, apply: b
 }
 
 fn step(kind: StepKind, target: String, destructive: bool, outcome: StepOutcome, message: impl Into<String>) -> ImportStep {
-    ImportStep { kind, target, destructive, outcome, message: message.into() }
+    ImportStep { kind, target, destructive, outcome, message: message.into(), effects: Vec::new() }
 }
 
 fn failed(kind: StepKind, target: String, message: impl Into<String>) -> Planned {
@@ -104,18 +108,24 @@ async fn plan(state: &AppState, parsed: &Manifest, who: &Who<'_>) -> Result<Vec<
     known.extend(blocking(move || saved::list(&store)).await?);
     let mut out = Vec::with_capacity(parsed.steps());
     for connection in &parsed.connections {
-        out.push(plan_connection(connection, &known, who));
+        out.push(plan_connection(connection, &known, who, &state.own_variables));
     }
     let labels: Vec<&str> = parsed.connections.iter().map(|connection| connection.label.as_str()).collect();
     for deploy in &parsed.deploy {
-        let exists = steps::provider(state, &deploy.connection).is_some();
-        let coming = labels.iter().any(|label| label.eq_ignore_ascii_case(&deploy.connection));
+        let exists = steps::provider(state, &deploy.connection);
+        let coming = parsed.connections.iter().find(|connection| connection.label.eq_ignore_ascii_case(&deploy.connection));
         for object in &deploy.objects {
             let target = format!("{} on {}", run::object_name(object), deploy.connection);
-            out.push(if exists || coming {
-                let note = if exists { "Will create or update it." } else { "Will create or update it once its connection above is added." };
+            let effects = match (&exists, coming) {
+                (Some(provider), _) => Some(provider.review(object)),
+                (None, Some(connection)) => Some(registry::review(&connection.adapter, object)),
+                (None, None) => None,
+            };
+            out.push(if let Some(effects) = effects {
+                let note = if exists.is_some() { "Will create or update it." } else { "Will create or update it once its connection above is added." };
                 let work = Work::Deploy { connection: deploy.connection.clone(), object: object.clone() };
-                Planned { step: step(StepKind::Deploy, target, true, StepOutcome::Planned, note), work }
+                let step = ImportStep { effects, ..step(StepKind::Deploy, target, true, StepOutcome::Planned, note) };
+                Planned { step, work }
             } else {
                 failed(StepKind::Deploy, target, format!("there is no connection {:?}. Add it first, or list it under connections.", deploy.connection))
             });
@@ -147,7 +157,7 @@ async fn plan(state: &AppState, parsed: &Manifest, who: &Who<'_>) -> Result<Vec<
     Ok(out)
 }
 
-fn plan_connection(connection: &Connection, known: &[ConnectionInfo], who: &Who<'_>) -> Planned {
+fn plan_connection(connection: &Connection, known: &[ConnectionInfo], who: &Who<'_>, own: &[String]) -> Planned {
     let target = connection.label.clone();
     if matches!(who, Who::Agent { .. }) {
         return failed(StepKind::Connection, target, "connections need a key, so only the owner adds them, in the app or with a manifest there.");
@@ -167,6 +177,16 @@ fn plan_connection(connection: &Connection, known: &[ConnectionInfo], who: &Who<
     }
     if url.is_empty() {
         return failed(StepKind::Connection, target, "it needs a url.");
+    }
+    if own.iter().any(|name| name.eq_ignore_ascii_case(connection.secret_env.trim())) {
+        return failed(
+            StepKind::Connection,
+            target,
+            format!(
+                "{} holds one of Hestia's own keys, which is never sent to a connection. Name the variable that holds this device's key.",
+                connection.secret_env
+            ),
+        );
     }
     let secret = if registry::needs_secret(&connection.adapter, &url) {
         std::env::var(&connection.secret_env).ok().filter(|value| !value.trim().is_empty())
@@ -201,6 +221,18 @@ fn plan_connection(connection: &Connection, known: &[ConnectionInfo], who: &Who<
         fingerprint,
         via: None,
         credential: None,
+        code: None,
     };
-    Planned { step: step(StepKind::Connection, target, false, StepOutcome::Planned, "Will test it, then add it."), work: Work::Connect(request) }
+    // Adding it sends a key from the daemon's environment to an address the file names, so the owner confirms both.
+    let note = if connection.secret_env.is_empty() {
+        format!("Will connect to {}, then add it.", plain(&request.url))
+    } else {
+        format!("Will send the key in {} to {}, then add it.", plain(&connection.secret_env), plain(&request.url))
+    };
+    let mut step = step(StepKind::Connection, target, true, StepOutcome::Planned, note);
+    step.effects.push(Effect::risk("Sends", &format!("the key in {} to {}", connection.secret_env, request.url)));
+    if connection.secret_env.is_empty() {
+        step.effects.clear();
+    }
+    Planned { step, work: Work::Connect(request) }
 }

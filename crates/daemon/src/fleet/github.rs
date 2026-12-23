@@ -10,12 +10,14 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
+use hestia_core::plain;
 use hestia_proto::{DeviceCode, GithubAccount, GithubLink};
 
 use super::account::{account, forget_account, save_account};
 use super::oauth::{self, Next};
 use crate::api::{ApiError, AppState, blocking};
+use crate::audit;
 use crate::poller::now_ms;
 
 /// Overrides `[github] client_id`.
@@ -121,18 +123,21 @@ pub async fn start(State(state): State<AppState>) -> Result<Json<GithubLink>, Ap
 }
 
 /// `DELETE /v1/fleet/github`: stops a sign-in waiting, and forgets the signed-in account and its token.
-pub async fn sign_out(State(state): State<AppState>) -> Result<Json<GithubLink>, ApiError> {
+pub async fn sign_out(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<GithubLink>, ApiError> {
     state.github.cancel();
     let (store, secrets) = (state.store.clone(), state.secrets.clone());
-    blocking(move || {
-        if account(&store)?.is_some() {
+    let signed_out = blocking(move || {
+        let signed_in = account(&store)?.is_some();
+        if signed_in {
             secrets.remove(super::GIT_SECRET)?;
             forget_account(&store)?;
-            tracing::info!("github account signed out");
         }
-        Ok(())
+        Ok(signed_in)
     })
     .await?;
+    if signed_out {
+        audit::record(&state, &audit::actor(&headers), super::AUDITED, "github_sign_out", true, "Signed out of GitHub.".to_owned()).await;
+    }
     link(&state).await.map(Json)
 }
 
@@ -194,7 +199,7 @@ async fn keep(state: &AppState, token: String, generation: u64) -> Result<(), St
     })
     .await
     .map_err(|ApiError(_, reason)| reason)?;
-    tracing::info!(%login, "github account signed in for compute agents");
+    audit::record(state, audit::OWNER, super::AUDITED, "github_sign_in", true, format!("Signed in to GitHub as {} for compute agents.", plain(&login))).await;
     Ok(())
 }
 

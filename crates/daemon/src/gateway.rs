@@ -26,6 +26,8 @@ mod pairing;
 mod serve;
 mod setup;
 
+#[cfg(test)]
+pub use enroll::answer as enroll_answer;
 pub use enroll::code as enroll_code;
 pub use links::{link_code, link_status, remove as remove_link, through, unlink};
 pub use pairing::{pair, unpair};
@@ -36,6 +38,8 @@ mod tests;
 
 /// How long a pairing code works.
 const CODE_LIFE: Duration = Duration::from_secs(600);
+/// How often wrong enrol codes may write an audit row.
+const REFUSED_EVERY: Duration = Duration::from_mins(1);
 /// Wrong handshakes a code survives before it is spent.
 const CODE_TRIES: u8 = 5;
 /// Room in each link stream's pipe between an SSH session and the hub.
@@ -64,6 +68,14 @@ struct Inner {
     enroll: Vec<Pending>,
     link_code: Option<(Pending, String)>,
     links: HashMap<String, Opener>,
+    refused: Refused,
+}
+
+/// Wrong enrol codes since the last audit row about them.
+#[derive(Default)]
+struct Refused {
+    count: u64,
+    told: Option<Instant>,
 }
 
 /// An open link: the gateway channel it is on, and where to hand the hub a pipe to carry as a new stream on it.
@@ -92,6 +104,12 @@ impl Gateway {
             inner.client_token = client_token.filter(|token| !token.trim().is_empty());
             inner.from_config = from_config;
         });
+    }
+
+    /// Sets a gateway up without dialling it.
+    #[cfg(test)]
+    pub fn for_tests(&self, url: &str, client_token: &str) {
+        self.configure(url, Some(client_token.to_owned()), false);
     }
 
     /// True when `config.toml` set the gateway up, so the app cannot change it.
@@ -125,6 +143,19 @@ impl Gateway {
             inner.connected = up;
             inner.error = error;
         });
+    }
+
+    /// Counts a wrong enrol code. Answers how many came since the last audit row when it is time for another, so a
+    /// stranger can add at most one row a minute however fast they try.
+    fn enroll_refused(&self) -> Option<u64> {
+        self.with(|inner| {
+            inner.refused.count += 1;
+            if inner.refused.told.is_some_and(|told| told.elapsed() < REFUSED_EVERY) {
+                return None;
+            }
+            inner.refused.told = Some(Instant::now());
+            Some(std::mem::take(&mut inner.refused.count))
+        })
     }
 
     /// The pairing code in force, normalised, if one is.

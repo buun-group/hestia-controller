@@ -14,6 +14,7 @@ import {
   CLOSE_KICKED,
   CLOSE_REPLACED,
   MAX_CHANNEL,
+  MAX_ENROLL,
   MAX_FRAME_BYTES,
   OFFLINE,
   ONLINE,
@@ -65,7 +66,8 @@ export class Hub extends DurableObject<Env> {
         this.accept(server, { role: "reporter" });
         break;
       case "enroll":
-        this.accept(server, { role: "enroll", ch: this.freeChannel(), asked: false });
+        this.makeEnrollRoom();
+        this.accept(server, { role: "enroll", ch: this.freeChannel(), asked: false, at: Date.now() });
         break;
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -118,6 +120,21 @@ export class Hub extends DurableObject<Env> {
   private accept(ws: WebSocket, attachment: Attachment): void {
     this.ctx.acceptWebSocket(ws, [attachment.role]);
     ws.serializeAttachment(attachment);
+  }
+
+  /**
+   * Keeps at most `MAX_ENROLL` enrolling sockets by closing the oldest. A real machine sends its code as it connects
+   * and is answered at once, so one that asked nothing goes first.
+   */
+  private makeEnrollRoom(): void {
+    const waiting = this.live("enroll").map((ws) => {
+      const attachment = attachmentOf(ws);
+      return attachment?.role === "enroll" ? { ws, asked: attachment.asked, at: attachment.at } : { ws, asked: false, at: 0 };
+    });
+    waiting.sort((a, b) => Number(a.asked) - Number(b.asked) || a.at - b.at);
+    for (const { ws } of waiting.slice(0, Math.max(0, waiting.length - MAX_ENROLL + 1))) {
+      this.closeQuietly(ws);
+    }
   }
 
   /** Takes a new daemon: replaces any old one, opens every app's channel, hands over kept readings. */
@@ -185,7 +202,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** Passes an enrolling machine's one message to the daemon. Anything after it is ignored. */
-  private enrollText(ws: WebSocket, attachment: { role: "enroll"; ch: number; asked: boolean }, message: string): void {
+  private enrollText(ws: WebSocket, attachment: Extract<Attachment, { role: "enroll" }>, message: string): void {
     if (attachment.asked) {
       return;
     }

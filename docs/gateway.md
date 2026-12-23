@@ -35,8 +35,8 @@ daemon's machine:
 Linux and macOS line in a terminal on the machine, or the Windows line in PowerShell run as administrator. The line
 fetches the install script from your gateway, which installs the reporter; the reporter offers the line's one-time code
 on the gateway's enroll path, and the daemon answers with a new reporter connection's id and key and the client token.
-The machine shows up in Connections a minute later. A code works once, for 30 minutes, and five wrong codes spend
-every waiting one. Making a code and each machine added are audited.
+The machine shows up in Connections a minute later. A code works once, for 30 minutes. A wrong code
+spends none that is waiting, and is only counted in the audit log. Making a code and each machine added are audited.
 
 **Install monitoring (over SSH).** Under Connections, SSH logins, choose Add SSH login and save the machine's address,
 user and password or key. Open the login's terminal and choose Install monitoring (the broadcast icon in the terminal's

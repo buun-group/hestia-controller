@@ -76,6 +76,10 @@ pub struct Workspace {
     pub actions: Actions,
     /// An action waiting for the person to confirm it.
     pub confirming: Option<(ResourceId, ActionSpec)>,
+    /// The reveal code field of that question, once the daemon asked for the code.
+    pub confirm_code: Option<gpui::Entity<crate::input::TextInput>>,
+    /// Why the daemon asked for the code.
+    pub confirm_problem: Option<String>,
     /// The setup guide, while open.
     pub guide: Option<crate::guide::Open>,
     /// True while an action runs.
@@ -176,6 +180,8 @@ impl Workspace {
             selection: Selection::Overview,
             actions: Actions::Ready(Vec::new()),
             confirming: None,
+            confirm_code: None,
+            confirm_problem: None,
             guide: None,
             running: false,
             refreshing: false,

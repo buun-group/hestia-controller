@@ -9,6 +9,7 @@ The gateway link: the WebSocket to the self-deployed Hestia Gateway (`infra/gate
 | `lib.rs` | The crate's errors, in words that say what to do; the welcome the daemon seals first; hex helpers |
 | `socket.rs` | Dials the gateway: TLS checked against the Mozilla roots on ring, the role's bearer token; plain `ws://` only to this machine |
 | `noise.rs` | Key pairs, the `XX` handshake for a paired app and `XXpsk3` for pairing, and the sealed session after it |
+| `proof.rs` | How a window tells its own daemon from another program on the port: a fresh challenge, signed with the API token |
 | `code.rs` | One-time pairing codes: made, read forgivingly, and turned into the pairing handshake's key |
 | `machine.rs` | The reporter's end of a link: linking with a one-time code, then joining each stream the daemon opens to this machine's SSH server on loopback, and nothing else |
 | `mux.rs` | The frames of the streams inside one session: open, data, close |

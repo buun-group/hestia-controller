@@ -4,6 +4,7 @@
 
 use hestia_proto::gateway::{MODE_LINKED, MODE_LINKING, MODE_PAIRED, MODE_PAIRING};
 
+use super::enroll::{GATEWAY, shown};
 use super::pairing::{add_device, audit_as, paired};
 use super::{Gateway, links};
 use crate::api::{AppState, blocking};
@@ -52,12 +53,12 @@ pub(super) async fn admit(state: &AppState, mode: &Mode, key: &str, said: &[u8])
     let (store, row) = (state.store.clone(), key.to_owned());
     match mode {
         Mode::Pairing => {
-            let name = String::from_utf8_lossy(said).into_owned();
+            let name = shown(&String::from_utf8_lossy(said), hestia_proto::gateway::DEVICE_NAME_MAX);
             let named = name.clone();
             blocking(move || add_device(&store, &row, &named)).await.ok()?;
             state.gateway.code_used();
             tracing::info!(key = %&key[..16], "an app paired through the gateway");
-            audit_as(state, name.clone(), true, format!("Paired {name} through the gateway, key {}.", &key[..16])).await;
+            audit_as(state, GATEWAY.to_owned(), true, format!("Paired {name} through the gateway, key {}.", &key[..16])).await;
             Some(None)
         }
         Mode::Paired => {
@@ -73,7 +74,7 @@ pub(super) async fn admit(state: &AppState, mode: &Mode, key: &str, said: &[u8])
             blocking(move || links::put(&store, &row, &linking)).await.ok()?;
             state.gateway.link_code_used();
             tracing::info!(%connection, key = %&key[..16], "a machine linked through the gateway");
-            links::audit(state, connection.clone(), connection, true, format!("Linked {connection} through the gateway, key {}.", &key[..16])).await;
+            links::audit(state, GATEWAY.to_owned(), connection, true, format!("Linked {connection} through the gateway, key {}.", &key[..16])).await;
             Some(Some(connection.clone()))
         }
         Mode::Linked => {

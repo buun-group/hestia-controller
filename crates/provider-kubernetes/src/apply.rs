@@ -47,6 +47,12 @@ fn text<'a>(object: &'a Value, pointer: &str) -> &'a str {
     object.pointer(pointer).and_then(Value::as_str).unwrap_or_default()
 }
 
+/// True for text that is safe as one part of the path: lowercase letters, digits, dots inside and dashes, so a name can
+/// never lead the request to another object. Empty is left to the caller.
+fn plain_name(text: &str) -> bool {
+    text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.') && !text.starts_with('.') && !text.contains("..")
+}
+
 /// Where `object` goes, or why it cannot be applied.
 ///
 /// # Errors
@@ -58,6 +64,11 @@ pub fn target(object: &Value) -> Result<Target, String> {
     }
     if kind == "Secret" {
         return Err(format!("{name} is a Secret. Keep keys out of manifests: create it with kubectl create secret, then refer to it by name."));
+    }
+    for (what, given) in [("name", name), ("namespace", text(object, "/metadata/namespace"))] {
+        if !plain_name(given) {
+            return Err(format!("{given:?} is not a {what} Kubernetes takes: use lowercase letters, digits, dots and dashes."));
+        }
     }
     let Some((_, known_version, plural, namespaced)) = KINDS.iter().find(|(each, ..)| *each == kind) else {
         let known: Vec<&str> = KINDS.iter().map(|(each, ..)| *each).collect();
@@ -98,5 +109,14 @@ mod tests {
         assert!(target(&json!({ "apiVersion": "v1", "kind": "Secret", "metadata": { "name": "db" } })).is_err());
         assert!(target(&json!({ "apiVersion": "example.com/v1", "kind": "Widget", "metadata": { "name": "w" } })).is_err());
         assert!(target(&json!({ "kind": "Deployment" })).is_err());
+    }
+
+    #[test]
+    fn a_name_cannot_lead_the_request_elsewhere() {
+        for name in ["../../kube-system/configmaps/x", "web?force=false", "web/scale", "web%2f..", "..", "Web"] {
+            assert!(target(&json!({ "apiVersion": "v1", "kind": "ConfigMap", "metadata": { "name": name } })).is_err(), "{name}");
+            assert!(target(&json!({ "apiVersion": "v1", "kind": "ConfigMap", "metadata": { "name": "web", "namespace": name } })).is_err(), "{name}");
+        }
+        assert!(target(&json!({ "apiVersion": "v1", "kind": "ConfigMap", "metadata": { "name": "kube-root-ca.crt" } })).is_ok());
     }
 }

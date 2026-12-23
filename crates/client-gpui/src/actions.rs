@@ -1,9 +1,11 @@
 //! Running actions from the window: the selected resource's actions, the confirmation a destructive one waits for, and
 //! the outcome shown under them. Every call runs on the background executor through `api.rs`.
 
-use gpui::Context;
+use gpui::{AppContext, Context};
 use hestia_core::{ActionSpec, ResourceId};
 
+use crate::api::ClientError;
+use crate::input::TextInput;
 use crate::workspace::{Selection, Workspace};
 
 /// The actions of the selected resource.
@@ -63,34 +65,47 @@ impl Workspace {
             self.confirming = Some((resource, spec));
             cx.notify();
         } else {
-            self.run(resource, spec, false, cx);
+            self.run(resource, spec, false, None, cx);
         }
     }
 
     /// Runs the action waiting for confirmation.
     pub fn confirm(&mut self, cx: &mut Context<Self>) {
         if let Some((resource, spec)) = self.confirming.take() {
-            self.run(resource, spec, true, cx);
+            let code = self.confirm_code.take().map(|field| field.read(cx).text().trim().to_owned()).filter(|code| !code.is_empty());
+            self.confirm_problem = None;
+            self.run(resource, spec, true, code, cx);
         }
     }
 
     /// Drops the action waiting for confirmation.
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
         self.confirming = None;
+        self.confirm_code = None;
+        self.confirm_problem = None;
         cx.notify();
     }
 
-    fn run(&mut self, resource: ResourceId, spec: ActionSpec, confirmed: bool, cx: &mut Context<Self>) {
+    fn run(&mut self, resource: ResourceId, spec: ActionSpec, confirmed: bool, code: Option<String>, cx: &mut Context<Self>) {
         let Some(api) = self.api.clone() else { return };
         self.running = true;
         self.notice = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let target = resource.clone();
+            let id = spec.id.clone();
             let outcome =
-                cx.background_executor().spawn(async move { api.execute(&target, &spec.id, confirmed).and_then(|done| Ok((done, api.snapshot()?))) }).await;
+                cx.background_executor().spawn(async move { api.execute(&target, &id, confirmed, code).and_then(|done| Ok((done, api.snapshot()?))) }).await;
             let _ = this.update(cx, |this, cx| {
                 this.running = false;
+                if let Err(ClientError::Locked(why)) = outcome {
+                    // Nothing ran. The question comes back with a field for the code.
+                    this.confirm_code = Some(cx.new(|cx| TextInput::new(crate::copy::ENTER_CODE, true, cx)));
+                    this.confirm_problem = Some(why);
+                    this.confirming = Some((resource, spec));
+                    cx.notify();
+                    return;
+                }
                 this.notice = Some(match outcome {
                     Ok((done, snapshot)) => {
                         this.snapshot = snapshot;

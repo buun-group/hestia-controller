@@ -10,6 +10,7 @@ mod job;
 mod metric;
 mod provider;
 mod resource;
+mod review;
 mod sandbox;
 
 pub use action::{Action, ActionId, ActionResult, ActionSpec};
@@ -18,4 +19,5 @@ pub use job::{Job, JobKind, rfc3339_ms};
 pub use metric::{Metric, MetricKey, Unit};
 pub use provider::{Provider, ProviderId, ProviderInfo, ProviderKind};
 pub use resource::{Health, Inventory, Resource, ResourceId, ResourceKind};
+pub use review::{Effect, plain};
 pub use sandbox::{Candidate, Need, Room, SANDBOX_PREFIX, SandboxSpec, SandboxState, Sandboxes, TermOutput, TermReader, TermWriter, place};

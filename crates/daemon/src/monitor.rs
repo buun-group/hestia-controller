@@ -10,7 +10,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use hestia_core::{ActionId, ResourceId};
-use hestia_proto::{ACTOR, ConnectionRequest, MonitorResponse, RAW_FILES, ReporterEndpoint, ShellInfo};
+use hestia_proto::{ConnectionRequest, MonitorResponse, RAW_FILES, ReporterEndpoint, ShellInfo};
 use hestia_ssh::Target;
 
 use crate::api::{ApiError, AppState, blocking};
@@ -21,8 +21,6 @@ use crate::{connections, poller, saved, token};
 const MONITOR_ACTION: &str = "reporter.install";
 /// The provider an audit row names when the login is on no machine Hestia shows.
 const SSH_PROVIDER: &str = "ssh";
-/// Who the audit names when the window does not say.
-const OWNER: &str = "owner";
 /// How long the download, the checksum and the first report may take.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(300);
 /// How long telling Linux from Windows may take.
@@ -88,9 +86,10 @@ pub async fn install(State(state): State<AppState>, Path(id): Path<String>, head
         fingerprint: None,
         via: None,
         credential: None,
+        code: None,
     };
-    let connection = connections::create(&state, &request).await?;
-    let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or(OWNER).to_owned();
+    let actor = crate::audit::actor(&headers);
+    let connection = connections::create(&state, &request, &actor).await?;
     let (command, lines) = match system {
         System::Unix => (UNIX_COMMAND, unix_lines(&to, &connection.id, &key)),
         System::Windows => (hestia_provider_host::WINDOWS_COMMAND, windows_lines(&to, &connection.id, &key)),
@@ -102,7 +101,7 @@ pub async fn install(State(state): State<AppState>, Path(id): Path<String>, head
     };
     let worked = matches!(&ran, Ok(finished) if finished.status == Some(0));
     if !worked {
-        let _ = connections::remove(State(state.clone()), Path(connection.id.clone())).await;
+        let _ = connections::forget(&state, &connection.id, &actor).await;
         audit(&state, &info, &actor, false, format!("Could not install the reporter on {}@{}.", info.user, info.host)).await;
         return Err(ApiError(StatusCode::BAD_GATEWAY, format!("the install did not finish, so the connection was taken away again. It printed: {output}")));
     }

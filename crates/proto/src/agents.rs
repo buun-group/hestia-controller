@@ -2,7 +2,7 @@
 //! token. It reads the lab and runs safe actions by itself; a destructive action becomes an [`Approval`] that waits
 //! for the owner in the desktop client.
 
-use hestia_core::{ActionId, ResourceId};
+use hestia_core::{ActionId, Effect, ResourceId};
 use serde::{Deserialize, Serialize};
 
 /// An agent the owner allowed in, without its token.
@@ -88,6 +88,16 @@ pub struct Approval {
     pub ok: Option<bool>,
     /// Once decided: what happened.
     pub outcome: Option<String>,
+    /// What it would really do, read by the daemon from the exact content it runs. Empty for a plain action, whose
+    /// description says it, and from a daemon older than this field.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
+    /// The exact content it runs, such as a manifest object, for reading in full. None for a plain action.
+    #[serde(default)]
+    pub content: Option<String>,
+    /// The SHA-256 of what it runs, in hex. A yes must carry it, so what runs is what was shown.
+    #[serde(default)]
+    pub digest: String,
 }
 
 /// The answer to `GET` [`super::routes::APPROVALS`].
@@ -98,8 +108,15 @@ pub struct ApprovalsResponse {
 }
 
 /// The body of `POST` [`super::routes::APPROVAL_DECIDE`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecideRequest {
     /// True to run it, false to refuse it.
     pub approve: bool,
+    /// The [`Approval::digest`] the owner read. Needed to approve.
+    #[serde(default)]
+    pub digest: String,
+    /// The owner's reveal code. Needed to approve, so the API token alone is not enough; a missing one is answered
+    /// `423 Locked`.
+    #[serde(default)]
+    pub code: Option<String>,
 }

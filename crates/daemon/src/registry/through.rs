@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use hestia_core::{Action, ActionResult, ActionSpec, Inventory, Metric, Provider, ProviderInfo, Resource, ResourceId, Result};
+use hestia_core::{Action, ActionResult, ActionSpec, Effect, Inventory, Metric, Provider, ProviderInfo, Resource, ResourceId, Result};
 use hestia_ssh::{Target, Tunnel};
 
 use crate::error::DaemonError;
@@ -88,6 +88,10 @@ impl Provider for Through {
 
     async fn apply(&self, object: &serde_json::Value) -> Result<ActionResult> {
         self.inner.apply(object).await
+    }
+
+    fn review(&self, object: &serde_json::Value) -> Vec<Effect> {
+        self.inner.review(object)
     }
 
     fn sandboxes(&self) -> Option<&dyn hestia_core::Sandboxes> {

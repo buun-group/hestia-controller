@@ -1,30 +1,34 @@
 //! Add a machine: the owner makes a one-time code in the app and pastes one line on the machine. The line fetches the
 //! install script from the gateway, which installs `hestia-reporter`; the reporter offers the code on the gateway's
 //! enroll path, and the daemon answers with a new reporter connection's id and key and the gateway's client token.
-//! Nothing is typed twice and no key is on a command line. Codes work once, for 30 minutes, and are spent after five
-//! wrong tries. Making a code and each enrolment are audited.
+//! Nothing is typed twice and no key is on a command line. Codes work once, for 30 minutes. Anyone can
+//! reach the enroll path, so a wrong try never spends a waiting code (a code is 60 random bits, far past guessing) and
+//! nothing a stranger sends reaches the audit log: wrong tries are only counted there, at most once a minute. Making a
+//! code and each enrolment are audited.
 
 use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use hestia_core::plain;
 use hestia_proto::ConnectionRequest;
 use hestia_proto::gateway::{Control, EnrollCode, EnrollRequest, Enrolled, paths};
 
-use super::Pending;
 use super::pairing::{audit, audit_as};
+use super::{Gateway, Pending};
 use crate::api::{ApiError, AppState, blocking};
 use crate::{connections, poller, saved, token};
 
 /// How long an enrol code works.
 const CODE_LIFE: Duration = Duration::from_mins(30);
-/// Wrong codes the pending ones survive, together, before they are all spent.
-const CODE_TRIES: u8 = 5;
 /// The most codes waiting at once.
 const CODES_MAX: usize = 20;
-/// The longest machine name taken.
+/// The longest machine name taken, and the longest name of its system.
 const NAME_MAX: usize = 64;
+const OS_MAX: usize = 32;
+/// Who the audit log names for what comes in from outside; never a name the caller sent.
+pub(super) const GATEWAY: &str = "gateway";
 /// Where an enrolled machine's connection points: only a name, since the machine pushes.
 const REPORTER_SCHEME: &str = "reporter://";
 /// The release the install lines fetch: the reporter built with this daemon.
@@ -70,27 +74,26 @@ fn windows_line(url: &str, code: &str) -> String {
     format!("$env:HESTIA_ENROLL='{code}'; irm '{}{}?v={VERSION}' | iex", https(url), paths::INSTALL_PS1)
 }
 
-/// Takes a code if it is waiting, spending it; counts a wrong one against every waiting code.
-fn take(state: &AppState, code: &str) -> bool {
+/// Takes a code if it is waiting, spending it. A wrong one changes nothing.
+fn take(gateway: &Gateway, code: &str) -> bool {
     let Some(normal) = hestia_link::normalise_code(code) else { return false };
-    state.gateway.with(|inner| {
-        inner.enroll.retain(|pending| pending.until > Instant::now() && pending.tries < CODE_TRIES);
-        if let Some(at) = inner.enroll.iter().position(|pending| pending.code == normal) {
-            inner.enroll.remove(at);
-            return true;
-        }
-        for pending in &mut inner.enroll {
-            pending.tries += 1;
-        }
-        false
+    gateway.with(|inner| {
+        inner.enroll.retain(|pending| pending.until > Instant::now());
+        let at = inner.enroll.iter().position(|pending| token::matches(&pending.code, &normal));
+        at.map(|at| inner.enroll.remove(at)).is_some()
     })
 }
 
-/// A machine name fit for a connection's label.
+/// A machine name fit for a connection's label and the audit log.
 fn clean(name: &str) -> String {
-    let name: String = name.chars().filter(|c| !c.is_control()).take(NAME_MAX).collect();
-    let name = name.trim();
-    if name.is_empty() { "machine".to_owned() } else { name.to_owned() }
+    let name = shown(name, NAME_MAX);
+    if name.is_empty() { "machine".to_owned() } else { name }
+}
+
+/// Text from outside with the characters that hide or reorder words taken out, at most `max` long.
+pub(super) fn shown(text: &str, max: usize) -> String {
+    let text: String = text.chars().filter(|c| plain(&c.to_string()).chars().eq([*c])).take(max).collect();
+    text.trim().to_owned()
 }
 
 /// Answers a machine's enrol request: its new reporter connection, or why not.
@@ -100,8 +103,11 @@ pub async fn answer(state: &AppState, request: EnrollRequest) -> Control {
         return refuse("the daemon has no client token for reporters. Set it in Settings, Remote access.");
     };
     let name = clean(&request.name);
-    if !take(state, &request.code) {
-        audit_as(state, name.clone(), false, format!("Refused to add {name}: the code was wrong or has expired.")).await;
+    if !take(&state.gateway, &request.code) {
+        if let Some(count) = state.gateway.enroll_refused() {
+            let tries = if count == 1 { "a try".to_owned() } else { format!("{count} tries") };
+            audit_as(state, GATEWAY.to_owned(), false, format!("Refused {tries} to add a machine: the code was wrong or has expired.")).await;
+        }
         return refuse("that code is wrong or has expired. Make a new one in Hestia, Connections, Add a machine.");
     }
     let store = state.store.clone();
@@ -118,10 +124,12 @@ pub async fn answer(state: &AppState, request: EnrollRequest) -> Control {
         fingerprint: None,
         via: None,
         credential: None,
+        code: None,
     };
-    match connections::create(state, &request_body).await {
+    match connections::create(state, &request_body, GATEWAY).await {
         Ok(connection) => {
-            audit_as(state, label.clone(), true, format!("Added {label} ({}) through the gateway, as connection {}.", request.os, connection.id)).await;
+            let os = shown(&request.os, OS_MAX);
+            audit_as(state, GATEWAY.to_owned(), true, format!("Added {label} ({os}) through the gateway, as connection {}.", connection.id)).await;
             Control::Enrolled(Enrolled { ch: request.ch, id: connection.id, key, token: client_token })
         }
         Err(ApiError(_, why)) => refuse(&format!("the daemon could not add the machine: {why}")),
@@ -146,8 +154,30 @@ mod tests {
     }
 
     #[test]
+    fn wrong_tries_never_spend_a_waiting_code() {
+        let gateway = Gateway::default();
+        let pending = Pending { code: "K7QF3MZD9WXR".to_owned(), until: Instant::now() + CODE_LIFE, tries: 0 };
+        gateway.with(|inner| inner.enroll.push(pending));
+        for _ in 0..100 {
+            assert!(!take(&gateway, "AAAA-AAAA-AAAA"));
+        }
+        assert!(take(&gateway, "K7QF-3MZD-9WXR"), "a stranger's guesses cancelled the owner's code");
+        assert!(!take(&gateway, "K7QF-3MZD-9WXR"), "a code works once");
+    }
+
+    #[test]
+    fn a_flood_of_wrong_tries_writes_one_row() {
+        let gateway = Gateway::default();
+        assert_eq!(gateway.enroll_refused(), Some(1));
+        assert!((0..1000).all(|_| gateway.enroll_refused().is_none()));
+        gateway.with(|inner| inner.refused.told = None);
+        assert_eq!(gateway.enroll_refused(), Some(1001), "the ones in between are counted in the next row");
+    }
+
+    #[test]
     fn a_name_is_trimmed_and_never_empty() {
         assert_eq!(clean("  web-01 \n"), "web-01");
         assert_eq!(clean("\u{7}"), "machine");
+        assert_eq!(clean("web\u{202e}\u{200b}-01"), "web-01");
     }
 }

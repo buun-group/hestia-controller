@@ -50,6 +50,7 @@ pub async fn admit(state: &AppState, headers: &HeaderMap, what: &str) -> Result<
     if !blocking(move || locked(&store)).await? {
         return Ok(());
     }
+    // Spelled out here for its own words; `reveal::require` is the same rule.
     let code = headers.get(TERMINAL_CODE).and_then(|value| value.to_str().ok()).unwrap_or_default();
     if code.is_empty() {
         return Err(ApiError(StatusCode::LOCKED, "terminals are locked: enter the reveal code to open one.".to_owned()));
@@ -60,6 +61,19 @@ pub async fn admit(state: &AppState, headers: &HeaderMap, what: &str) -> Result<
         return Err(ApiError(StatusCode::LOCKED, refused.1));
     }
     Ok(())
+}
+
+/// Lets a change the owner confirmed go ahead. With the lock on it takes the reveal code too, since the API token alone
+/// is in reach of any program that runs as the owner. `what` is what it does, such as `run Reboot on pve:qemu/101`.
+///
+/// # Errors
+/// `423 Locked` when the lock is on and the code is missing or wrong, saying why.
+pub async fn admit_change(state: &AppState, headers: &HeaderMap, code: Option<&str>, what: &str) -> Result<(), ApiError> {
+    let store = state.store.clone();
+    if !blocking(move || locked(&store)).await? {
+        return Ok(());
+    }
+    reveal::require(state, headers, code, &ResourceId::new(LOCK_PROVIDER, LOCK_ID), what).await
 }
 
 /// `GET /v1/terminal/lock`.

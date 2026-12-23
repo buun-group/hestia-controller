@@ -26,14 +26,14 @@ pub fn catalogue() -> Vec<Value> {
         json!({
             "name": "list_compute",
             "title": "List compute for agents",
-            "description": "The machines the owner lent to Claude agents: cores, CPU in use, free memory, agents running and the cap on each, plus the limits per agent. Call before spawn_agent to see what room there is.",
+            "description": "The machines the owner lent to Claude agents: cores, CPU in use, free memory, agents running and the cap on each, plus the limits per agent and the repositories agents may work in without asking the owner. Call before spawn_agent to see what room there is.",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": { "readOnlyHint": true }
         }),
         json!({
             "name": "spawn_agent",
             "title": "Start a Claude agent on another machine",
-            "description": "Starts a Claude Code sub-agent in a sandbox on the idlest machine the owner lent, so its builds and tests use that machine's CPU, not this one's. It clones repo, works on its own branch (hestia/agent-<id>), commits, pushes the branch and writes a report. It knows only the task you give: write a complete brief (goal, files, how to check the work, what not to touch). Answers at once with a run id; then call wait_agent. Several can run at once on independent tasks. When every slot is busy the ask waits for the owner's approval.",
+            "description": "Starts a Claude Code sub-agent in a sandbox on the idlest machine the owner lent, so its builds and tests use that machine's CPU, not this one's. It clones repo, works on its own branch (hestia/agent-<id>), commits, pushes the branch and writes a report. It knows only the task you give: write a complete brief (goal, files, how to check the work, what not to touch). Answers at once with a run id; then call wait_agent. Several can run at once on independent tasks. When every slot is busy, or the owner has not listed the repository, the ask waits for the owner's approval.",
             "inputSchema": { "type": "object", "properties": {
                 "task": { "type": "string", "description": "The full brief for the agent." },
                 "repo": { "type": "string", "description": "The repository's https address, such as https://github.com/me/app.git." },
@@ -92,7 +92,13 @@ pub async fn run(state: &AppState, agent: &Agent, name: &str, arguments: &Value)
 
 async fn list_compute(state: &AppState) -> Result<Value, String> {
     let store = state.store.clone();
-    let (settings, live) = blocking(move || Ok((runs::settings(&store)?, runs::live(&store)?))).await.map_err(|error| error.to_string())?;
+    let (settings, live, repositories) = blocking(move || {
+        let settings = runs::settings(&store)?;
+        let repositories = super::environments::allowed(&store, &settings)?;
+        Ok((settings, runs::live(&store)?, repositories))
+    })
+    .await
+    .map_err(|error| error.to_string())?;
     let mut machines = Vec::new();
     for worker in &settings.workers {
         let provider = state.providers.owner(&worker.provider);
@@ -115,6 +121,7 @@ async fn list_compute(state: &AppState) -> Result<Value, String> {
     }
     Ok(json!({
         "machines": machines,
+        "repositories": repositories,
         "agents_running": live.len(),
         "max_agents_total": settings.max_total,
         "per_agent": { "cpus": settings.cpus, "memory_mib": settings.memory_mib, "max_minutes": settings.max_minutes },
@@ -135,7 +142,7 @@ async fn spawn_agent(state: &AppState, agent: &Agent, arguments: &Value) -> Resu
         Spawned::Filed(approval) => Ok(json!({
             "status": "pending_approval",
             "approval_id": approval.id,
-            "message": format!("Every agent slot is busy, so this run waits for the owner to approve it in the Hestia app. Tell the owner, then check get_approval with id {}.", approval.id),
+            "message": format!("{} It waits for the owner to approve it in the Hestia app. Tell the owner, then check get_approval with id {}.", approval.description, approval.id),
         })),
     }
 }

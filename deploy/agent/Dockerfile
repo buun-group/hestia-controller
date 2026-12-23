@@ -9,14 +9,19 @@ RUN apt-get update \
 
 RUN npm install -g --no-fund --no-audit @anthropic-ai/claude-code@2.1.332
 
-# Claude Code refuses to skip its permission prompts as root, and the sandbox is the boundary, so it runs as a user.
-RUN useradd --create-home --shell /bin/bash agent && mkdir /work && chown agent:agent /work
-USER agent
-ENV PATH=/home/agent/.cargo/bin:$PATH DISABLE_AUTOUPDATER=1 CI=1
+# The sandbox is the boundary, so Claude Code runs without permission prompts, which it refuses to do as root. `agent`
+# runs the setup and Claude; `courier` clones and pushes, and alone gets the GitHub token. Neither can read the
+# other's processes. hestia-agent.sh starts as root to move between them, with every other capability dropped.
+RUN useradd --create-home --shell /bin/bash agent \
+ && useradd --create-home --shell /usr/sbin/nologin courier \
+ && mkdir /work /courier && chown agent:agent /work && chown courier:courier /courier
+ENV DISABLE_AUTOUPDATER=1 CI=1
 
 # Rust, so agents working on Rust code (Hestia among them) build and test without installing it each run.
+USER agent
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy,rustfmt
 
-COPY --chown=agent:agent hestia-agent.sh /home/agent/hestia-agent.sh
+USER root
+COPY hestia-agent.sh /usr/local/bin/hestia-agent.sh
 WORKDIR /work
-ENTRYPOINT ["sh", "/home/agent/hestia-agent.sh"]
+ENTRYPOINT ["sh", "/usr/local/bin/hestia-agent.sh"]

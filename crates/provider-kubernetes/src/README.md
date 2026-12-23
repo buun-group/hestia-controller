@@ -19,6 +19,7 @@ Code here follows:
 | A job pod's CPU is a share of its node's cores | metrics-server, which gives cores | A busy runner reads like what it takes from the machine |
 | Stop keeps the replica count in an annotation | - | Start brings back as many pods as there were |
 | Manifests never carry a Secret | - | A key in a manifest file ends up in git |
+| Restart is destructive unless a deployment's other pods keep serving; Cordon always is | - | An agent runs a safe action alone, and safe means nothing stops |
 | A runner pod counts as a job only when its ephemeral runner names a repository | - | A pool's idle runners (`minRunners`) are waiting, not working |
 
 ## Contents
@@ -34,6 +35,7 @@ Code here follows:
 | `runners.rs` | GitHub's Actions Runner Controller: each runner scale set as a pool with its runner pods under it, and which runners have a job |
 | `quantity.rs` | Quantities such as `250m` and `16Gi` as numbers |
 | `apply.rs` | Where a manifest object goes: kind and version to the path server-side apply patches. Refuses a Secret |
+| `review.rs` | What a manifest object would really do, for the owner to read before approving: privileges, host access, accounts, images, ports. A kind or field it does not know is named as such. Pure |
 | `clock.rs` | The time now as RFC 3339, for the restart annotation |
 
 ## The account

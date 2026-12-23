@@ -186,6 +186,14 @@ pub const REVOKE_CONFIRM: &str = "Revoke now";
 pub const APPROVALS: &str = "Waiting for your approval";
 /// Approve an agent's request: it runs at once.
 pub const APPROVE: &str = "Approve and run";
+/// The code an approval takes.
+pub const APPROVE_CODE: &str = "Reveal code, to approve";
+/// Approve pressed with no code typed.
+pub const APPROVE_NEEDS_CODE: &str = "Type your reveal code to approve. It shows the answer is yours and not an agent's. Set one in Settings, Security.";
+/// Shows the exact content an approval would run.
+pub const SHOW_CONTENT: &str = "Show all of it";
+/// Hides it again.
+pub const HIDE_CONTENT: &str = "Hide it";
 /// Refuse an agent's request.
 pub const DENY: &str = "Deny";
 /// An approval without a reason.
@@ -212,6 +220,8 @@ pub const TEST_CONNECTION: &str = "Test connection";
 pub const TESTING: &str = "Testing";
 /// While the daemon adds.
 pub const ADDING: &str = "Adding";
+/// The device showed its certificate or host key. Nothing was sent to it.
+pub const ANSWERED: &str = "It answered. Your key has not been sent to it: compare the fingerprint first.";
 /// The certificate line's label.
 pub const CERTIFICATE: &str = "Certificate SHA-256";
 /// Under the certificate: what to check before trusting it.
@@ -293,6 +303,12 @@ pub const IMPORT_APPLYING: &str = "Applying";
 /// Under a plan with a failed step.
 pub const IMPORT_FIX: &str = "Fix the steps marked Failed and choose the file again. Nothing was applied.";
 
+/// Why an offered release is not installed: it is no newer than this window.
+pub const UPDATE_NOT_NEWER: &str = "The daemon offered a release that is not newer than this app.";
+/// No data folder to keep an installer in.
+pub const UPDATE_NO_FOLDER: &str = "There is no home folder to save the update in.";
+/// The saved installer is not the one that was checked.
+pub const UPDATE_CHANGED: &str = "The file changed after it was checked, so it was not opened. Try again.";
 /// The update button, when a newer release is out.
 #[must_use]
 pub fn update_available(version: &str) -> String {

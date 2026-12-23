@@ -1,13 +1,15 @@
 //! Updates, as buun-mail does them: the window asks the daemon for the newest release on the person's channel (stable,
 //! or betas too) once it connects and every twelve hours after, and whenever the person presses Check now. A newer one
-//! shows a pop-up until it is installed or dismissed (once per version). Install has the daemon download this
-//! machine's installer and check it against the release's checksums, then opens it here. Results show as a toast.
+//! shows a pop-up until it is installed or dismissed (once per version). Install downloads this
+//! machine's installer from the release and checks it against the release's checksums, here in the window, then opens it.
+//! The daemon only names a version, which must be newer than this window's: it may be on another computer, so no path or
+//! link it sends is ever run. Results show as a toast.
 
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use gpui::Context;
-use hestia_proto::{Release, UpdateDownload, UpdateStatus};
+use hestia_net::installer;
+use hestia_proto::{Release, UpdateStatus};
 use serde::{Deserialize, Serialize};
 
 use crate::copy;
@@ -137,23 +139,27 @@ impl Workspace {
         }
     }
 
-    /// Downloads the newer release's installer through the daemon and opens it.
+    /// Downloads the newer release's installer, checks it, and opens it.
     pub fn install_update(&mut self, cx: &mut Context<Self>) {
-        let (Some(api), Some(release)) = (self.api.clone(), self.newer_release()) else { return };
+        let Some(release) = self.newer_release() else { return };
         if self.updates.installing {
+            return;
+        }
+        let version = release.version.clone();
+        // An older release, holes and all, is as real as a new one, so the daemon's word that it is newer is not enough.
+        if !installer::newer(&version, env!("CARGO_PKG_VERSION")) {
+            self.toast(Toast { text: copy::update_failed(&version), detail: Some(copy::UPDATE_NOT_NEWER.to_owned()), ok: false }, cx);
             return;
         }
         self.updates.installing = true;
         cx.notify();
-        let version = release.version.clone();
         cx.spawn(async move |this, cx| {
             let wanted = version.clone();
-            let saved = cx.background_executor().spawn(async move { api.download_update(&wanted) }).await;
+            let saved = cx.background_executor().spawn(async move { download(&wanted) }).await;
             let _ = this.update(cx, |this, cx| {
                 this.updates.installing = false;
                 match saved {
-                    Ok(UpdateDownload { path, opens }) => {
-                        let path = PathBuf::from(path);
+                    Ok(installer::Installer { path, opens, .. }) => {
                         if opens && crate::launch::install_quietly(&path) {
                             // The setup closes this window anyway; going first lets it copy at once.
                             this.chrome.prefs.dismissed_update = Some(version.clone());
@@ -172,7 +178,7 @@ impl Workspace {
                         this.save_prefs(cx);
                         this.toast(Toast { text, detail: Some(path.display().to_string()), ok: true }, cx);
                     }
-                    Err(error) => this.toast(Toast { text: copy::update_failed(&version), detail: Some(error.to_string()), ok: false }, cx),
+                    Err(why) => this.toast(Toast { text: copy::update_failed(&version), detail: Some(why), ok: false }, cx),
                 }
             });
         })
@@ -202,6 +208,13 @@ impl Workspace {
         self.updates.toast = None;
         cx.notify();
     }
+}
+
+/// This machine's installer for `version`, still what was checked now that it is about to be opened.
+fn download(version: &str) -> Result<installer::Installer, String> {
+    let folder = crate::launch::updates_folder().ok_or_else(|| copy::UPDATE_NO_FOLDER.to_owned())?;
+    let saved = installer::fetch(hestia_proto::REPOSITORY, version, &folder).map_err(|error| error.to_string())?;
+    if saved.intact() { Ok(saved) } else { Err(copy::UPDATE_CHANGED.to_owned()) }
 }
 
 #[cfg(test)]

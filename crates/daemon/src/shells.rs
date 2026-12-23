@@ -9,13 +9,14 @@ use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
+use hestia_core::plain;
 use hestia_proto::{LoginKind, NewKeyResponse, ShellInfo, ShellLogin, ShellRequest, ShellTestResponse, ShellsResponse};
 use hestia_ssh::{Login, SshError, Target};
 
 use crate::api::{ApiError, AppState, blocking};
 use crate::gateway::{self, Gateway};
-use crate::{connections, hosts, icons, poller};
+use crate::{audit, connections, hosts, icons, poller};
 
 /// How long a made key waits for a login to keep it.
 const MADE_FOR: Duration = Duration::from_mins(30);
@@ -27,6 +28,8 @@ const MAX_LABEL: usize = 60;
 const KEY_ID_BYTES: usize = 12;
 /// The comment on a made key's public line, so the owner can tell it apart in `authorized_keys`.
 const KEY_COMMENT: &str = "hestia";
+/// What the audit rows here are about.
+const SSH: &str = "ssh";
 
 /// A made key: when it was made, its private and public halves.
 struct MadeKey {
@@ -94,15 +97,17 @@ pub async fn new_key(State(state): State<AppState>) -> Result<Json<NewKeyRespons
     Ok(Json(NewKeyResponse { key, public: pair.public }))
 }
 
-/// `POST /v1/shells/test`: logs in with the host key given, or learns the one the machine shows.
+/// `POST /v1/shells/test`: without a host key, reads the one the machine shows and does not log in, so no password goes
+/// to a machine the owner has not recognised; with the one the owner trusts, logs in.
 pub async fn test(State(state): State<AppState>, Json(request): Json<ShellRequest>) -> Result<Json<ShellTestResponse>, ApiError> {
     let (target, _) = target(&state, &request)?;
-    let fingerprint = hestia_ssh::probe(&target).await.map_err(|error| refused(&error))?;
+    let fingerprint = if target.fingerprint.is_none() { hestia_ssh::host_key(&target).await } else { hestia_ssh::probe(&target).await };
+    let fingerprint = fingerprint.map_err(|error| refused(&error))?;
     Ok(Json(ShellTestResponse { fingerprint }))
 }
 
 /// `POST /v1/shells`: logs in with the trusted host key, then keeps the login.
-pub async fn add(State(state): State<AppState>, Json(request): Json<ShellRequest>) -> Result<Json<ShellInfo>, ApiError> {
+pub async fn add(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ShellRequest>) -> Result<Json<ShellInfo>, ApiError> {
     if request.fingerprint.as_deref().is_none_or(|text| text.trim().is_empty()) {
         return Err(ApiError(StatusCode::BAD_REQUEST, "test the login first, then trust the host key it shows.".to_owned()));
     }
@@ -139,12 +144,13 @@ pub async fn add(State(state): State<AppState>, Json(request): Json<ShellRequest
     if let ShellLogin::Made { key } = &request.login {
         state.made.take(key);
     }
-    tracing::info!(id = %info.id, host = %info.host, "ssh login added");
+    let message = format!("Added the SSH login {} for {}@{}.", plain(&info.label), plain(&info.user), plain(&info.host));
+    audit::record(&state, &audit::actor(&headers), (SSH, &info.id), "add", true, message).await;
     Ok(Json(info))
 }
 
 /// `DELETE /v1/shells/{id}`: forgets the login and its secret.
-pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+pub async fn remove(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, ApiError> {
     if id.starts_with(crate::linked::PREFIX) {
         return Err(ApiError(StatusCode::CONFLICT, "this login is the connection's own: remove the connection to remove it.".to_owned()));
     }
@@ -159,7 +165,7 @@ pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Re
     if !found {
         return Err(ApiError(StatusCode::NOT_FOUND, format!("there is no SSH login {id}.")));
     }
-    tracing::info!(%id, "ssh login removed");
+    audit::record(&state, &audit::actor(&headers), (SSH, &id), "remove", true, format!("Removed the SSH login {id}.")).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

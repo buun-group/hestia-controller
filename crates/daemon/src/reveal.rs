@@ -53,16 +53,20 @@ impl Guard {
         tries.locked_until.and_then(|until| until.checked_duration_since(Instant::now())).map(|left| left.as_secs().max(1))
     }
 
-    /// Counts a wrong code; answers how many are left before the lock.
-    fn failed(&self) -> u32 {
+    /// Spends one try before the code is looked at; answers how many are left before the lock, or the seconds left when
+    /// it is locked. Checking the lock and counting are one step, so guesses sent at once get no more tries than
+    /// guesses sent in turn. A right code gives the tries back ([`Guard::passed`]).
+    fn spend(&self) -> Result<u32, u64> {
         let mut tries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(left) = tries.locked_until.and_then(|until| until.checked_duration_since(Instant::now())) {
+            return Err(left.as_secs().max(1));
+        }
         tries.failures += 1;
         if tries.failures >= MAX_FAILURES {
-            tries.failures = 0;
-            tries.locked_until = Some(Instant::now() + LOCKOUT);
-            return 0;
+            *tries = Tries { failures: 0, locked_until: Some(Instant::now() + LOCKOUT) };
+            return Ok(0);
         }
-        MAX_FAILURES - tries.failures
+        Ok(MAX_FAILURES - tries.failures)
     }
 
     fn passed(&self) {
@@ -84,21 +88,42 @@ fn matches(key: &Key, kept: &str, code: &str) -> bool {
     key.verify(&[&salt[..], code.as_bytes()].concat(), &tag)
 }
 
-/// Refuses while locked; checks `code` against the kept one, counting a wrong one.
+/// Checks `code` against the kept one, refusing while locked. The try is spent before the code is compared.
 pub(crate) fn check(state: &AppState, code: &str) -> Result<(), ApiError> {
-    if let Some(left) = state.reveal.locked() {
-        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, format!("too many wrong codes. Try again in {} min.", left.div_ceil(60))));
-    }
     let kept = state.secrets.get(CODE_ID).ok_or_else(|| ApiError(StatusCode::CONFLICT, "no reveal code is set. Set one in Settings first.".to_owned()))?;
+    let left = state
+        .reveal
+        .spend()
+        .map_err(|left| ApiError(StatusCode::TOO_MANY_REQUESTS, format!("too many wrong codes. Try again in {} min.", left.div_ceil(60))))?;
     if matches(state.secrets.key(), &kept, code) {
         state.reveal.passed();
         return Ok(());
     }
-    match state.reveal.failed() {
+    match left {
         0 => Err(ApiError(StatusCode::TOO_MANY_REQUESTS, format!("wrong code. Locked for {} min.", LOCKOUT.as_secs() / 60))),
         1 => Err(ApiError(StatusCode::FORBIDDEN, "wrong code. 1 try left before it locks.".to_owned())),
         left => Err(ApiError(StatusCode::FORBIDDEN, format!("wrong code. {left} tries left before it locks."))),
     }
+}
+
+/// Asks for the owner's code before `what`, such as `approve this`: the API token alone does not do. A missing code
+/// spends no try, so a window that does not send one yet can ask for it.
+///
+/// # Errors
+/// `423 Locked` when the code is missing, not set yet or wrong, saying which.
+pub(crate) async fn require(state: &AppState, headers: &HeaderMap, code: Option<&str>, resource: &ResourceId, what: &str) -> Result<(), ApiError> {
+    if state.secrets.get(CODE_ID).is_none() {
+        return Err(ApiError(StatusCode::LOCKED, format!("set a reveal code in Settings first: it is needed to {what}.")));
+    }
+    let code = code.map(str::trim).unwrap_or_default();
+    if code.is_empty() {
+        return Err(ApiError(StatusCode::LOCKED, format!("enter the reveal code to {what}.")));
+    }
+    if let Err(refused) = check(state, code) {
+        audit(state, headers, resource.clone(), false, format!("Refused to {what}: {}", refused.1)).await;
+        return Err(ApiError(StatusCode::LOCKED, refused.1));
+    }
+    Ok(())
 }
 
 pub(crate) async fn audit(state: &AppState, headers: &HeaderMap, resource: ResourceId, ok: bool, message: String) {
@@ -179,8 +204,29 @@ mod tests {
     #[test]
     fn five_wrong_codes_lock_it() {
         let guard = Guard::default();
-        let left: Vec<u32> = (0..5).map(|_| guard.failed()).collect();
-        assert_eq!(left, vec![4, 3, 2, 1, 0]);
+        let left: Vec<Result<u32, u64>> = (0..5).map(|_| guard.spend()).collect();
+        assert_eq!(left, vec![Ok(4), Ok(3), Ok(2), Ok(1), Ok(0)]);
         assert!(guard.locked().is_some());
+        assert!(guard.spend().is_err());
+        guard.passed();
+        assert_eq!(guard.spend(), Ok(4));
+    }
+
+    #[test]
+    fn guesses_sent_at_once_get_no_more_tries() {
+        let guard = Guard::default();
+        let start = std::sync::Barrier::new(32);
+        let looked_at = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..32)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        guard.spend().is_ok()
+                    })
+                })
+                .collect();
+            threads.into_iter().filter_map(|thread| thread.join().ok()).filter(|spent| *spent).count()
+        });
+        assert_eq!(looked_at, 5, "only five codes may ever be compared");
     }
 }

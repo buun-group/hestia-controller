@@ -60,17 +60,23 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<AgentRun> {
 /// When the read fails.
 pub fn settings(store: &Store) -> Result<FleetSettings, DaemonError> {
     let text: Option<String> = store.lock().query_row("SELECT settings FROM fleet_settings WHERE id = 1", [], |row| row.get(0)).optional()?;
-    Ok(text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
+    let mut settings: FleetSettings = text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    settings.repos.get_or_insert_default();
+    Ok(settings)
 }
 
-/// Keeps the owner's limits.
+/// Keeps the owner's limits. Settings without a list of repositories, from an older window, keep the list there is.
 ///
 /// # Errors
 /// When the write fails.
-pub fn save_settings(store: &Store, settings: &FleetSettings) -> Result<(), DaemonError> {
-    let text = serde_json::to_string(settings).map_err(|error| DaemonError::Invalid(error.to_string()))?;
+pub fn save_settings(store: &Store, settings: &FleetSettings) -> Result<FleetSettings, DaemonError> {
+    let mut kept = settings.clone();
+    if kept.repos.is_none() {
+        kept.repos = self::settings(store)?.repos;
+    }
+    let text = serde_json::to_string(&kept).map_err(|error| DaemonError::Invalid(error.to_string()))?;
     store.lock().execute("INSERT INTO fleet_settings (id, settings) VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET settings = ?1", [text])?;
-    Ok(())
+    Ok(kept)
 }
 
 /// What a new run is.
@@ -195,8 +201,9 @@ mod tests {
     #[test]
     fn limits_default_until_saved() -> Result<(), DaemonError> {
         let store = Store::in_memory()?;
-        assert_eq!(settings(&store)?, FleetSettings::default());
-        let mine = FleetSettings { max_total: 8, ..FleetSettings::default() };
+        let fresh = FleetSettings { repos: Some(Vec::new()), ..FleetSettings::default() };
+        assert_eq!(settings(&store)?, fresh);
+        let mine = FleetSettings { max_total: 8, ..fresh };
         save_settings(&store, &mine)?;
         assert_eq!(settings(&store)?, mine);
         Ok(())

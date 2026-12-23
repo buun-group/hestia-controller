@@ -126,9 +126,14 @@ pub struct ConnectionRequest {
     /// A saved credential whose user and key fill an empty account and secret.
     #[serde(default)]
     pub credential: Option<String>,
+    /// The owner's reveal code, to use a saved credential at an address it was not used at
+    /// before; the daemon asks for it with `423 Locked`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
-/// The answer to `POST /v1/connections/test`.
+/// The answer to `POST /v1/connections/test`. A test without a fingerprint only reads the one the device shows, before
+/// any key is sent, so it finds no resources; the key is tried once the owner trusts the fingerprint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TestResponse {
     /// The certificate the device showed, for the owner to trust; none over plain HTTP.

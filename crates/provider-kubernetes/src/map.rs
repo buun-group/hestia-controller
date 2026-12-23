@@ -19,6 +19,8 @@ pub const CLUSTER: &str = "cluster";
 pub const REPLICAS_ANNOTATION: &str = "hestia.buungroup.com/replicas";
 /// The extended resource a node's NVIDIA GPUs show under.
 pub const GPU_RESOURCE: &str = "nvidia.com/gpu";
+/// The namespace the cluster itself runs in: DNS, networking and storage. Restarting one of those can stop the rest.
+const SYSTEM_NAMESPACE: &str = "kube-system";
 fn workload_health(workload: &Workload) -> Health {
     match workload.counts() {
         (0, _) => Health::Stopped,
@@ -207,7 +209,13 @@ pub fn actions(cluster: &Cluster, local: &str) -> Vec<(ActionSpec, Act)> {
     };
     if let Some(workload) = cluster.workloads.iter().find(|workload| workload.local() == local) {
         let (wanted, _) = workload.counts();
-        let restart = (spec("restart", "Restart", "Replaces its pods one at a time, so it keeps serving.", false), Act::Restart(workload.clone()));
+        let safe = workload.keeps_serving() && workload.metadata.namespace != SYSTEM_NAMESPACE;
+        let what = if safe {
+            "Replaces its pods a few at a time, so it keeps serving."
+        } else {
+            "Replaces its pods. It can stop serving until the new ones are ready."
+        };
+        let restart = (spec("restart", "Restart", what, !safe), Act::Restart(workload.clone()));
         return match (workload.kind.as_str(), wanted) {
             ("DaemonSet", _) => vec![restart],
             (_, 0) => vec![(spec("start", "Start", "Scales it back to the pods it had before it was stopped.", false), Act::Start(workload.clone()))],
@@ -222,7 +230,10 @@ pub fn actions(cluster: &Cluster, local: &str) -> Vec<(ActionSpec, Act)> {
         return if node.spec.unschedulable {
             vec![(spec("uncordon", "Uncordon", "Lets new pods be scheduled on the node again.", false), Act::Uncordon(name))]
         } else {
-            vec![(spec("cordon", "Cordon", "Stops new pods being scheduled on the node. Running pods stay.", false), Act::Cordon(name))]
+            vec![(
+                spec("cordon", "Cordon", "Stops new pods being scheduled on the node. Running pods stay, but one that stops may have nowhere to start.", true),
+                Act::Cordon(name),
+            )]
         };
     }
     Vec::new()
@@ -306,10 +317,39 @@ pub(crate) mod tests {
     fn a_running_workload_offers_restart_and_stop_and_a_stopped_one_offers_start() -> Result<(), serde_json::Error> {
         let cluster = cluster()?;
         let ids = |local: &str| actions(&cluster, local).into_iter().map(|(spec, _)| (spec.id.0, spec.destructive)).collect::<Vec<_>>();
-        assert_eq!(ids("deploy/shop/web"), [("restart".to_owned(), false), ("stop".to_owned(), true)]);
+        assert_eq!(ids("deploy/shop/web"), [("restart".to_owned(), true), ("stop".to_owned(), true)]);
         assert_eq!(ids("deploy/shop/batch"), [("start".to_owned(), false)]);
         assert_eq!(ids("pod/shop/web-1"), [("delete".to_owned(), true)]);
-        assert_eq!(ids("node/k3s-01"), [("cordon".to_owned(), false)]);
+        assert_eq!(ids("node/k3s-01"), [("cordon".to_owned(), true)]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_restart_is_safe_only_when_pods_keep_serving() -> Result<(), serde_json::Error> {
+        let safe = |kind: &str, namespace: &str, replicas: u32, ready: u32, strategy: &str| -> Result<bool, serde_json::Error> {
+            let mut workload: Workload = serde_json::from_str(&format!(
+                r#"{{"metadata":{{"name":"web","namespace":"{namespace}"}},"spec":{{"replicas":{replicas},"strategy":{strategy}}},"status":{{"readyReplicas":{ready},"numberReady":{ready},"desiredNumberScheduled":{replicas}}}}}"#
+            ))?;
+            workload.kind = kind.to_owned();
+            let local = workload.local();
+            let cluster = Cluster { workloads: vec![workload], ..cluster()? };
+            Ok(actions(&cluster, &local).iter().any(|(spec, _)| spec.id.0 == "restart" && !spec.destructive))
+        };
+        let rolling = r#"{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":"25%","maxSurge":"25%"}}"#;
+        assert!(safe("Deployment", "shop", 2, 2, rolling)?);
+        assert!(safe("Deployment", "shop", 3, 3, r#"{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":2}}"#)?);
+        assert!(!safe("Deployment", "kube-system", 2, 2, rolling)?, "the cluster's own parts");
+        assert!(!safe("Deployment", "shop", 1, 1, rolling)?, "one pod");
+        assert!(!safe("Deployment", "shop", 3, 2, rolling)?, "already short of a pod");
+        assert!(!safe("StatefulSet", "shop", 3, 3, rolling)? && !safe("DaemonSet", "shop", 3, 3, rolling)?);
+        for all_at_once in [
+            r#"{"type":"Recreate"}"#,
+            r#"{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":"100%"}}"#,
+            r#"{"type":"RollingUpdate","rollingUpdate":{"maxUnavailable":3}}"#,
+            "{}",
+        ] {
+            assert!(!safe("Deployment", "shop", 3, 3, all_at_once)?, "{all_at_once}");
+        }
         Ok(())
     }
 }

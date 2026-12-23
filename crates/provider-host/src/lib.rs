@@ -102,6 +102,12 @@ pub fn is_local(url: &str) -> bool {
     url.trim().eq_ignore_ascii_case(LOCAL)
 }
 
+/// True for an adapter whose machine is reached over SSH.
+#[must_use]
+pub fn is_host(adapter: &str) -> bool {
+    [ADAPTER, WINDOWS_ADAPTER].contains(&adapter)
+}
+
 /// An SSH host key as OpenSSH prints it (`SHA256:...`), in Hestia's hex; none for anything else.
 #[must_use]
 pub fn host_key_hex(text: &str) -> Option<String> {

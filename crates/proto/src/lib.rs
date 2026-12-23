@@ -190,6 +190,22 @@ pub const BEARER: &str = "Bearer ";
 pub struct HealthResponse {
     /// The daemon's version.
     pub version: String,
+    /// The answer to the [`CHALLENGE`] in the request: [`proof_message`] signed with the API token (HMAC-SHA256, in
+    /// hex). It shows the daemon holds the token without the token crossing the wire. None without a challenge, and
+    /// from a daemon older than this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof: Option<String>,
+}
+
+/// The header a client puts a fresh random challenge in, to have [`routes::HEALTH`] prove it holds the API token.
+pub const CHALLENGE: &str = "x-hestia-challenge";
+/// The fewest and most characters a challenge has; all are hex.
+pub const CHALLENGE_LEN: std::ops::RangeInclusive<usize> = 32..=128;
+
+/// What a proof signs: the challenge under a fixed prefix, so a proof is never a signature of anything else.
+#[must_use]
+pub fn proof_message(challenge: &str) -> String {
+    format!("hestia-health-v1:{challenge}")
 }
 
 /// One provider as the daemon last polled it.
@@ -292,6 +308,9 @@ pub struct ExecuteRequest {
     pub action: ActionId,
     /// Must be true for a destructive action: the person said yes to the confirmation.
     pub confirmed: bool,
+    /// The owner's reveal code, when the daemon asks for it with `423 Locked`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 /// The answer to [`routes::EXECUTE`].
@@ -345,7 +364,7 @@ mod tests {
 
     #[test]
     fn execute_request_round_trips() -> Result<(), serde_json::Error> {
-        let request = ExecuteRequest { resource: ResourceId::new("lab", "vm/101"), action: ActionId("power_off".into()), confirmed: true };
+        let request = ExecuteRequest { resource: ResourceId::new("lab", "vm/101"), action: ActionId("power_off".into()), confirmed: true, code: None };
         let text = serde_json::to_string(&request)?;
         assert_eq!(serde_json::from_str::<ExecuteRequest>(&text)?, request);
         Ok(())

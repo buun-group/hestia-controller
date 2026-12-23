@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use hestia_core::{ActionId, ActionSpec, Provider, ResourceId};
+use hestia_core::{ActionId, ActionSpec, Effect, Provider, ResourceId};
 use hestia_proto::{ImportStep, StepOutcome};
 
 use crate::agents::Agent;
@@ -31,7 +31,16 @@ pub async fn apply(state: &AppState, planned: Planned, who: &Who<'_>) -> ImportS
     let Planned { step, work } = planned;
     match work {
         Work::Nothing => step,
-        Work::Connect(request) => match connections::create(state, &request).await {
+        Work::Connect(request) => match connections::create(
+            state,
+            &request,
+            &match who {
+                Who::Owner(actor) => actor.clone(),
+                Who::Agent { agent, .. } => agent.actor(),
+            },
+        )
+        .await
+        {
             Ok(info) => finish(step, StepOutcome::Done, format!("Added as {}.", info.id)),
             Err(error) => finish(step, StepOutcome::Failed, error.1),
         },
@@ -54,7 +63,9 @@ pub async fn apply(state: &AppState, planned: Planned, who: &Who<'_>) -> ImportS
                         description: format!("Creates or updates {name} on {}.", target.info().label),
                         destructive: true,
                     };
-                    file(state, step, agent, &resource, &name, &spec, reason, Some(object.to_string())).await
+                    // Read from the object that is filed, not from the plan, so the owner reads what will run.
+                    let effects = target.review(&object);
+                    file(state, step, agent, &resource, &name, &spec, reason, Some((object.to_string(), effects))).await
                 }
             }
         }
@@ -88,14 +99,23 @@ async fn file(
     name: &str,
     spec: &ActionSpec,
     reason: &str,
-    payload: Option<String>,
+    payload: Option<(String, Vec<Effect>)>,
 ) -> ImportStep {
     let store = state.store.clone();
     let (agent_name, resource, name, spec, reason) = (agent.name.clone(), resource.clone(), name.to_owned(), spec.clone(), reason.to_owned());
     let filed = tokio::task::spawn_blocking(move || {
+        let (payload, effects) = payload.unzip();
         approvals::create(
             &store,
-            &Request { agent: &agent_name, resource: &resource, resource_name: &name, spec: &spec, reason: &reason, payload: payload.as_deref() },
+            &Request {
+                agent: &agent_name,
+                resource: &resource,
+                resource_name: &name,
+                spec: &spec,
+                reason: &reason,
+                payload: payload.as_deref(),
+                effects: &effects.unwrap_or_default(),
+            },
         )
     })
     .await;

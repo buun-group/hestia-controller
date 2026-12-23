@@ -51,6 +51,8 @@ pub struct KeyInputs {
     pub claude: Entity<TextInput>,
     /// A token that may clone and push.
     pub git: Entity<TextInput>,
+    /// A repository to list.
+    pub repo: Entity<TextInput>,
 }
 
 impl Workspace {
@@ -60,6 +62,7 @@ impl Workspace {
             self.fleet.inputs = Some(KeyInputs {
                 claude: cx.new(|cx| TextInput::new(copy::FLEET_CLAUDE_PLACEHOLDER, true, cx)),
                 git: cx.new(|cx| TextInput::new(copy::FLEET_GIT_PLACEHOLDER, true, cx)),
+                repo: cx.new(|cx| TextInput::new(copy::SESSION_REPO_PLACEHOLDER, false, cx)),
             });
         }
         let Some(api) = self.api.clone() else { return };
@@ -119,6 +122,22 @@ impl Workspace {
                 settings.workers.push(Worker { provider: provider.to_owned(), max: FIRST_MAX });
             }
         });
+    }
+
+    /// Lists the typed repository, so agents may work in it without asking, and empties the field.
+    pub fn list_repo(&mut self, cx: &mut Context<Self>) {
+        let Some(field) = self.fleet.inputs.as_ref().map(|inputs| inputs.repo.clone()) else { return };
+        let typed = field.read(cx).text().trim().to_owned();
+        if typed.is_empty() {
+            return;
+        }
+        field.update(cx, TextInput::clear);
+        self.change_fleet(cx, |settings| settings.repos.get_or_insert_default().push(typed));
+    }
+
+    /// Takes a repository off the list: an agent asks before it works there.
+    pub fn unlist_repo(&mut self, repo: &str, cx: &mut Context<Self>) {
+        self.change_fleet(cx, |settings| settings.repos.get_or_insert_default().retain(|kept| kept != repo));
     }
 
     /// Changes how many agents a lent machine takes, never below one.

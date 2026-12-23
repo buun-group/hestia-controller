@@ -45,6 +45,7 @@ mod terminal;
 mod theme;
 mod updater;
 mod views;
+mod web;
 mod workspace;
 
 use std::process::ExitCode;

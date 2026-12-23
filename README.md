@@ -301,7 +301,6 @@ More in [docs/troubleshooting.md](docs/troubleshooting.md).
 | [docs/manifests.md](docs/manifests.md) | Setting things up in bulk from YAML |
 | [docs/gateway.md](docs/gateway.md) | Remote access from anywhere through your own Hestia Gateway on Cloudflare: pairing computers, reporters, what is protected |
 | [docs/windows.md](docs/windows.md) | Watching a Windows machine, and a k3s inside its WSL, over SSH |
-| [homelab-controller-brief.md](homelab-controller-brief.md) | The project brief: goals, reference environment, phases |
 | [CLAUDE.md](CLAUDE.md) | Rules for working in this repository |
 
 <div align="center">

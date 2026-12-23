@@ -18,6 +18,7 @@ Code here follows:
 | `watch.mjs` | `pnpm dev:watch`: rebuilds a binary when a file under `crates/` changes and restarts it; a failed build leaves the last one running. Rust has no hot reload, so this is the next best |
 | `preflight.mjs` | Checks Node, rustup and (on Linux) GPUI's system libraries before `pnpm dev` builds |
 | `kill-ports.mjs` | Frees the dev ports a crashed run left held |
+| `hestia-agent.test.mjs` | The sandbox script (`deploy/agent/hestia-agent.sh`) against a local repository: which tokens a repository's own code can see; runs in `pnpm test` |
 | `next-version.mjs`, `next-version.test.mjs` | The next beta's version for `beta.yml`, from the newest stable tag and the conventional commits since it; its tests run in `pnpm test` |
 | `dev-ports.mjs` | The dev ports and the dev window's `HESTIA_URL`, in one place (controllerd's `api.bind` in `config.dev.toml` and `config.demo.toml`), one above an installed daemon's |
 | `brand/geometry.mjs` | The Split mark on its 32 unit grid, the colours, the app tile, the lockup (the mark as the H) and the window's wordmark |

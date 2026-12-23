@@ -4,10 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{Context, PathPromptOptions};
+use gpui::{AppContext, Context, Entity, PathPromptOptions};
 use hestia_proto::{ImportReport, ImportRequest};
 
+use crate::api::ClientError;
 use crate::copy;
+use crate::input::TextInput;
 use crate::workspace::Workspace;
 
 /// Where an import stands.
@@ -16,8 +18,8 @@ pub enum Stage {
     Planning,
     /// The plan, waiting for Apply.
     Planned(ImportReport),
-    /// The daemon is applying it.
-    Applying,
+    /// The daemon is applying this plan.
+    Applying(ImportReport),
     /// What came of applying it.
     Applied(ImportReport),
 }
@@ -32,6 +34,8 @@ pub struct Import {
     pub stage: Stage,
     /// True once Apply was pressed for a plan that needs confirming; the next press applies.
     pub arming: bool,
+    /// The reveal code field, once the daemon asked for the code.
+    pub code: Option<Entity<TextInput>>,
     /// The last thing that went wrong.
     pub error: Option<String>,
 }
@@ -75,7 +79,7 @@ impl Workspace {
     }
 
     fn read_manifest(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.import = Some(Import { file: name(&path), yaml: String::new(), stage: Stage::Planning, arming: false, error: None });
+        self.import = Some(Import { file: name(&path), yaml: String::new(), stage: Stage::Planning, arming: false, code: None, error: None });
         cx.notify();
         cx.spawn(async move |this, cx| {
             let read = cx.background_executor().spawn(async move { std::fs::read_to_string(&path).map(|yaml| (name(&path), yaml)) }).await;
@@ -92,8 +96,8 @@ impl Workspace {
     }
 
     fn plan_manifest(&mut self, file: String, yaml: String, cx: &mut Context<Self>) {
-        self.import = Some(Import { file, yaml: yaml.clone(), stage: Stage::Planning, arming: false, error: None });
-        self.send_manifest(ImportRequest { yaml, apply: false, confirmed: false }, cx);
+        self.import = Some(Import { file, yaml: yaml.clone(), stage: Stage::Planning, arming: false, code: None, error: None });
+        self.send_manifest(ImportRequest { yaml, apply: false, confirmed: false, code: None }, cx);
     }
 
     /// Applies the planned manifest. When the plan holds steps that change what runs, the first press arms and the
@@ -107,8 +111,10 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let request = ImportRequest { yaml: import.yaml.clone(), apply: true, confirmed: confirming };
-        import.stage = Stage::Applying;
+        let code = import.code.take().map(|field| field.read(cx).text().trim().to_owned()).filter(|code| !code.is_empty());
+        let request = ImportRequest { yaml: import.yaml.clone(), apply: true, confirmed: confirming, code };
+        import.error = None;
+        import.stage = Stage::Applying(plan.clone());
         import.arming = false;
         self.send_manifest(request, cx);
     }
@@ -130,6 +136,13 @@ impl Workspace {
                     match answered {
                         Ok(report) if applying && report.applied => import.stage = Stage::Applied(report),
                         Ok(report) => import.stage = Stage::Planned(report),
+                        Err(ClientError::Locked(why)) if let Stage::Applying(plan) = &import.stage => {
+                            // Nothing was applied. The plan comes back, already confirmed, with a field for the code.
+                            import.stage = Stage::Planned(plan.clone());
+                            import.arming = true;
+                            import.code = Some(cx.new(|cx| TextInput::new(copy::ENTER_CODE, true, cx)));
+                            import.error = Some(why);
+                        }
                         Err(error) => {
                             import.error = Some(error.to_string());
                             if matches!(import.stage, Stage::Planning) {

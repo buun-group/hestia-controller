@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::{Action, ActionResult, ActionSpec, Inventory, Metric, ProviderError, Resource, ResourceId, Result};
+use crate::{Action, ActionResult, ActionSpec, Effect, Inventory, Metric, ProviderError, Resource, ResourceId, Result};
 
 /// A configured provider's id, from its table name in `config.toml` (`[providers.unifi]` is `unifi`).
 pub type ProviderId = String;
@@ -75,6 +75,14 @@ pub trait Provider: Send + Sync {
     async fn apply(&self, object: &serde_json::Value) -> Result<ActionResult> {
         let _ = object;
         Err(ProviderError::Unsupported { provider: self.info().id, what: "creating things from a manifest".to_owned() })
+    }
+
+    /// What [`Provider::apply`] would do with exactly this `object`, for the owner to read before approving it. Pure: it
+    /// asks the device nothing. An adapter that cannot read the object says so and never leaves it out, as this
+    /// default does.
+    fn review(&self, object: &serde_json::Value) -> Vec<Effect> {
+        let _ = object;
+        vec![Effect::risk("Unknown", "Hestia cannot read what this does. Read its full content before approving it.")]
     }
 
     /// The sandboxes this provider can start, such as containers on a Linux machine with Docker; none for a provider

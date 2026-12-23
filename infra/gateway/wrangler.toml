@@ -15,6 +15,12 @@ fallthrough = false
 name = "HUB"
 class_name = "Hub"
 
+# How often one address may try the enroll path, which takes no token (src/index.ts).
+[[ratelimits]]
+name = "ENROLL_LIMIT"
+namespace_id = "4381"
+simple = { limit = 10, period = 60 }
+
 # The free plan allows only SQLite-backed Durable Objects.
 [[migrations]]
 tag = "v1"

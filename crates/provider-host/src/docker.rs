@@ -20,6 +20,11 @@ const BUILD: Duration = Duration::from_mins(30);
 const OUTPUT_LIMIT: usize = 256 * 1024;
 /// Ends a file written by a heredoc. A file holding this line is refused rather than cut short.
 const END_MARK: &str = "HESTIA_END_OF_FILE";
+/// The network sandboxes share: they reach out through it, but not one another, nor the machine's other containers.
+const NETWORK: &str = "hestia-sandboxes";
+/// What a sandbox may not do: no Linux capability but the two its entrypoint changes user with, no way to gain more
+/// from a set-user-id program, and a bound on processes so a fork bomb stays inside.
+const LIMITS: &str = "--cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges --pids-limit 4096";
 /// Bytes in a MiB.
 const MIB: f64 = 1024.0 * 1024.0;
 
@@ -111,24 +116,12 @@ impl Sandboxes for HostProvider {
         if !safe_name(&spec.name) || !safe_image(&spec.image) {
             return Err(self.invalid(format!("{:?} or {:?} is not a name Hestia will use", spec.name, spec.image)));
         }
-        let mut env = String::new();
         for (key, value) in &spec.env {
             if !safe_key(key) || value.contains(['\n', '\r']) || value == END_MARK {
                 return Err(self.invalid(format!("the environment value for {key} cannot be sent; send it encoded")));
             }
-            let _ = writeln!(env, "{key}={value}");
         }
-        let script = format!(
-            "umask 077\nf=$(mktemp)\ntrap 'rm -f \"$f\"' EXIT\ncat > \"$f\" <<'{END_MARK}'\n{env}{END_MARK}\n\
-             docker run -d --name {name} --label hestia.sandbox=1 --cpus {cpus} --memory {memory}m --env-file \"$f\" \
-             -e HESTIA_MAX_SECONDS={max} {image} >/dev/null\n",
-            name = spec.name,
-            cpus = spec.cpus,
-            memory = spec.memory_mib,
-            max = spec.max_seconds,
-            image = spec.image,
-        );
-        self.docker(script, QUICK).await.map(drop)
+        self.docker(start_script(spec), QUICK).await.map(drop)
     }
 
     async fn state(&self, name: &str) -> Result<SandboxState> {
@@ -157,6 +150,28 @@ impl Sandboxes for HostProvider {
     async fn attach(&self, name: &str, cols: u16, rows: u16) -> Result<(Box<dyn TermReader>, Box<dyn TermWriter>)> {
         self.open_session(name, cols, rows).await
     }
+}
+
+/// The script that starts `spec`'s container, its names and values already checked.
+fn start_script(spec: &SandboxSpec) -> String {
+    let env = spec.env.iter().fold(String::new(), |mut env, (key, value)| {
+        let _ = writeln!(env, "{key}={value}");
+        env
+    });
+    // Two starts at once may both find no network; the one that loses finds it on the second look.
+    format!(
+        "umask 077\nf=$(mktemp)\ntrap 'rm -f \"$f\"' EXIT\ncat > \"$f\" <<'{END_MARK}'\n{env}{END_MARK}\n\
+         docker network inspect {NETWORK} >/dev/null 2>&1 \
+         || docker network create -o com.docker.network.bridge.enable_icc=false {NETWORK} >/dev/null \
+         || docker network inspect {NETWORK} >/dev/null || exit 1\n\
+         docker run -d --name {name} --label hestia.sandbox=1 --network {NETWORK} {LIMITS} --cpus {cpus} --memory {memory}m \
+         --env-file \"$f\" -e HESTIA_MAX_SECONDS={max} {image} >/dev/null\n",
+        name = spec.name,
+        cpus = spec.cpus,
+        memory = spec.memory_mib,
+        max = spec.max_seconds,
+        image = spec.image,
+    )
 }
 
 /// Runs `script` with `sh -s` on this machine.
@@ -209,6 +224,25 @@ mod tests {
         assert_eq!(read_state("running 0\n"), SandboxState::Running);
         assert_eq!(read_state("exited 3\n"), SandboxState::Exited(3));
         assert_eq!(read_state(""), SandboxState::Missing);
+    }
+
+    #[test]
+    fn a_sandbox_starts_with_no_more_than_it_needs() {
+        let spec = SandboxSpec {
+            name: "hestia-agent-1".to_owned(),
+            image: "hestia-agent:1".to_owned(),
+            cpus: 2.0,
+            memory_mib: 4096,
+            env: vec![("GH_TOKEN".to_owned(), "kept-off-the-command-line".to_owned())],
+            max_seconds: 60,
+        };
+        let script = start_script(&spec);
+        let run = script.lines().find(|line| line.starts_with("docker run")).unwrap_or_default();
+        for wanted in ["--cap-drop ALL", "--security-opt no-new-privileges", "--pids-limit", "--network hestia-sandboxes", "--memory 4096m"] {
+            assert!(run.contains(wanted), "{wanted} is missing from {run}");
+        }
+        assert!(!run.contains("kept-off-the-command-line"));
+        assert!(!run.contains("--privileged") && !run.contains("--network host"));
     }
 
     #[test]

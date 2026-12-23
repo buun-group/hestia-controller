@@ -118,6 +118,9 @@ impl ApiClient {
     fn open_stream(&self, path: &str, cols: u16, rows: u16, code: Option<&str>) -> Result<(TerminalReader, TerminalWriter), ClientError> {
         let authority = self.base.strip_prefix(PLAIN).ok_or_else(|| ClientError::Refused(crate::copy::TERMINAL_NEEDS_HTTP.to_owned()))?;
         let address = authority.to_socket_addrs().ok().and_then(|mut found| found.next()).ok_or_else(|| self.unreachable())?;
+        if let Some(own) = &self.own {
+            own.check()?;
+        }
         let mut stream = TcpStream::connect_timeout(&address, TIMEOUT).map_err(|_| self.unreachable())?;
         let _ = stream.set_nodelay(true);
         stream.set_read_timeout(Some(DEVICE_TIMEOUT)).map_err(|_| self.unreachable())?;

@@ -11,17 +11,22 @@ mod objects;
 mod pod;
 mod quantity;
 pub mod read;
+mod review;
 mod runners;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use hestia_core::{Action, ActionResult, ActionSpec, Inventory, Metric, Provider, ProviderError, ProviderInfo, ProviderKind, Resource, ResourceId, Result};
+use hestia_core::{
+    Action, ActionResult, ActionSpec, Effect, Inventory, Metric, Provider, ProviderError, ProviderInfo, ProviderKind, Resource, ResourceId, Result,
+};
 use hestia_net::{Client, NetError, Trust};
 use serde::de::DeserializeOwned;
 
 use map::{Act, REPLICAS_ANNOTATION};
+pub use review::effects as review;
+
 use objects::{Cluster, List, NodeUsage, PodUsage};
 
 /// The adapter's name in `config.toml` and the API.
@@ -202,5 +207,9 @@ impl Provider for KubernetesProvider {
         self.blocking(move |client| client.patch(&path, APPLY_PATCH, &body)).await?;
         *self.cache.lock().unwrap_or_else(PoisonError::into_inner) = None;
         Ok(ActionResult { ok: true, message: format!("Applied {}.", target.describe()) })
+    }
+
+    fn review(&self, object: &serde_json::Value) -> Vec<Effect> {
+        review::effects(object)
     }
 }

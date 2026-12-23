@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
-use hestia_core::Provider;
+use axum::http::{HeaderMap, StatusCode};
+use hestia_core::{Provider, plain};
 use hestia_net::{Pin, Trust};
 use hestia_proto::{AdaptersResponse, ConnectionInfo, ConnectionRequest, ConnectionSource, ConnectionsResponse, TestResponse, TrustRequest};
 use hestia_ssh::Target;
@@ -19,7 +19,7 @@ use crate::error::DaemonError;
 use crate::registry::{self, Device};
 use crate::secrets::Secrets;
 use crate::store::Store;
-use crate::{credentials, hosts, icons, poller, saved, shells};
+use crate::{audit, credentials, hosts, icons, poller, saved, shells};
 
 /// How long a test may take before it is reported as unreachable.
 const TEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -27,6 +27,9 @@ const TEST_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_LABEL: usize = 60;
 /// Top-level names a test answers with.
 const SAMPLE: usize = 5;
+
+/// What the audit rows here are about.
+const CONNECTION: &str = "connection";
 
 mod rename;
 
@@ -47,12 +50,17 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<ConnectionsRespo
     Ok(Json(ConnectionsResponse { connections, reporter: state.reporter.as_deref().cloned() }))
 }
 
-/// `POST /v1/connections/test`: connects with the certificate given, or learns the one the device shows.
-pub async fn test(State(state): State<AppState>, Json(request): Json<ConnectionRequest>) -> Result<Json<TestResponse>, ApiError> {
-    let request = credentials::fill(&state, request).await?;
+/// `POST /v1/connections/test`: without a fingerprint, reads the one the device shows and sends it nothing; with the one
+/// the owner trusts, connects and tries the key.
+pub async fn test(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ConnectionRequest>) -> Result<Json<TestResponse>, ApiError> {
+    let request = credentials::fill(&state, &headers, request).await?;
     check(&request)?;
     let pin = match request.fingerprint.as_deref() {
         Some(text) => Pin::Exactly(fingerprint(text)?),
+        None if registry::needs_pin(&request.adapter, &request.url) => {
+            let shown = shown(&state, &request).await?;
+            return Ok(Json(TestResponse { fingerprint: Some(shown), resources: 0, sample: Vec::new() }));
+        }
         None => Pin::Learn,
     };
     // A test runs under its label, so its errors name the device the owner typed; it is never kept.
@@ -62,17 +70,17 @@ pub async fn test(State(state): State<AppState>, Json(request): Json<ConnectionR
 }
 
 /// `POST /v1/connections`: tests with the trusted certificate, then keeps the connection and starts polling it.
-pub async fn add(State(state): State<AppState>, Json(request): Json<ConnectionRequest>) -> Result<Json<ConnectionInfo>, ApiError> {
-    let request = credentials::fill(&state, request).await?;
-    create(&state, &request).await.map(Json)
+pub async fn add(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ConnectionRequest>) -> Result<Json<ConnectionInfo>, ApiError> {
+    let request = credentials::fill(&state, &headers, request).await?;
+    create(&state, &request, &audit::actor(&headers)).await.map(Json)
 }
 
-/// Tests a connection with the certificate it trusts, then keeps it and starts polling it: for the add route and for
-/// a manifest's connections.
+/// Tests a connection with the certificate it trusts, then keeps it for `actor` and starts polling it: for the add route,
+/// a manifest's connections and machines that enrol.
 ///
 /// # Errors
 /// When the request is incomplete, the test fails, or the key or row cannot be kept.
-pub async fn create(state: &AppState, request: &ConnectionRequest) -> Result<ConnectionInfo, ApiError> {
+pub async fn create(state: &AppState, request: &ConnectionRequest, actor: &str) -> Result<ConnectionInfo, ApiError> {
     check(request)?;
     let pinned = match request.fingerprint.as_deref() {
         Some(text) => Some(fingerprint(text)?),
@@ -110,12 +118,18 @@ pub async fn create(state: &AppState, request: &ConnectionRequest) -> Result<Con
     .await?;
     state.providers.put(provider);
     state.nudge.notify_one();
-    tracing::info!(id = %info.id, adapter = %info.adapter, "connection added");
+    let message = format!("Added {} ({}) at {}.", plain(&info.label), info.adapter, plain(info.url.as_deref().unwrap_or_default()));
+    audit::record(state, actor, (CONNECTION, &info.id), "add", true, message).await;
     Ok(info)
 }
 
 /// `POST /v1/connections/{id}/trust`: pins a renewed certificate, after checking the device answers with it.
-pub async fn trust(State(state): State<AppState>, Path(id): Path<String>, Json(request): Json<TrustRequest>) -> Result<Json<ConnectionInfo>, ApiError> {
+pub async fn trust(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<TrustRequest>,
+) -> Result<Json<ConnectionInfo>, ApiError> {
     let pinned = fingerprint(&request.fingerprint)?;
     let mut info = find_saved(&state, &id).await?;
     let secret = state.secrets.get(&id).ok_or_else(|| ApiError(StatusCode::CONFLICT, format!("{id} has no key kept. Remove it and add it again.")))?;
@@ -128,6 +142,7 @@ pub async fn trust(State(state): State<AppState>, Path(id): Path<String>, Json(r
         fingerprint: Some(pinned.clone()),
         via: info.via.clone(),
         credential: None,
+        code: None,
     };
     let through = resolve(&state, &replay).await?;
     let (provider, _) = probe(&replay, &id, Pin::Exactly(pinned.clone()), through).await?;
@@ -135,15 +150,24 @@ pub async fn trust(State(state): State<AppState>, Path(id): Path<String>, Json(r
     blocking(move || saved::set_fingerprint(&store, &row_id, &row_fingerprint)).await?;
     state.providers.put(provider);
     state.nudge.notify_one();
-    tracing::info!(%id, "connection certificate re-pinned");
+    let message = format!("Trusted a new fingerprint for {id}: {pinned}.");
+    audit::record(&state, &audit::actor(&headers), (CONNECTION, &id), "trust", true, message).await;
     info.fingerprint = Some(pinned);
     Ok(Json(info))
 }
 
 /// `DELETE /v1/connections/{id}`: stops polling it and forgets its key.
-pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
-    find_saved(&state, &id).await?;
-    let (store, secrets, row_id) = (state.store.clone(), state.secrets.clone(), id.clone());
+pub async fn remove(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, ApiError> {
+    forget(&state, &id, &audit::actor(&headers)).await
+}
+
+/// Stops polling connection `id` and forgets its key, for `actor`.
+///
+/// # Errors
+/// When there is no such connection, or a write fails.
+pub async fn forget(state: &AppState, id: &str, actor: &str) -> Result<StatusCode, ApiError> {
+    find_saved(state, id).await?;
+    let (store, secrets, row_id) = (state.store.clone(), state.secrets.clone(), id.to_owned());
     blocking(move || {
         saved::delete(&store, &row_id)?;
         crate::gateway::remove_link(&store, &row_id)?;
@@ -152,10 +176,10 @@ pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Re
     })
     .await?;
     state.gateway.unpaired.notify_one();
-    state.providers.remove(&id);
-    hestia_provider_host::inbox::forget(&id);
+    state.providers.remove(id);
+    hestia_provider_host::inbox::forget(id);
     state.nudge.notify_one();
-    tracing::info!(%id, "connection removed");
+    audit::record(state, actor, (CONNECTION, id), "remove", true, format!("Removed {id}.")).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -184,8 +208,15 @@ fn rebuild(store: &Store, secrets: &Secrets, info: &ConnectionInfo) -> Result<Ar
     let secret = secrets
         .get(&info.id)
         .ok_or_else(|| DaemonError::Invalid(format!("the key for {} is missing from secrets.json; remove it and add it again.", info.id)))?;
-    let pin = info.fingerprint.clone().map_or(Pin::Learn, Pin::Exactly);
     let url = info.url.clone().unwrap_or_default();
+    let pin = match &info.fingerprint {
+        Some(pinned) => Pin::Exactly(pinned.clone()),
+        // Kept by an older daemon that did not see an address like `HTTPS://` for what it is.
+        None if registry::needs_pin(&info.adapter, &url) => {
+            return Err(DaemonError::Invalid("it has no trusted fingerprint, so its key is not sent. Remove it and add it again.".to_owned()));
+        }
+        None => Pin::Learn,
+    };
     let device = Device {
         id: &info.id,
         adapter: &info.adapter,
@@ -233,6 +264,24 @@ fn route(store: &Store, secrets: &Secrets, via: Option<&str>) -> Result<Option<T
 async fn resolve(state: &AppState, request: &ConnectionRequest) -> Result<Option<Target>, ApiError> {
     let (store, secrets, via) = (state.store.clone(), state.secrets.clone(), via(request));
     blocking(move || route(&store, &secrets, via.as_deref())).await
+}
+
+/// The certificate or host key the machine at a request's address shows, in hex. Nothing is sent to it.
+async fn shown(state: &AppState, request: &ConnectionRequest) -> Result<String, ApiError> {
+    let failed = |reason: String| ApiError(StatusCode::BAD_GATEWAY, reason);
+    let url = request.url.trim();
+    if hestia_provider_host::is_host(&request.adapter) {
+        let target = hestia_provider_host::ssh_target(url, request.account.as_deref(), "", None).map_err(|reason| ApiError(StatusCode::BAD_REQUEST, reason))?;
+        let shown = hestia_ssh::host_key(&target).await.map_err(|error| shells::refused(&error))?;
+        return hestia_provider_host::host_key_hex(&shown).ok_or_else(|| failed("the machine showed no host key Hestia can read.".to_owned()));
+    }
+    let through = resolve(state, request).await?.map(|via| registry::tunnel(url, via)).transpose();
+    let through = through.map_err(|error| ApiError(StatusCode::BAD_REQUEST, error.to_string()))?;
+    let address = through.as_ref().map_or_else(|| url.to_owned(), |(_, local)| local.clone());
+    tokio::task::spawn_blocking(move || hestia_net::shown(&address))
+        .await
+        .map_err(|error| failed(error.to_string()))?
+        .map_err(|error| failed(format!("could not read the certificate: {error}")))
 }
 
 /// Connects and reads the whole inventory once, answering the provider and what was found.

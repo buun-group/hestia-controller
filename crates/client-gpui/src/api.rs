@@ -12,6 +12,7 @@ mod gateway;
 mod history;
 mod links;
 mod monitor;
+mod own;
 mod quick;
 mod saved;
 mod shells;
@@ -52,7 +53,7 @@ const AUDIT_LIMIT: u32 = 20;
 #[derive(Debug, Clone, Error)]
 pub enum ClientError {
     /// No token was found.
-    #[error("no API token. Set HESTIA_API_TOKEN, or start controllerd on this machine so it writes {DEFAULT_TOKEN_FILE}.")]
+    #[error("no API token. Set HESTIA_API_TOKEN, or start controllerd on this machine so it writes one.")]
     NoToken,
     /// The daemon did not answer.
     #[error("cannot reach controllerd at {url}. Start it with pnpm dev, or set HESTIA_URL.")]
@@ -60,15 +61,23 @@ pub enum ClientError {
         /// The address tried.
         url: String,
     },
-    /// The daemon refused the token.
+    /// The daemon refused the token, or holds another one, in which case it was not sent.
     #[error(
-        "controllerd refused the API token. Another controllerd may hold this port, such as pnpm dev or one inside WSL: stop it, or check HESTIA_API_TOKEN matches the daemon's."
+        "controllerd does not take this app's API token. Another controllerd may hold this port, such as pnpm dev or one inside WSL: stop it, or check HESTIA_API_TOKEN matches the daemon's."
     )]
     Unauthorized,
+    /// What answers cannot prove it is this person's daemon, so nothing was sent to it.
+    #[error(
+        "what answers at {url} did not prove it is your controllerd, so nothing was sent to it. If your controllerd is older than this app, update it. If you did not expect this, another program holds the port: stop it."
+    )]
+    Unproven {
+        /// The address tried.
+        url: String,
+    },
     /// The daemon answered with an error of its own.
     #[error("{0}")]
     Refused(String),
-    /// Terminals are locked, and the reveal code was not given.
+    /// The reveal code is needed, and was missing or wrong.
     #[error("{0}")]
     Locked(String),
     /// Through a gateway, the daemon cannot be reached now, and why.
@@ -93,6 +102,8 @@ pub struct ApiClient {
     agent: Agent,
     base: String,
     token: String,
+    /// Checks the daemon before each call; none through a gateway, where the session proves it and no token is sent.
+    own: Option<own::Own>,
 }
 
 impl ApiClient {
@@ -108,19 +119,30 @@ impl ApiClient {
             && let Some(base) = crate::gateway::base()
         {
             let agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build().into();
-            return Ok(Self { agent, base, token: THROUGH_GATEWAY.to_owned() });
+            return Ok(Self { agent, base, token: THROUGH_GATEWAY.to_owned(), own: None });
         }
         let base = configured_url();
         let token = std::env::var("HESTIA_API_TOKEN").ok().filter(|token| !token.trim().is_empty()).or_else(|| {
             let read = |path: PathBuf| std::fs::read_to_string(path).ok().filter(|token| !token.trim().is_empty());
             match std::env::var("HESTIA_TOKEN_FILE") {
                 Ok(path) => read(PathBuf::from(path)),
-                Err(_) => read(PathBuf::from(DEFAULT_TOKEN_FILE)).or_else(|| crate::launch::installed_token_file().and_then(read)),
+                // The folder the window was started in is a developer's checkout only in a debug build, as `pnpm dev`
+                // makes; an installed window reads no token from wherever it happens to run.
+                Err(_) => cfg!(debug_assertions)
+                    .then(|| PathBuf::from(DEFAULT_TOKEN_FILE))
+                    .and_then(read)
+                    .or_else(|| crate::launch::installed_token_file().and_then(read)),
             }
         });
         let token = token.ok_or(ClientError::NoToken)?.trim().to_owned();
-        let agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build().into();
-        Ok(Self { agent, base, token })
+        Ok(Self::new(base, token))
+    }
+
+    /// A client for the daemon at `base` that sends it `token` once it has proved it holds it.
+    fn new(base: String, token: String) -> Self {
+        let own = own::Own::new(&base, &token);
+        let agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).middleware(own.clone()).build().into();
+        Self { agent, base, token, own: Some(own) }
     }
 
     /// The daemon's address, for the UI.
@@ -184,12 +206,13 @@ impl ApiClient {
         read::<ActionsResponse>(response).map(|answer| answer.actions)
     }
 
-    /// Runs an action. `confirmed` must be true for a destructive one: the person said yes.
+    /// Runs an action. `confirmed` must be true for a destructive one: the person said yes. `code` is the reveal code,
+    /// needed then while the lock is on ([`ClientError::Locked`] says so).
     ///
     /// # Errors
     /// When the daemon cannot be reached, refuses, or the provider fails.
-    pub fn execute(&self, resource: &ResourceId, action: &ActionId, confirmed: bool) -> Result<ExecuteResponse, ClientError> {
-        let body = ExecuteRequest { resource: resource.clone(), action: action.clone(), confirmed };
+    pub fn execute(&self, resource: &ResourceId, action: &ActionId, confirmed: bool, code: Option<String>) -> Result<ExecuteResponse, ClientError> {
+        let body = ExecuteRequest { resource: resource.clone(), action: action.clone(), confirmed, code };
         let response = self
             .agent
             .post(self.url(routes::EXECUTE))
@@ -210,7 +233,7 @@ impl ApiClient {
         if let Some(why) = crate::gateway::trouble() {
             return ClientError::Gateway(why);
         }
-        ClientError::Unreachable { url: self.base.clone() }
+        self.own.as_ref().and_then(own::Own::trouble).unwrap_or_else(|| ClientError::Unreachable { url: self.base.clone() })
     }
 }
 
@@ -227,7 +250,7 @@ fn check(response: &mut Response<ureq::Body>) -> Result<(), ClientError> {
     }
     if !status.is_success() {
         let message = response.body_mut().read_json::<ErrorBody>().map_or_else(|_| format!("controllerd answered {status}"), |body| body.error);
-        return Err(ClientError::Refused(message));
+        return Err(if status == ureq::http::StatusCode::LOCKED { ClientError::Locked(message) } else { ClientError::Refused(message) });
     }
     Ok(())
 }

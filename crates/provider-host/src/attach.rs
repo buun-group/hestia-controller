@@ -17,6 +17,10 @@ mod local;
 const SESSION: &str = "claude";
 /// The terminal type the session is told it runs in.
 const TERM: &str = "xterm-256color";
+/// The user the session runs as in the sandbox; its entrypoint runs as root, which has no session.
+const USER: &str = "agent";
+/// The keys the container was started with, blanked for what is run in it afterwards, so attaching hands neither over.
+const BLANKED: [&str; 2] = ["CLAUDE_CODE_OAUTH_TOKEN=", "GH_TOKEN="];
 
 impl HostProvider {
     /// Opens a terminal on sandbox `name`'s session.
@@ -28,7 +32,7 @@ impl HostProvider {
             Source::Pushed => Err(self.problem("a machine that only sends its readings opens no sessions".to_owned())),
             Source::Ssh(target) => {
                 let wsl = if self.windows { format!("{} ", crate::probe::WSL) } else { String::new() };
-                let command = format!("{wsl}docker exec -it -e TERM={TERM} {name} tmux attach -t {SESSION}");
+                let command = format!("{wsl}docker exec -it -u {USER} -e TERM={TERM} -e {} -e {} {name} tmux attach -t {SESSION}", BLANKED[0], BLANKED[1]);
                 let shell = hestia_ssh::open_command(target, Size { cols, rows }, &command).await.map_err(|error| self.failed(&error))?;
                 let (reader, writer) = shell.split();
                 Ok((Box::new(SshReader(reader)), Box::new(SshWriter(Mutex::new(Some(writer))))))

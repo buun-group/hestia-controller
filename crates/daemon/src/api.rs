@@ -12,7 +12,8 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use hestia_core::ResourceId;
 use hestia_proto::{
-    ACTOR, AUTHORIZATION, ActionsResponse, AuditResponse, BEARER, ErrorBody, ExecuteRequest, ExecuteResponse, HealthResponse, Snapshot, routes,
+    AUTHORIZATION, ActionsResponse, AuditResponse, BEARER, CHALLENGE, CHALLENGE_LEN, ErrorBody, ExecuteRequest, ExecuteResponse, HealthResponse, Snapshot,
+    routes,
 };
 use serde::Deserialize;
 use tokio::sync::Notify;
@@ -23,8 +24,6 @@ use crate::run::{self, RunError};
 use crate::store::Store;
 use crate::{admin, connections, credentials, icons, import, mcp, reveal, shells, terminal, token};
 
-/// The actor recorded when a client does not name itself.
-const UNKNOWN_ACTOR: &str = "unknown";
 /// The audit entries answered when a request does not say.
 const DEFAULT_AUDIT_LIMIT: u32 = 50;
 /// The longest a refresh waits for its poll: past a Windows machine's patience, under the window's own minute.
@@ -51,6 +50,8 @@ pub struct AppState {
     pub secrets: crate::secrets::Secrets,
     /// The connections `config.toml` describes, without keys, for the connections list.
     pub configured: Arc<[hestia_proto::ConnectionInfo]>,
+    /// The environment variables that hold Hestia's own keys, which no manifest may name.
+    pub own_variables: Arc<[String]>,
     /// A newer release, when the update check found one.
     pub latest: crate::updates::Latest,
     /// SSH key pairs made and not yet kept by a login.
@@ -162,8 +163,14 @@ async fn require_token(State(state): State<AppState>, request: Request, next: Ne
     }
 }
 
-async fn health() -> Json<HealthResponse> {
-    Json(HealthResponse { version: env!("CARGO_PKG_VERSION").to_owned() })
+/// Liveness and version, for anyone. Given a challenge, it also proves this daemon holds the API token, so a window can
+/// tell its own daemon from another program on the port before it sends the token.
+pub async fn health(State(state): State<AppState>, headers: HeaderMap) -> Json<HealthResponse> {
+    let challenge = headers
+        .get(CHALLENGE)
+        .and_then(|value| value.to_str().ok())
+        .filter(|text| CHALLENGE_LEN.contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    Json(HealthResponse { version: env!("CARGO_PKG_VERSION").to_owned(), proof: challenge.map(|text| hestia_link::proof::prove(&state.token, text)) })
 }
 
 async fn snapshot(State(state): State<AppState>) -> Json<Snapshot> {
@@ -206,8 +213,12 @@ async fn actions(State(state): State<AppState>, Query(query): Query<ResourceQuer
     Ok(Json(ActionsResponse { resource, actions }))
 }
 
-async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ExecuteRequest>) -> Result<Json<ExecuteResponse>, ApiError> {
-    let actor = headers.get(ACTOR).and_then(|value| value.to_str().ok()).filter(|value| !value.is_empty()).unwrap_or(UNKNOWN_ACTOR).to_owned();
+pub async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ExecuteRequest>) -> Result<Json<ExecuteResponse>, ApiError> {
+    let actor = crate::audit::actor(&headers);
+    if request.confirmed && run::offered(&state, &request.resource, &request.action).await?.destructive {
+        let what = format!("run {} on {}", request.action.0, request.resource);
+        crate::quick::admit_change(&state, &headers, request.code.as_deref(), &what).await?;
+    }
     let ran = run::run(&state, &request.resource, &request.action, &actor, request.confirmed).await?;
     Ok(Json(ExecuteResponse { result: ran.result, audit_id: ran.audit_id }))
 }

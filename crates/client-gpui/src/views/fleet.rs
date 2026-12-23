@@ -11,7 +11,7 @@ use crate::fleet::{Limit, SANDBOX_ADAPTER};
 use crate::input::TextInput;
 use crate::theme::Theme;
 use crate::views::connections::problem;
-use crate::views::kit::{ICON_SM, brand_mark, button_primary, button_quiet, mono, pill, skeleton_rows, switch, tip};
+use crate::views::kit::{ICON_SM, brand_mark, button_primary, button_quiet, icon, mono, pill, skeleton_rows, switch, tip};
 use crate::views::settings::{divider, row};
 use crate::workspace::Workspace;
 
@@ -35,6 +35,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     body.child(keys(workspace, loaded, theme, cx))
         .child(divider(theme))
         .child(machines(workspace, loaded, theme, cx))
+        .child(divider(theme))
+        .child(repositories(workspace, loaded, theme, cx))
         .child(divider(theme))
         .child(limits(loaded, theme, cx))
         .child(divider(theme))
@@ -135,7 +137,7 @@ fn github(theme: &Theme, link: &GithubLink, cx: &mut Context<Workspace>) -> impl
                         button_quiet(theme, "github-copy", copy::FLEET_GITHUB_COPY)
                             .on_click(cx.listener(move |this, _, _, cx| this.copy_text(shown.clone(), cx))),
                     )
-                    .child(button_primary(theme, "github-open", copy::FLEET_GITHUB_OPEN).on_click(move |_, _, cx| cx.open_url(&uri)))
+                    .child(button_primary(theme, "github-open", copy::FLEET_GITHUB_OPEN).on_click(move |_, _, cx| crate::web::open(&uri, cx)))
                     .child(button_quiet(theme, "github-cancel", copy::FLEET_GITHUB_CANCEL).on_click(cx.listener(|this, _, _, cx| this.github_sign_out(cx)))),
             )
             .child(hint(theme, copy::FLEET_GITHUB_WAITING));
@@ -187,6 +189,38 @@ fn machines(workspace: &Workspace, loaded: &FleetResponse, theme: &Theme, cx: &m
         block = block.child(line);
     }
     block
+}
+
+/// The repositories agents may work in without asking, each with Remove, and a field to list another.
+fn repositories(workspace: &Workspace, loaded: &FleetResponse, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let listed = loaded.settings.repos.clone().unwrap_or_default();
+    let mut block = div().flex().flex_col().gap(px(10.0)).child(heading(theme, copy::FLEET_REPOS)).child(hint(theme, copy::FLEET_REPOS_HINT));
+    if listed.is_empty() {
+        block = block.child(hint(theme, copy::FLEET_NO_REPOS));
+    }
+    for repo in listed {
+        let target = repo.clone();
+        block = block.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .child(icon(Icon::Branch, ICON_SM, theme.text_secondary))
+                .child(mono(repo.clone()).flex_1().min_w_0().truncate().text_sm().text_color(theme.text_primary))
+                .child(
+                    button_quiet(theme, SharedString::from(format!("repo-remove-{repo}")), copy::FLEET_REPO_REMOVE)
+                        .on_click(cx.listener(move |this, _, _, cx| this.unlist_repo(&target, cx))),
+                ),
+        );
+    }
+    block.children(workspace.fleet.inputs.as_ref().map(|inputs| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(div().flex_1().min_w(px(KEY_FIELD)).child(inputs.repo.clone()))
+            .child(button_primary(theme, "repo-add", copy::FLEET_REPO_ADD).on_click(cx.listener(|this, _, _, cx| this.list_repo(cx))))
+    }))
 }
 
 /// The total cap and the room each agent needs.

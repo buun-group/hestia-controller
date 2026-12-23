@@ -2,6 +2,7 @@
 //! handshake, so a key never goes to a machine pretending to be the device. Plain HTTP is refused except to this
 //! machine. Calls block: adapters run them on tokio's blocking pool.
 
+pub mod installer;
 mod pin;
 mod tls;
 
@@ -16,6 +17,7 @@ use ureq::unversioned::resolver::DefaultResolver;
 use ureq::unversioned::transport::{Connector, TcpConnector};
 
 pub use pin::{Pin, Trust, fingerprint, normalise};
+pub use tls::shown;
 
 /// How long one request may take, from connecting to the last byte.
 const TIMEOUT: Duration = Duration::from_secs(8);

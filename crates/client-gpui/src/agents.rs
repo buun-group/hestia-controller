@@ -4,9 +4,10 @@
 
 use std::time::Duration;
 
-use gpui::{ClipboardItem, Context};
+use gpui::{AppContext, ClipboardItem, Context, Entity};
 use hestia_proto::{AgentInfo, Approval, ApprovalStatus, NewAgentResponse};
 
+use crate::input::TextInput;
 use crate::workspace::{Selection, Workspace};
 
 /// How often the window asks for approvals and agents.
@@ -86,6 +87,12 @@ pub struct Agents {
     pub arming: Option<i64>,
     /// Approvals being decided, so their buttons do nothing twice.
     pub deciding: Vec<i64>,
+    /// The reveal code field, while an approval waits.
+    pub code: Option<Entity<TextInput>>,
+    /// The approval whose whole content is on screen.
+    pub reading: Option<i64>,
+    /// Why the last answer to an approval was not taken.
+    pub refused: Option<String>,
     /// The last thing that went wrong here.
     pub error: Option<String>,
 }
@@ -110,6 +117,12 @@ pub fn watch(cx: &mut Context<Workspace>) {
                         this.agents.loaded = true;
                         this.agents.endpoint = agents.endpoint;
                         this.agents.approvals = approvals;
+                        if this.agents.pending().next().is_none() {
+                            this.agents.code = None;
+                            this.agents.refused = None;
+                        } else if this.agents.code.is_none() {
+                            this.agents.code = Some(cx.new(|cx| TextInput::new(crate::copy::ENTER_CODE, true, cx)));
+                        }
                         cx.notify();
                     });
                     if updated.is_err() {
@@ -191,16 +204,33 @@ impl Workspace {
         .detach();
     }
 
-    /// Approves (and so runs) or denies an agent's request.
+    /// Shows or hides the whole content of what an approval would run.
+    pub fn read_approval(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.agents.reading = if self.agents.reading == Some(id) { None } else { Some(id) };
+        cx.notify();
+    }
+
+    /// Approves (and so runs) or denies an agent's request. Approving sends the digest of what is on screen, so what
+    /// runs is what was read, and the reveal code typed, which is then emptied.
     pub fn decide(&mut self, id: i64, approve: bool, cx: &mut Context<Self>) {
         if self.agents.deciding.contains(&id) {
             return;
         }
+        let Some(digest) = self.agents.approvals.iter().find(|kept| kept.id == id).map(|kept| kept.digest.clone()) else { return };
+        let code = self.agents.code.as_ref().map(|field| field.read(cx).text().trim().to_owned()).filter(|code| approve && !code.is_empty());
+        if approve && code.is_none() {
+            self.agents.refused = Some(crate::copy::APPROVE_NEEDS_CODE.to_owned());
+            cx.notify();
+            return;
+        }
         let Some(api) = self.api.clone() else { return };
+        if let Some(field) = self.agents.code.clone().filter(|_| approve) {
+            field.update(cx, TextInput::clear);
+        }
         self.agents.deciding.push(id);
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let decided = cx.background_executor().spawn(async move { api.decide(id, approve) }).await;
+            let decided = cx.background_executor().spawn(async move { api.decide(id, approve, digest, code) }).await;
             let _ = this.update(cx, |this, cx| {
                 this.agents.deciding.retain(|deciding| *deciding != id);
                 match decided {
@@ -208,9 +238,9 @@ impl Workspace {
                         if let Some(kept) = this.agents.approvals.iter_mut().find(|kept| kept.id == id) {
                             *kept = approval;
                         }
-                        this.agents.error = None;
+                        this.agents.refused = None;
                     }
-                    Err(error) => this.agents.error = Some(error.to_string()),
+                    Err(error) => this.agents.refused = Some(error.to_string()),
                 }
                 cx.notify();
             });

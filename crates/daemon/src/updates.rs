@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::http::StatusCode;
+use hestia_net::installer::{newer, rank};
 use hestia_net::{Client, NetError, Pin, Trust};
 use hestia_proto::{Release, UpdateCheckRequest, UpdateStatus};
 use serde::Deserialize;
@@ -20,8 +21,6 @@ const API: &str = "https://api.github.com";
 const LATEST: &str = "/repos/buun-group/hestia-controller/releases/latest";
 /// The newest releases, betas included, newest first.
 const RECENT: &str = "/repos/buun-group/hestia-controller/releases?per_page=20";
-/// One release, by tag.
-const BY_TAG: &str = "/repos/buun-group/hestia-controller/releases/tags/v";
 /// How long after start the first check waits, so it never slows startup.
 const FIRST_AFTER: Duration = Duration::from_secs(10);
 /// How often it checks after that.
@@ -30,33 +29,19 @@ const EVERY: Duration = Duration::from_hours(12);
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 /// GitHub's status for a repository with no public release yet.
 const NOT_FOUND: u16 = 404;
-/// The rank of a stable release against betas of the same version.
-const STABLE_RANK: u8 = 1;
 
 /// The newest release found, when it is newer than this daemon. Cheap to clone.
 pub type Latest = Arc<RwLock<Option<Release>>>;
 
 /// One release as GitHub describes it.
 #[derive(Deserialize)]
-pub struct Answer {
+struct Answer {
     tag_name: String,
     html_url: String,
     #[serde(default)]
     draft: bool,
     #[serde(default)]
     prerelease: bool,
-    /// Its files.
-    #[serde(default)]
-    pub assets: Vec<Asset>,
-}
-
-/// One file of a release.
-#[derive(Deserialize)]
-pub struct Asset {
-    /// Its file name.
-    pub name: String,
-    /// Where it downloads from.
-    pub browser_download_url: String,
 }
 
 impl Answer {
@@ -112,16 +97,6 @@ fn github() -> Result<Client, NetError> {
         .header("User-Agent", "hestia-controller"))
 }
 
-/// One published release by its version, with its files.
-///
-/// # Errors
-/// When GitHub cannot be reached, or the version is no published release.
-pub fn release(version: &str) -> Result<Answer, NetError> {
-    let value = github()?.get(&format!("{BY_TAG}{version}"))?;
-    let answer: Answer = serde_json::from_value(value).map_err(|error| NetError::Unreadable(error.to_string()))?;
-    if answer.usable() { Ok(answer) } else { Err(NetError::Unreadable(format!("v{version} is not a published Hestia release"))) }
-}
-
 /// The newest published release: stable only, or betas too.
 fn newest(beta: bool) -> Result<Option<Release>, NetError> {
     let route = if beta { RECENT } else { LATEST };
@@ -133,42 +108,4 @@ fn newest(beta: bool) -> Result<Option<Release>, NetError> {
     let answers: Vec<Answer> = if beta { serde_json::from_value(value) } else { serde_json::from_value(value).map(|one| vec![one]) }
         .map_err(|error| NetError::Unreadable(error.to_string()))?;
     Ok(answers.iter().filter(|answer| answer.usable() && (beta || !answer.prerelease)).map(Answer::release).max_by_key(|release| rank(&release.version)))
-}
-
-/// A version's place in release order: `major.minor.patch`, then a stable release after its betas, then the beta
-/// number (`0.3.0-beta.1` < `0.3.0-beta.2` < `0.3.0`). None when it is not a version.
-fn rank(version: &str) -> Option<(u64, u64, u64, u8, u64)> {
-    let version = version.trim_start_matches('v');
-    let (core, suffix) = version.split_once('-').map_or((version, None), |(core, suffix)| (core, Some(suffix)));
-    let core = core.split('+').next()?;
-    let mut numbers = core.split('.').map(str::parse::<u64>);
-    let (major, minor, patch) = (numbers.next()?.ok()?, numbers.next().unwrap_or(Ok(0)).ok()?, numbers.next().unwrap_or(Ok(0)).ok()?);
-    let beta = suffix.map(|suffix| suffix.rsplit('.').next().and_then(|number| number.parse().ok()).unwrap_or(0));
-    Some((major, minor, patch, if beta.is_some() { 0 } else { STABLE_RANK }, beta.unwrap_or(0)))
-}
-
-/// True when `candidate` is a later version than `current`. A stable release is later than a beta of the same
-/// version (`0.3.0` after `0.3.0-beta.2`), so someone on a beta is told once it ships.
-fn newer(candidate: &str, current: &str) -> bool {
-    matches!((rank(candidate), rank(current)), (Some(later), Some(now)) if later > now)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_later_version_counts() {
-        assert!(newer("0.2.0", "0.1.0"));
-        assert!(newer("v1.0", "0.9.9"));
-        assert!(newer("0.1.10", "0.1.9"));
-        assert!(!newer("0.1.0", "0.1.0"));
-        assert!(!newer("0.0.9", "0.1.0"));
-        assert!(!newer("nightly", "0.1.0"));
-        assert!(newer("0.3.0", "0.3.0-beta.2"));
-        assert!(newer("0.3.0-beta.3", "0.3.0-beta.2"));
-        assert!(newer("0.3.0-beta.10", "0.3.0-beta.9"));
-        assert!(!newer("0.3.0-beta.1", "0.3.0"));
-        assert!(!newer("0.2.9", "0.3.0-beta.1"));
-    }
 }

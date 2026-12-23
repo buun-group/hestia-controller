@@ -30,11 +30,15 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
      covers every organisation where the app is installed; no token to make. Or paste a fine-grained token instead.
    Both are kept sealed in the daemon's `secrets.json`. No API answer returns them, and they reach a sandbox through an
    env file written from SSH standard input, never a command line.
-3. **Lend the machines:** turn each on, and set how many agents it takes at once.
-4. **Set the limits:** agents at once across every machine, cores and memory each, and the longest run.
-5. **Connect Claude:** in AI agents, add an agent and run the `claude mcp add --transport http hestia ...` command it
+3. **List the repositories** agents may work in, in the same section. A repository you keep an
+   [environment](#environments) for counts too. For any other, an agent's ask waits for your approval, since a sandbox
+   runs that repository's code. An owner updating from an earlier release starts with an empty list: add yours once, or
+   approve each start. Sessions you start yourself are not held to it.
+4. **Lend the machines:** turn each on, and set how many agents it takes at once.
+5. **Set the limits:** agents at once across every machine, cores and memory each, and the longest run.
+6. **Connect Claude:** in AI agents, add an agent and run the `claude mcp add --transport http hestia ...` command it
    shows.
-6. **Optional, a sub-agent:** copy [claude/hestia-remote.md](claude/hestia-remote.md) to `~/.claude/agents/` (or the
+7. **Optional, a sub-agent:** copy [claude/hestia-remote.md](claude/hestia-remote.md) to `~/.claude/agents/` (or the
    project's `.claude/agents/`). Claude then delegates suitable tasks to it the way it uses any sub-agent: "run the
    test fixes on my other machines".
 
@@ -42,7 +46,7 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
 
 | Tool | What it does |
 |---|---|
-| `list_compute` | Machines lent, with cores, CPU in use, free memory, agents running and caps; the limits per agent |
+| `list_compute` | Machines lent, with cores, CPU in use, free memory, agents running and caps; the limits per agent; the repositories that need no asking |
 | `spawn_agent` | Starts an agent: `task` (the full brief), `repo` (https), optional `base`, `machine`, `reason`. Answers at once with the run id |
 | `wait_agent` | Waits up to five minutes for a run to finish; answers the report, push and commits, or what it said last |
 | `agent_status` | One run now, without waiting |
@@ -80,12 +84,20 @@ Sessions page:
 ## Limits and safety
 
 - An agent runs with its permission prompts off, inside the container: it can do anything in the container and
-  anything your git token allows on GitHub, nothing else on the machine. The container has the cores and memory you set
+  push its own branch, and it can reach what the machine reaches: the internet and your home network. The container has the cores and memory you set
   and stops after the longest run.
-- An agent never pushes to anything but its own branch by instruction, but the git token is what limits it. Signing
+- The git token goes to `https://github.com/` only, to a separate user inside the container that clones, and pushes the
+  one branch `hestia/agent-<id>`. A repository's setup, its build and Claude never have it: not in their environment, not
+  in a file they can read. So a private dependency or submodule on GitHub cannot be fetched with it: give the
+  repository's environment a narrow token of its own. A repository elsewhere is cloned without any token.
+- The Claude token is given to Claude when it starts, after setup has ended and what setup left running was stopped.
+  Code that Claude itself runs from the repository could still reach it, which is why repositories are listed.
+- The container keeps two Linux capabilities (to change user), gains no privileges, is held to 4096 processes, and sits
+  on a Docker network of its own (`hestia-sandboxes`) where sandboxes cannot reach one another.
+- The git token is still what limits a leak. Signing
   in gives agents what your account can push to in the organisations you granted. To hold them to a few repositories,
   paste a fine-grained token for just those instead.
-- Over your cap on agents at once, an ask becomes an approval you answer in the app.
+- Over your cap on agents at once, or for a repository you did not list, an ask becomes an approval you answer in the app.
 - Every start and stop is in the audit log, with which agent asked.
 
 ## Sign in with GitHub

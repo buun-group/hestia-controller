@@ -130,8 +130,8 @@ struct Connected {
     fingerprint: String,
 }
 
-/// Connects to `target` and logs in.
-async fn login(target: &Target) -> Result<Connected, SshError> {
+/// Connects to `target` and checks its host key. Nothing of the login is sent yet.
+async fn connect(target: &Target) -> Result<Connected, SshError> {
     let address = format!("{}:{}", target.host.trim(), target.port);
     let unreachable = |reason: String| SshError::Unreachable { host: address.clone(), reason };
     let seen = Arc::new(Mutex::new(None));
@@ -147,7 +147,7 @@ async fn login(target: &Target) -> Result<Connected, SshError> {
         unreachable(format!("no answer in {} seconds. If the machine answers ping, its firewall is dropping this port", CONNECT_TIMEOUT.as_secs()))
     })?;
     let shown = seen.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let mut handle = match (outcome, &target.fingerprint, shown) {
+    let handle = match (outcome, &target.fingerprint, shown) {
         (Ok(handle), ..) => handle,
         (Err(_), Some(trusted), Some(shown)) if !same_fingerprint(trusted, &shown) => {
             return Err(SshError::HostKeyChanged { trusted: trusted.clone(), shown });
@@ -155,6 +155,12 @@ async fn login(target: &Target) -> Result<Connected, SshError> {
         (Err(error), ..) => return Err(unreachable(error.to_string())),
     };
     let fingerprint = seen.lock().unwrap_or_else(PoisonError::into_inner).clone().unwrap_or_default();
+    Ok(Connected { handle, fingerprint })
+}
+
+/// Connects to `target` and logs in.
+async fn login(target: &Target) -> Result<Connected, SshError> {
+    let Connected { mut handle, fingerprint } = connect(target).await?;
     let user = target.user.trim().to_owned();
     let accepted = match &target.login {
         Login::Key(text) => {
@@ -169,6 +175,17 @@ async fn login(target: &Target) -> Result<Connected, SshError> {
         return Err(SshError::Refused { user });
     }
     Ok(Connected { handle, fingerprint })
+}
+
+/// Connects and hangs up without logging in: answers the host key the machine shows, as `SHA256:...`, for the owner to
+/// read before a password or key is used there.
+///
+/// # Errors
+/// When the machine cannot be reached, or shows another host key than the pinned one.
+pub async fn host_key(target: &Target) -> Result<String, SshError> {
+    let connected = connect(target).await?;
+    let _ = connected.handle.disconnect(russh::Disconnect::ByApplication, "", "en").await;
+    Ok(connected.fingerprint)
 }
 
 /// Connects and logs in, then hangs up: answers the host key the machine showed, as `SHA256:...`.

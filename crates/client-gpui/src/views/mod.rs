@@ -12,6 +12,7 @@ mod credentials;
 mod dashboard;
 mod detail;
 mod devices;
+mod effects;
 mod enroll;
 mod environments;
 mod fleet;

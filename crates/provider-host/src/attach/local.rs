@@ -8,7 +8,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::UnixStream;
 use tokio::sync::Mutex;
 
-use super::{SESSION, TERM};
+use super::{BLANKED, SESSION, TERM, USER};
 
 /// Docker's socket when `DOCKER_HOST` names none.
 const DOCKER_SOCKET: &str = "/var/run/docker.sock";
@@ -41,18 +41,22 @@ fn socket() -> String {
 
 /// Makes an exec with a TTY that attaches to the session; answers its id.
 async fn create_exec(socket: &str, name: &str) -> std::result::Result<String, String> {
-    let body = serde_json::json!({
-        "AttachStdin": true, "AttachStdout": true, "AttachStderr": true, "Tty": true,
-        "Env": [format!("TERM={TERM}")],
-        "Cmd": ["tmux", "attach", "-t", SESSION],
-    })
-    .to_string();
+    let body = exec_body().to_string();
     let (status, answer) = call(socket, "POST", &format!("/containers/{name}/exec"), Some(&body)).await?;
     if status != OK_CREATED {
         return Err(format!("Docker would not open the session ({status}): {}", answer.trim()));
     }
     let value: serde_json::Value = serde_json::from_str(&answer).map_err(|error| format!("Docker's answer was unreadable: {error}"))?;
     value["Id"].as_str().filter(|id| id.chars().all(|c| c.is_ascii_hexdigit())).map(str::to_owned).ok_or_else(|| "Docker gave no exec id".to_owned())
+}
+
+/// The exec: the session's own user, with a terminal type and neither key.
+fn exec_body() -> serde_json::Value {
+    serde_json::json!({
+        "AttachStdin": true, "AttachStdout": true, "AttachStderr": true, "Tty": true, "User": USER,
+        "Env": [format!("TERM={TERM}"), BLANKED[0], BLANKED[1]],
+        "Cmd": ["tmux", "attach", "-t", SESSION],
+    })
 }
 
 /// Starts the exec and takes over the connection as the terminal's stream.
@@ -201,6 +205,13 @@ mod tests {
     fn chunked_bodies_are_put_back_together() {
         assert_eq!(unchunk(b"5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"), b"hello world".to_vec());
         assert_eq!(unchunk(b"0\r\n\r\n"), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn attaching_runs_as_the_agent_and_hands_over_no_key() {
+        let body = exec_body();
+        assert_eq!(body["User"], "agent");
+        assert_eq!(body["Env"], serde_json::json!(["TERM=xterm-256color", "CLAUDE_CODE_OAUTH_TOKEN=", "GH_TOKEN="]));
     }
 
     #[test]

@@ -23,11 +23,11 @@ The Worker and the `Hub` Durable Object. The protocol they speak is in [the gate
 
 | Path | Purpose |
 |---|---|
-| `index.ts` | The Worker: `/healthz`, the 503 until both secrets are set, path and upgrade checks, the token check, then hands the socket to the `Hub` |
-| `hub.ts` | The `Hub` Durable Object: accepts sockets with hibernation, relays frames by channel, passes and keeps reporter readings |
+| `index.ts` | The Worker: `/healthz`, the 503 until both secrets are set, path and upgrade checks, the token check (or ten tries a minute from one address on the enroll path, which has none), then hands the socket to the `Hub` |
+| `hub.ts` | The `Hub` Durable Object: accepts sockets with hibernation, relays frames by channel, passes and keeps reporter readings; at most 20 machines enrolling at once |
 | `protocol.ts` | Roles, paths, attachments, size limits, close codes and the text messages, with their parsers |
 | `sockets.ts` | Reads a socket's attachment, measures text in UTF-8 and sends without throwing |
 | `auth.ts` | Reads the bearer token and compares it in constant time |
-| `env.ts` | The `Env` type: the `HUB` binding and the two secrets |
+| `env.ts` | The `Env` type: the `HUB` binding, the enroll limit and the two secrets |
 | `install.ts` | Serves `/install.sh` and `/install.ps1`: the repository's install scripts, bundled at deploy, with the gateway's own address and the release from `?v=` written in front; no secret in them |
 | `text.d.ts` | Lets the scripts import as text, which the `Text` rule in `wrangler.toml` bundles |

@@ -67,7 +67,7 @@ Steps run in order: connections, then deployments, then actions.
 
 ## Keys stay out of the file
 
-A manifest never holds a key. A connection names the environment variable the daemon reads it from, so the file is safe in git. A `secret` field is refused. So is a Kubernetes Secret: create it with `kubectl create secret`, then refer to it by name.
+A manifest never holds a key. A connection names the environment variable the daemon reads it from, so the file is safe in git. The variables that hold Hestia's own keys (the API token, the secrets key, the gateway's token) are refused. A `secret` field is refused. So is a Kubernetes Secret: create it with `kubectl create secret`, then refer to it by name.
 
 Get a certificate's fingerprint with:
 
@@ -80,7 +80,7 @@ openssl s_client -connect k3s.lan:6443 </dev/null | openssl x509 -noout -fingerp
 1. Open **Connections** and find **Import a manifest**.
 2. Press **Choose a file**, or type the file's path and press **Check**. (WSL and some Linux desktops have no file picker; the path field always works.)
 3. Read the plan. Each step shows **Planned**, **Skipped** (already there) or **Failed** with the reason.
-4. Press **Apply**. When steps change what runs (deploys, destructive actions), the button turns to **Press again to apply**: the second press confirms them.
+4. Press **Apply**. When steps change what runs or send a key (new connections, deploys, destructive actions), the button turns to **Press again to apply**: the second press confirms them. Under each deploy is what it would really do, and a connection names the variable and the address its key goes to. With the lock on, applying asks for the reveal code.
 
 ## Apply from an AI agent
 

@@ -1,6 +1,7 @@
 //! Manifests: a YAML file that sets up many things at once (connections, deployments, actions), from the app or from
 //! an AI agent. The daemon always plans a manifest before it applies it, and answers step by step what it did.
 
+use hestia_core::Effect;
 use serde::{Deserialize, Serialize};
 
 /// The body of `POST /v1/import`.
@@ -15,6 +16,9 @@ pub struct ImportRequest {
     /// after its confirmation dialog.
     #[serde(default)]
     pub confirmed: bool,
+    /// The owner's reveal code, when the daemon asks for it with `423 Locked`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 /// What one step does.
@@ -60,6 +64,10 @@ pub struct ImportStep {
     pub outcome: StepOutcome,
     /// What happened, or why not.
     pub message: String,
+    /// What a deploy would really do, read by the daemon from the object itself. Empty for other steps, and from a
+    /// daemon older than this field.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
 }
 
 /// The answer to `POST /v1/import`.

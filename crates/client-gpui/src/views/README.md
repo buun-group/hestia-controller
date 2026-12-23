@@ -34,7 +34,7 @@ Code here follows:
 | `enroll.rs` | Connections, Add a machine: one-time install lines for Linux and macOS and for Windows, each with Copy |
 | `security.rs` | Settings, Security: the reveal code (set or change it) and the terminal lock it turns on and off |
 | `gateway.rs` | Settings, Remote access: the daemon's gateway link, a one-time pairing code for the reveal code, the paired computers with Unpair; on a remote window, which gateway and Forget |
-| `fleet.rs` | Settings, Compute agents: the Claude and git tokens, the Linux machines lent with their caps, the limits per agent, the recent runs with Stop |
+| `fleet.rs` | Settings, Compute agents: the Claude and git tokens, the Linux machines lent with their caps, the repositories agents may use without asking, the limits per agent, the recent runs with Stop |
 | `footer.rs` | The sidebar's foot: the Buun Group logo, the version, and the tools to fold or unfold every device and pin the sidebar |
 | `devices.rs` | The sidebar's devices: each provider's header and its resources as a tree that folds |
 | `settings.rs` | The settings dialog over the dimmed window, as buun-mail's: sections down the left (General: theme Light or Dark, Reduce motion; Updates: version, Check now, Install, What's new, the Stable or Beta channel; Security: the reveal code); close button, a click outside or Escape closes it |
@@ -49,8 +49,9 @@ Code here follows:
 | `palette.rs` | The command palette over the dimmed window: search field, rows by group with the chosen one raised, the keys along the foot |
 | `alerts.rs` | The alerts page: Now (worst first, Open, Mark seen, Mark all seen) and Lately (resolved in the last 30 days) |
 | `bell.rs` | The title bar's bell: unseen count (red when critical), and its panel of open alerts; a row opens its resource; the foot opens the alerts page or notification settings |
-| `confirm.rs` | The confirmation dialog for destructive actions |
-| `approvals.rs` | Agents' destructive requests waiting for the person, above every pane: Approve and run, or Deny |
+| `confirm.rs` | The confirmation dialog for destructive actions, with the reveal code when the lock asks for it |
+| `approvals.rs` | Agents' destructive requests waiting for the person, above every pane, with what each would really do: Approve and run (with the reveal code), or Deny |
+| `effects.rs` | What a deploy or an agent's start would really do, line by line with the risks marked, and its exact content in a box that scrolls |
 | `connections.rs` | The connections page: add a device (pick, fill in, test, trust the certificate), every connection with its health, Remove, Trust new certificate, then the SSH logins card |
 | `credentials.rs` | Saved credentials: their own page, reached from the sidebar and the palette (list, Remove, the form that keeps one) and the add form's picker, which stands a line in for the key field |
 | `import.rs` | The import card: choose or type a manifest, its plan step by step, Apply (pressed twice when steps change what runs), what came of it |

@@ -133,6 +133,28 @@ pub struct Workload {
 pub struct WorkloadSpec {
     /// Pods wanted; none for a daemon set.
     pub replicas: Option<u32>,
+    /// How a deployment replaces its pods.
+    #[serde(default)]
+    pub strategy: Strategy,
+}
+
+/// How a deployment replaces its pods.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Strategy {
+    /// `RollingUpdate`, or `Recreate`, which stops every pod before starting one.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The rolling update's limits.
+    pub rolling_update: Option<RollingUpdate>,
+}
+
+/// A rolling update's limits.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RollingUpdate {
+    /// The pods that may be missing meanwhile, as a count or a percentage.
+    pub max_unavailable: Option<serde_json::Value>,
 }
 
 /// A workload's status.
@@ -148,6 +170,26 @@ pub struct WorkloadStatus {
 }
 
 impl Workload {
+    /// Whether replacing its pods is known to keep some serving throughout: a deployment with more than one pod, all
+    /// ready, that never takes the last away. A stateful set waits for each pod in turn and a daemon set has one a
+    /// node, so neither counts.
+    #[must_use]
+    pub fn keeps_serving(&self) -> bool {
+        let (wanted, ready) = self.counts();
+        if self.kind != "Deployment" || wanted < 2 || ready < wanted || self.spec.strategy.kind != "RollingUpdate" {
+            return false;
+        }
+        let limit = self.spec.strategy.rolling_update.as_ref().and_then(|update| update.max_unavailable.as_ref());
+        match limit {
+            // The API fills this in, so its absence says nothing about the limit.
+            None => false,
+            Some(serde_json::Value::Number(count)) => count.as_u64().is_some_and(|count| count < u64::from(wanted)),
+            Some(value) => {
+                value.as_str().and_then(|text| text.strip_suffix('%')).and_then(|text| text.parse::<u32>().ok()).is_some_and(|percent| percent < 100)
+            }
+        }
+    }
+
     /// Pods wanted and pods ready.
     #[must_use]
     pub fn counts(&self) -> (u32, u32) {

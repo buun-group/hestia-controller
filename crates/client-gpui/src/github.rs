@@ -24,7 +24,7 @@ impl Workspace {
                 match started {
                     Ok(link) => {
                         if let Some(code) = &link.waiting {
-                            cx.open_url(&code.verification_uri);
+                            crate::web::open(&code.verification_uri, cx);
                             this.copy_text(code.user_code.clone(), cx);
                         }
                         this.fleet.problem = None;

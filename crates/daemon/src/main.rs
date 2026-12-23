@@ -7,6 +7,7 @@ mod agents;
 mod alerts;
 mod api;
 mod approvals;
+mod audit;
 mod channels;
 mod config;
 mod connections;
@@ -16,6 +17,8 @@ mod download;
 mod error;
 mod fleet;
 mod gateway;
+#[cfg(test)]
+mod guards;
 mod history;
 mod hosts;
 mod icons;
@@ -155,6 +158,7 @@ async fn serve(args: Args) -> Result<(), DaemonError> {
         mcp_endpoint: mcp_endpoint.into(),
         secrets,
         configured: config.connections().into(),
+        own_variables: config.own_variables().into(),
         latest,
         made: shells::Made::default(),
         reveal: reveal::Guard::default(),

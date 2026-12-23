@@ -8,6 +8,7 @@ mod code;
 pub mod machine;
 pub mod mux;
 pub mod noise;
+pub mod proof;
 pub mod pump;
 pub mod socket;
 

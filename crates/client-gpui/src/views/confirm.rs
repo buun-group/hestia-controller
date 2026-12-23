@@ -5,6 +5,7 @@ use gpui::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled
 use crate::assets::Icon;
 use crate::copy;
 use crate::theme::Theme;
+use crate::views::connections::{field, problem};
 use crate::views::frame::Corners;
 use crate::views::kit::{ICON_SM, button_danger, button_quiet, icon};
 use crate::workspace::Workspace;
@@ -50,6 +51,8 @@ pub fn render(workspace: &Workspace, theme: &Theme, corners: Corners, cx: &mut C
                             .child(icon(Icon::Warning, ICON_SM, theme.warning))
                             .child(copy::CONFIRM_WARNING),
                     )
+                    .children(workspace.confirm_code.clone().map(|code| field(theme, copy::ENTER_CODE, code)))
+                    .children(workspace.confirm_problem.clone().map(|why| problem(theme, why)))
                     .child(
                         div()
                             .flex()

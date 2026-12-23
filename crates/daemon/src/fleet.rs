@@ -29,6 +29,8 @@ use hestia_core::SANDBOX_PREFIX;
 /// The kept Claude token (from `claude setup-token`) and git token, in `secrets.json`.
 pub const CLAUDE_SECRET: &str = "fleet:claude";
 pub const GIT_SECRET: &str = "fleet:git";
+/// What the audit rows for these settings are about.
+const AUDITED: (&str, &str) = ("settings", "compute-agents");
 /// The sandbox image's files, sent to a machine to build it there.
 const DOCKERFILE: &str = include_str!("../../../deploy/agent/Dockerfile");
 const ENTRYPOINT: &str = include_str!("../../../deploy/agent/hestia-agent.sh");

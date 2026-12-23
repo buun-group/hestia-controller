@@ -14,7 +14,7 @@ SSH for the terminal: connect to a machine, check its host key against the trust
 
 | Path | Purpose |
 |---|---|
-| `lib.rs` | `Target`, `Login`, `probe` (log in and learn the host key), `open` (a shell), `SshError` |
+| `lib.rs` | `Target`, `Login`, `host_key` (read the host key without logging in), `probe` (log in, then hang up), `open` (a shell), `SshError` |
 | `run.rs` | One command without a terminal: run it, read its standard output up to a limit, hang up; `run_with` also feeds it standard input (how a secret reaches a machine off the command line) and reports its errors and exit code |
 | `shell.rs` | An open shell, split into a `Reader` (what the machine prints) and a `Writer` (keys, resize, hang up) |
 | `tunnel.rs` | A loopback port that carries each connection through a login (direct-tcpip) to an address as the far machine sees it; logs in on first use, again after a drop, and closes when dropped |

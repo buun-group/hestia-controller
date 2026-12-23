@@ -1,6 +1,7 @@
 //! Approvals waiting for the person: a destructive action an AI agent asked for. Shown at the top of every pane, so
-//! nothing an agent asks for waits unseen. Approving is the person's confirmation: the daemon runs it at once and
-//! records both names in the audit log.
+//! nothing an agent asks for waits unseen. Each shows what it would really do, as the daemon read it from the content
+//! it would run. Approving is the person's confirmation and takes the reveal code, which no agent has: the daemon runs
+//! it at once and records both names in the audit log.
 
 use gpui::{Context, Div, FontWeight, ParentElement, SharedString, Styled, div, prelude::*, px};
 use hestia_core::Unit;
@@ -10,6 +11,8 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::format;
 use crate::theme::Theme;
+use crate::views::connections::{field, problem};
+use crate::views::effects;
 use crate::views::kit::{ICON_SM, button_primary, button_quiet, card, card_heading, icon, mono};
 use crate::workspace::Workspace;
 
@@ -31,7 +34,9 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     for approval in pending {
         list = list.child(request(workspace, theme, approval, now, cx));
     }
-    Some(list)
+    let state = &workspace.agents;
+    list = list.children(state.code.clone().map(|code| div().pt(px(10.0)).child(field(theme, copy::APPROVE_CODE, code))));
+    Some(list.children(state.refused.clone().map(|why| problem(theme, why))))
 }
 
 /// One request: who asks what, why, and the two answers.
@@ -56,6 +61,19 @@ fn request(workspace: &Workspace, theme: &Theme, approval: &Approval, now: u64, 
         )))
         .child(div().text_color(theme.text_secondary).child(reason))
         .child(div().text_xs().text_color(theme.text_muted).child(approval.description.clone()))
+        .when(!approval.effects.is_empty(), |body| body.child(effects::lines(theme, &approval.effects)))
+        .children(approval.content.as_ref().map(|content| {
+            let open = workspace.agents.reading == Some(id);
+            let label = if open { copy::HIDE_CONTENT } else { copy::SHOW_CONTENT };
+            let toggle =
+                button_quiet(theme, SharedString::from(format!("read-{id}")), label).on_click(cx.listener(move |this, _, _, cx| this.read_approval(id, cx)));
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(div().flex().child(toggle))
+                .when(open, |block| block.child(effects::content(theme, format!("content-{id}"), content)))
+        }))
         .child(
             div()
                 .flex()

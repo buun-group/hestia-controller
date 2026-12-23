@@ -87,6 +87,12 @@ CREATE TABLE IF NOT EXISTS credential (
     user TEXT,
     created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS credential_address (
+    credential TEXT NOT NULL,
+    address TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (credential, address)
+);
 CREATE TABLE IF NOT EXISTS icon (
     target TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -196,8 +202,13 @@ pub struct NewAudit<'a> {
 }
 
 /// Columns added after a table first shipped: table, column, type. Each is added to a database that lacks it.
-const ADDED_COLUMNS: [(&str, &str, &str); 4] =
-    [("approval", "payload", "TEXT"), ("agent_run", "interactive", "INTEGER NOT NULL DEFAULT 0"), ("connection", "via", "TEXT"), ("shell", "through", "TEXT")];
+const ADDED_COLUMNS: [(&str, &str, &str); 5] = [
+    ("approval", "payload", "TEXT"),
+    ("approval", "effects", "TEXT"),
+    ("agent_run", "interactive", "INTEGER NOT NULL DEFAULT 0"),
+    ("connection", "via", "TEXT"),
+    ("shell", "through", "TEXT"),
+];
 
 /// Brings an older database up to the current schema.
 fn migrate(connection: &Connection) -> Result<(), DaemonError> {
@@ -260,6 +271,15 @@ impl Store {
             params![to_sql_ms(entry.at), entry.actor, entry.resource.as_str(), entry.action.0, entry.ok, entry.message],
         )?;
         Ok(connection.last_insert_rowid())
+    }
+
+    /// Writes what came of the action audit line `id` was opened for.
+    ///
+    /// # Errors
+    /// When the write fails.
+    pub fn close_audit(&self, id: i64, ok: bool, message: &str) -> Result<(), DaemonError> {
+        self.lock().execute("UPDATE audit SET ok = ?1, message = ?2 WHERE id = ?3", params![ok, message, id])?;
+        Ok(())
     }
 
     /// The newest audit lines, newest first, at most `limit` (capped at [`MAX_AUDIT`]).

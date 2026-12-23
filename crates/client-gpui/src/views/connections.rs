@@ -142,6 +142,7 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
         Some(line) => body.child(field(theme, form.adapter.secret.clone(), line)),
         None => body.child(field(theme, form.adapter.secret.clone(), form.secret.clone())),
     };
+    body = body.children(form.code.clone().map(|code| field(theme, copy::ENTER_CODE, code)));
     body = body.children(form.error.clone().map(|error| problem(theme, error)));
 
     if let Stage::Tested(found) = &form.stage {
@@ -152,7 +153,7 @@ fn form_card(workspace: &Workspace, theme: &Theme, form: &Form, cx: &mut Context
                 .gap(px(8.0))
                 .text_color(theme.success)
                 .child(icon(Icon::Check, ICON_SM, theme.success))
-                .child(copy::found(found.resources, &found.sample)),
+                .child(if found.fingerprint.is_some() { copy::ANSWERED.to_owned() } else { copy::found(found.resources, &found.sample) }),
         );
         result = match &found.fingerprint {
             Some(fingerprint) => result

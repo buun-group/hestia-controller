@@ -193,6 +193,16 @@ impl Config {
         Ok(config)
     }
 
+    /// The environment variables that hold Hestia's own keys: the ones this file names and their defaults. A manifest may
+    /// not name one as a connection's key, or the key would be sent to that connection's address.
+    pub fn own_variables(&self) -> Vec<String> {
+        let defaults = [DEFAULT_TOKEN_ENV, DEFAULT_SECRETS_KEY_ENV, DEFAULT_GATEWAY_TOKEN_ENV, DEFAULT_GATEWAY_CLIENT_TOKEN_ENV];
+        let mut names: Vec<String> = defaults.into_iter().map(str::to_owned).collect();
+        names.extend([self.api.token_env.clone(), self.storage.secrets_key_env.clone()]);
+        names.extend(self.gateway.iter().flat_map(|gateway| [gateway.token_env.clone(), gateway.client_token_env.clone()]));
+        names
+    }
+
     /// Every provider table as a connection, without its key, for the connections list.
     pub fn connections(&self) -> Vec<hestia_proto::ConnectionInfo> {
         self.providers
@@ -255,6 +265,19 @@ mod tests {
     fn binding_beyond_loopback_without_tls_is_refused() {
         let outcome = parse("[api]\nbind = \"0.0.0.0:7420\"\n[storage]\ndir = \".hestia\"\n");
         assert!(matches!(outcome, Err(DaemonError::Unsafe(_))));
+    }
+
+    #[test]
+    fn hestias_own_variables_are_the_named_ones_and_the_defaults() -> Result<(), DaemonError> {
+        let config = parse(
+            "[api]\nbind = \"127.0.0.1:7420\"\ntoken_env = \"MY_TOKEN\"\n[storage]\ndir = \".hestia\"\nsecrets_key_env = \"MY_KEY\"\n[gateway]\nurl = \"wss://g.example\"\ntoken_env = \"MY_GATEWAY\"\n",
+        )?;
+        let names = config.own_variables();
+        for name in ["MY_TOKEN", "MY_KEY", "MY_GATEWAY", "HESTIA_API_TOKEN", "HESTIA_SECRETS_KEY", "HESTIA_GATEWAY_TOKEN", "HESTIA_GATEWAY_CLIENT_TOKEN"] {
+            assert!(names.iter().any(|each| each == name), "{name}");
+        }
+        assert!(!names.iter().any(|each| each == "HESTIA_K3S_TOKEN"), "a connection's own variable stays usable");
+        Ok(())
     }
 
     #[test]

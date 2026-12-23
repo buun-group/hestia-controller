@@ -29,15 +29,18 @@ Then ask in plain words, such as "Which VMs are using the most memory?" or "Rest
 | `list_alerts` | What is wrong now, worst first: providers not answering, resources down or degraded, readings near their limit | No |
 | `plan_manifest` | Checks a manifest and answers what each step would do. Changes nothing | No |
 | `apply_manifest` | Applies a manifest: safe actions run, each deploy and destructive action becomes an approval. Cannot add connections | Deploys and destructive actions |
-| `list_compute`, `spawn_agent`, `wait_agent`, `agent_status`, `list_agents`, `cancel_agent` | Claude sub-agents on the machines you lent; see [compute-agents.md](compute-agents.md) | Only over your cap on agents at once |
+| `list_compute`, `spawn_agent`, `wait_agent`, `agent_status`, `list_agents`, `cancel_agent` | Claude sub-agents on the machines you lent; see [compute-agents.md](compute-agents.md) | For a repository you did not list, or over your cap on agents at once |
 
 ## Approvals
 
 When an agent asks for a destructive action (reboot, power off, disable) or a deploy from a manifest, nothing runs. The request shows at the top of every pane in the Hestia app, with the agent's name and its reason.
 
-- **Approve and run** runs it at once, as confirmed. A deploy applies exactly the object the agent sent.
-- **Deny** refuses it.
+- **What it would really do** is listed under a deploy, read by the daemon from the exact object it would apply: privileged containers, host paths, network and processes, added capabilities, service accounts, images, ports it opens, what it mounts. Lines with a warning mark reach past the workload itself. A kind or field Hestia does not know is listed as such, never left out. **Show all of it** shows the object. It is not compared with what runs now.
+- **Approve and run** takes your reveal code and runs it at once, as confirmed. The answer names the content you read by its SHA-256, so a deploy that differs from what was on screen is refused.
+- **Deny** refuses it. It takes no code.
 - An approval nobody answers lapses after 30 minutes.
+
+Set the reveal code in Settings, Security, before you connect an agent: nothing can be approved without one. [security.md](security.md#an-agent-on-the-same-account) says what it does and does not stop when the agent runs on your own account.
 
 The audit log records `agent: <name>` for what an agent ran, and `agent: <name>, approved by the owner` for what you approved.
 

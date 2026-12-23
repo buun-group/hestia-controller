@@ -132,7 +132,7 @@ Paths, on the Worker:
 | `GET /v1/daemon`, WebSocket upgrade, `DAEMON_TOKEN` | The daemon's socket |
 | `GET /v1/app`, WebSocket upgrade, `CLIENT_TOKEN` | An app's socket |
 | `GET /v1/reporter`, WebSocket upgrade, `CLIENT_TOKEN` | A reporter's socket |
-| `GET /v1/enroll`, WebSocket upgrade, no token | A machine enrolling with a one-time code from Add a machine: one message, one answer, closed |
+| `GET /v1/enroll`, WebSocket upgrade, no token | A machine enrolling with a one-time code from Add a machine: one message, one answer, closed. Ten tries a minute from one address, and 20 machines at once |
 | `GET /install.sh`, `GET /install.ps1`, optional `?v=<version>` | The repository's install scripts, bundled at deploy, with this gateway's address (and the release) in front. No secret |
 | Any path but `/healthz`, a secret not set | 503; the Worker's log names the secret to set |
 | Wrong or missing token | 401 |

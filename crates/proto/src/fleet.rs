@@ -27,12 +27,17 @@ pub struct FleetSettings {
     pub memory_mib: u32,
     /// The longest an agent may run, in minutes.
     pub max_minutes: u32,
+    /// The repositories agents may work in on their own ask, as https addresses. Any other asks the owner first. A
+    /// request without it, from a window older than this field, leaves the kept list as it is; the daemon always
+    /// answers it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repos: Option<Vec<String>>,
 }
 
 /// The default limits: no machines yet, four agents, two cores and 4 GiB each, an hour each.
 impl Default for FleetSettings {
     fn default() -> Self {
-        Self { workers: Vec::new(), max_total: 4, cpus: 2.0, memory_mib: 4096, max_minutes: 60 }
+        Self { workers: Vec::new(), max_total: 4, cpus: 2.0, memory_mib: 4096, max_minutes: 60, repos: None }
     }
 }
 

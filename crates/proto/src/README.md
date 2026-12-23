@@ -23,7 +23,7 @@ Code here follows:
 | Path | Purpose |
 |---|---|
 | `lib.rs` | Routes, auth header, snapshot (with a newer release when there is one), actions, execute, audit, the repository address |
-| `agents.rs` | Agents, their one-time tokens, approvals |
+| `agents.rs` | Agents, their one-time tokens, approvals with what each would do and the digest and code an answer carries |
 | `alerts.rs` | Alerts the daemon opens after a poll and resolves when the problem ends; marking them seen |
 | `connections.rs` | Adapters the app can connect, connections, test, add, re-pin |
 | `credentials.rs` | Saved credentials: a name, a user and a key kept once and picked in the add form; requests carry the key, answers never |

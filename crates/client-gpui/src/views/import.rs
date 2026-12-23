@@ -8,6 +8,8 @@ use crate::assets::Icon;
 use crate::copy;
 use crate::import::{Import, Stage};
 use crate::theme::Theme;
+use crate::views::connections::field;
+use crate::views::effects;
 use crate::views::kit::{ICON_SM, button_danger, button_primary, button_quiet, card, card_title, icon, mono, pill};
 use crate::workspace::Workspace;
 
@@ -40,7 +42,7 @@ pub fn render(workspace: &Workspace, theme: &Theme, cx: &mut Context<Workspace>)
     );
     body = match &import.stage {
         Stage::Planning => body.child(div().text_sm().text_color(theme.text_muted).child(copy::IMPORT_PLANNING)),
-        Stage::Applying => body.child(div().text_sm().text_color(theme.text_muted).child(copy::IMPORT_APPLYING)),
+        Stage::Applying(_) => body.child(div().text_sm().text_color(theme.text_muted).child(copy::IMPORT_APPLYING)),
         Stage::Planned(plan) => planned(theme, import, plan, body, cx),
         Stage::Applied(report) => body
             .children(report.steps.iter().map(|step| row(theme, step)))
@@ -65,7 +67,8 @@ fn planned(theme: &Theme, import: &Import, plan: &ImportReport, body: Div, cx: &
     } else {
         Some(button_primary(theme, "import-apply", copy::IMPORT_APPLY).on_click(cx.listener(|this, _, _, cx| this.apply_manifest(cx))))
     };
-    body.children(plan.steps.iter().map(|step| row(theme, step))).children(note).child(
+    let code = import.code.clone().map(|code| field(theme, copy::ENTER_CODE, code));
+    body.children(plan.steps.iter().map(|step| row(theme, step))).children(note).children(code).child(
         div()
             .flex()
             .gap(px(8.0))
@@ -99,4 +102,5 @@ fn row(theme: &Theme, step: &ImportStep) -> Div {
                 .child(pill(copy::step_outcome(step.outcome), ink, wash)),
         )
         .child(div().pl(px(66.0)).text_xs().text_color(theme.text_muted).child(step.message.clone()))
+        .when(!step.effects.is_empty(), |body| body.child(div().pl(px(66.0)).child(effects::lines(theme, &step.effects))))
 }

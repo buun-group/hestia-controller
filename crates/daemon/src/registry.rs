@@ -21,6 +21,7 @@ mod specs;
 mod through;
 
 pub use specs::specs;
+pub use through::open as tunnel;
 
 /// The adapters this build has.
 const ADAPTERS: [&str; 8] = [
@@ -57,10 +58,21 @@ pub fn pins(adapter: &str) -> bool {
 }
 
 /// True when adding a connection to `url` with `adapter` needs a trusted fingerprint first: a pinned adapter over
-/// HTTPS (its certificate) or SSH (its host key), but not the machine the daemon runs on.
+/// HTTPS (its certificate) or SSH (its host key), but not the machine the daemon runs on. Asked the other way round, so
+/// an address spelled in a way not thought of here (`HTTPS://`) needs one too: only plain HTTP, which the client allows
+/// to this machine alone, this machine itself and a machine that reports in have nothing to pin.
 pub fn needs_pin(adapter: &str, url: &str) -> bool {
     let url = url.trim();
-    pins(adapter) && (url.starts_with("https") || url.starts_with("ssh://"))
+    let plain = url.split_once("://").is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("http"));
+    pins(adapter) && adapter != hestia_provider_host::REPORTER_ADAPTER && !plain && !hestia_provider_host::is_local(url)
+}
+
+/// What applying `object` through a connection of `adapter` would do, before that connection exists to ask.
+pub fn review(adapter: &str, object: &serde_json::Value) -> Vec<hestia_core::Effect> {
+    if adapter == hestia_provider_kubernetes::ADAPTER {
+        return hestia_provider_kubernetes::review(object);
+    }
+    vec![hestia_core::Effect::risk("Unknown", "Hestia cannot read what this does. Read the manifest before applying it.")]
 }
 
 /// A fingerprint as written in config or a manifest, in Hestia's hex: a certificate's in any hex spelling, or an SSH
@@ -256,4 +268,21 @@ pub fn from_config(id: &str, config: &ProviderConfig) -> Result<Arc<dyn Provider
             DaemonError::Invalid(reason) => DaemonError::Unsafe(format!("providers.{id}: {reason}")),
             other => other,
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_is_pinned_however_it_is_spelled() {
+        for url in ["https://k3s.lan:6443", "HTTPS://k3s.lan:6443", " Https://k3s.lan", "hTTps://192.0.2.1"] {
+            assert!(needs_pin(hestia_provider_kubernetes::ADAPTER, url), "{url}");
+        }
+        assert!(needs_pin(hestia_provider_host::ADAPTER, "ssh://runner.lan") && needs_pin(hestia_provider_host::ADAPTER, "SSH://runner.lan"));
+        assert!(!needs_pin(hestia_provider_host::ADAPTER, "local"));
+        assert!(!needs_pin(hestia_provider_kubernetes::ADAPTER, "http://127.0.0.1:8001"));
+        assert!(!needs_pin(hestia_provider_host::REPORTER_ADAPTER, "reporter://desk"));
+        assert!(!needs_pin(hestia_provider_github::ADAPTER, hestia_provider_github::API));
+    }
 }

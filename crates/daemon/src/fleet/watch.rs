@@ -22,6 +22,8 @@ const PROGRESS_OUTPUT: usize = 64 * 1024;
 const PROGRESS_MESSAGES: usize = 4;
 /// The line the sandbox ends with.
 const RESULT_MARK: &str = "HESTIA_RESULT ";
+/// What stands where a token was printed.
+const HIDDEN: &str = "[token hidden]";
 /// When a sandbox printed no report, the last of its output stands in, this long.
 const TAIL: usize = 2000;
 
@@ -55,7 +57,9 @@ async fn look(state: &AppState, run: &AgentRun) {
         }
         Ok(SandboxState::Exited(code)) => {
             let output = sandboxes.logs(&name, FINAL_OUTPUT).await.unwrap_or_default();
-            read(&output, code)
+            let mut read = read(&output, code);
+            read.report = hide(&read.report, &keys(state));
+            read
         }
     };
     let store = state.store.clone();
@@ -84,7 +88,17 @@ pub async fn progress(state: &AppState, run: &AgentRun) -> Option<String> {
     let output = provider.sandboxes()?.logs(&super::sandbox(run.id), PROGRESS_OUTPUT).await.ok()?;
     let said: Vec<String> = output.lines().filter_map(assistant_text).collect();
     let latest = said.len().saturating_sub(PROGRESS_MESSAGES);
-    (!said.is_empty()).then(|| said[latest..].join("\n\n"))
+    (!said.is_empty()).then(|| hide(&said[latest..].join("\n\n"), &keys(state)))
+}
+
+/// The tokens a sandbox was given.
+fn keys(state: &AppState) -> Vec<String> {
+    [super::CLAUDE_SECRET, super::GIT_SECRET].iter().filter_map(|id| state.secrets.get(id)).collect()
+}
+
+/// `text` without any of `keys`: what a sandbox prints is kept and read by agents, so a token it prints must not be.
+fn hide(text: &str, keys: &[String]) -> String {
+    keys.iter().map(|key| key.trim()).filter(|key| !key.is_empty()).fold(text.to_owned(), |text, key| text.replace(key, HIDDEN))
 }
 
 /// How a finished sandbox's output reads.
@@ -153,6 +167,13 @@ HESTIA_RESULT {"stage":"done","exit":0,"pushed":true,"branch":"hestia/agent-3","
         assert!(outcome.pushed);
         assert_eq!(outcome.commits, 2);
         assert_eq!(outcome.report, "Fixed two tests in parse.rs. cargo test passes.");
+    }
+
+    #[test]
+    fn a_token_a_sandbox_prints_is_not_kept() {
+        let keys = ["sk-one".to_owned(), " ghp-two\n".to_owned(), String::new()];
+        assert_eq!(hide("a sk-one b ghp-two c", &keys), "a [token hidden] b [token hidden] c");
+        assert_eq!(hide("nothing here", &keys), "nothing here");
     }
 
     #[test]

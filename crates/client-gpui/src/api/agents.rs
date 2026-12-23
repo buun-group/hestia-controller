@@ -41,18 +41,19 @@ impl ApiClient {
         read::<ApprovalsResponse>(response).map(|answer| answer.approvals)
     }
 
-    /// Approves (and so runs) or denies an agent's request. Approving is the person's confirmation.
+    /// Approves (and so runs) or denies an agent's request. Approving is the person's confirmation: `digest` names the
+    /// content they read, and `code` is their reveal code, which an agent with the API token does not have.
     ///
     /// # Errors
     /// When the daemon cannot be reached, or the approval was already decided or has lapsed.
-    pub fn decide(&self, id: i64, approve: bool) -> Result<Approval, ClientError> {
+    pub fn decide(&self, id: i64, approve: bool, digest: String, code: Option<String>) -> Result<Approval, ClientError> {
         let route = routes::APPROVAL_DECIDE.replace("{id}", &id.to_string());
         read(
             self.agent
                 .post(self.url(&route))
                 .header(AUTHORIZATION, self.bearer())
                 .header(ACTOR, ACTOR_NAME)
-                .send_json(DecideRequest { approve })
+                .send_json(DecideRequest { approve, digest, code })
                 .map_err(|_| self.unreachable())?,
         )
     }

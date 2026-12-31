@@ -25,6 +25,8 @@ const NETWORK: &str = "hestia-sandboxes";
 /// What a sandbox may not do: no Linux capability but the two its entrypoint changes user with, no way to gain more
 /// from a set-user-id program, and a bound on processes so a fork bomb stays inside.
 const LIMITS: &str = "--cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges --pids-limit 4096";
+/// Hands a sandbox the machine's graphics cards, for drawing and for compute.
+const GPU: &str = " --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all";
 /// Bytes in a MiB.
 const MIB: f64 = 1024.0 * 1024.0;
 
@@ -158,19 +160,28 @@ fn start_script(spec: &SandboxSpec) -> String {
         let _ = writeln!(env, "{key}={value}");
         env
     });
+    let shm = if spec.shm_mib > 0 { format!(" --shm-size {}m", spec.shm_mib) } else { String::new() };
+    let run = |extra: &str| {
+        format!(
+            "docker run -d --name {name} --label hestia.sandbox=1 --network {NETWORK} {LIMITS} --cpus {cpus} --memory {memory}m{shm}{extra} \
+             --env-file \"$f\" -e HESTIA_MAX_SECONDS={max} {image} >/dev/null",
+            name = spec.name,
+            cpus = spec.cpus,
+            memory = spec.memory_mib,
+            max = spec.max_seconds,
+            image = spec.image,
+        )
+    };
+    // Docker refuses the graphics cards on a machine that has none to hand over, and leaves the name taken: the
+    // sandbox then starts without them.
+    let start = if spec.gpu { format!("{} 2>/dev/null || {{ docker rm -f {} >/dev/null 2>&1; {}; }}", run(GPU), spec.name, run("")) } else { run("") };
     // Two starts at once may both find no network; the one that loses finds it on the second look.
     format!(
         "umask 077\nf=$(mktemp)\ntrap 'rm -f \"$f\"' EXIT\ncat > \"$f\" <<'{END_MARK}'\n{env}{END_MARK}\n\
          docker network inspect {NETWORK} >/dev/null 2>&1 \
          || docker network create -o com.docker.network.bridge.enable_icc=false {NETWORK} >/dev/null \
          || docker network inspect {NETWORK} >/dev/null || exit 1\n\
-         docker run -d --name {name} --label hestia.sandbox=1 --network {NETWORK} {LIMITS} --cpus {cpus} --memory {memory}m \
-         --env-file \"$f\" -e HESTIA_MAX_SECONDS={max} {image} >/dev/null\n",
-        name = spec.name,
-        cpus = spec.cpus,
-        memory = spec.memory_mib,
-        max = spec.max_seconds,
-        image = spec.image,
+         {start}\n"
     )
 }
 
@@ -235,6 +246,8 @@ mod tests {
             memory_mib: 4096,
             env: vec![("GH_TOKEN".to_owned(), "kept-off-the-command-line".to_owned())],
             max_seconds: 60,
+            shm_mib: 0,
+            gpu: false,
         };
         let script = start_script(&spec);
         let run = script.lines().find(|line| line.starts_with("docker run")).unwrap_or_default();
@@ -243,6 +256,18 @@ mod tests {
         }
         assert!(!run.contains("kept-off-the-command-line"));
         assert!(!run.contains("--privileged") && !run.contains("--network host"));
+        assert!(!run.contains("--gpus") && !run.contains("--shm-size"));
+
+        // With graphics: more shared memory, the cards when the machine has them, and the same limits either way.
+        let script = start_script(&SandboxSpec { shm_mib: 2048, gpu: true, ..spec });
+        let run = script.lines().find(|line| line.starts_with("docker run")).unwrap_or_default();
+        let (with, without) = run.split_once("||").unwrap_or_default();
+        assert!(with.contains("--gpus all") && with.contains("--shm-size 2048m"), "{with}");
+        assert!(without.contains("docker rm -f hestia-agent-1") && !without.contains("--gpus") && without.contains("--shm-size 2048m"), "{without}");
+        for half in [with, without] {
+            assert!(half.contains("--cap-drop ALL") && half.contains("--security-opt no-new-privileges") && !half.contains("--privileged"), "{half}");
+            assert!(!half.contains("kept-off-the-command-line"));
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@
 
 use std::time::{Duration, Instant};
 
+use hestia_core::{ProviderKind, ResourceKind};
 use hestia_proto::{AgentRun, RunStatus};
 use serde_json::{Value, json};
 
@@ -18,6 +19,16 @@ const MAX_WAIT: u64 = 300;
 const DEFAULT_WAIT: u64 = 240;
 /// How often `wait_agent` looks while it waits.
 const WAIT_STEP: Duration = Duration::from_secs(5);
+/// The facts a machine's page shows, as the host adapter names them.
+const CPU_FACT: &str = "CPU";
+const THREADS_FACT: &str = "CPU threads";
+const MEMORY_FACT: &str = "Memory";
+const GPU_FACT: &str = "GPU";
+/// The adapters that are one machine: over SSH, a Windows one over SSH, and one that only sends its readings.
+const MACHINE_ADAPTERS: [&str; 3] = [hestia_provider_host::ADAPTER, hestia_provider_host::WINDOWS_ADAPTER, hestia_provider_host::REPORTER_ADAPTER];
+/// What the owner does to lend a machine that can start sandboxes, and one Hestia only reads.
+const LEND_IT: &str = "Ask the owner to turn it on in Settings, Compute agents.";
+const CONNECT_IT: &str = "Hestia only reads this machine, so it cannot start sandboxes there. Ask the owner to add it in Connections as a Linux or Windows machine over SSH, with Docker on it (in WSL on Windows), then turn it on in Settings, Compute agents.";
 
 /// The compute agent tools, as `tools/list` answers them.
 pub fn catalogue() -> Vec<Value> {
@@ -26,7 +37,7 @@ pub fn catalogue() -> Vec<Value> {
         json!({
             "name": "list_compute",
             "title": "List compute for agents",
-            "description": "The machines the owner lent to Claude agents: cores, CPU in use, free memory, agents running and the cap on each, plus the limits per agent and the repositories agents may work in without asking the owner. Call before spawn_agent to see what room there is.",
+            "description": "The machines the owner lent to Claude agents: cores, CPU in use, free memory, graphics card, agents running and the cap on each, plus the limits per agent, the repositories agents may work in without asking the owner, and which of those get graphics tools. not_lent lists the owner's other machines and what each needs before it can take agents; claude_token_set and git_token_set say which key is missing. Call before spawn_agent to see what room there is.",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": { "readOnlyHint": true }
         }),
@@ -39,6 +50,7 @@ pub fn catalogue() -> Vec<Value> {
                 "repo": { "type": "string", "description": "The repository's https address, such as https://github.com/me/app.git." },
                 "base": { "type": "string", "description": "The branch to start from. Default: the repository's default branch. Push your own work first if the agent needs it." },
                 "machine": { "type": "string", "description": "A machine's provider id from list_compute, to pick it. Default: the idlest that fits." },
+                "graphics": { "type": "boolean", "description": "True for a sandbox with Chromium and Blender, more shared memory, and the machine's graphics card when it has one: for headless browser work, rendering and 3D. Its image is bigger and takes longer to build the first time. Default: what the owner set for the repository." },
                 "reason": { "type": "string", "description": "Why, in a sentence the owner reads in the audit log." }
             }, "required": ["task", "repo"] },
             "annotations": { "destructiveHint": false, "openWorldHint": true }
@@ -92,13 +104,16 @@ pub async fn run(state: &AppState, agent: &Agent, name: &str, arguments: &Value)
 
 async fn list_compute(state: &AppState) -> Result<Value, String> {
     let store = state.store.clone();
-    let (settings, live, repositories) = blocking(move || {
+    let (settings, live, repositories, graphics) = blocking(move || {
         let settings = runs::settings(&store)?;
         let repositories = super::environments::allowed(&store, &settings)?;
-        Ok((settings, runs::live(&store)?, repositories))
+        let graphics: Vec<String> = super::environments::list(&store)?.into_iter().filter(|kept| kept.graphics).map(|kept| kept.repo).collect();
+        Ok((settings, runs::live(&store)?, repositories, graphics))
     })
     .await
     .map_err(|error| error.to_string())?;
+    let facts = host_facts(state).await;
+    let fact = |provider: &str, name: &str| facts.iter().find(|(id, _)| id == provider).and_then(|(_, facts)| facts.get(name).cloned());
     let mut machines = Vec::new();
     for worker in &settings.workers {
         let provider = state.providers.owner(&worker.provider);
@@ -115,18 +130,57 @@ async fn list_compute(state: &AppState) -> Result<Value, String> {
             "cores": room.map(|room| room.cores),
             "cpu_used_percent": room.map(|room| room.cpu_used.round()),
             "memory_free_mib": room.map(|room| room.memory_free_mib),
+            "gpu": fact(&worker.provider, GPU_FACT),
             "agents_running": running,
             "max_agents": worker.max,
         }));
     }
+    // The owner's other machines, so the agent can say what one more would add and what it still needs.
+    let not_lent: Vec<Value> = state
+        .providers
+        .current()
+        .iter()
+        .map(|provider| (provider.info(), provider.sandboxes().is_some()))
+        .filter(|(info, _)| info.kind == ProviderKind::Compute && !settings.workers.iter().any(|worker| worker.provider == info.id))
+        .filter(|(info, _)| MACHINE_ADAPTERS.contains(&info.adapter.as_str()))
+        .map(|(info, can)| {
+            json!({
+                "machine": info.id,
+                "label": info.label,
+                "cpu": fact(&info.id, CPU_FACT),
+                "threads": fact(&info.id, THREADS_FACT),
+                "memory": fact(&info.id, MEMORY_FACT),
+                "gpu": fact(&info.id, GPU_FACT),
+                "to_lend": if can { LEND_IT } else { CONNECT_IT },
+            })
+        })
+        .collect();
+    let (claude, git) = (state.secrets.get(super::CLAUDE_SECRET).is_some(), state.secrets.get(super::GIT_SECRET).is_some());
     Ok(json!({
         "machines": machines,
+        "not_lent": not_lent,
         "repositories": repositories,
+        "graphics_repositories": graphics,
         "agents_running": live.len(),
         "max_agents_total": settings.max_total,
         "per_agent": { "cpus": settings.cpus, "memory_mib": settings.memory_mib, "max_minutes": settings.max_minutes },
-        "keys_set": state.secrets.get(super::CLAUDE_SECRET).is_some() && state.secrets.get(super::GIT_SECRET).is_some(),
+        "keys_set": claude && git,
+        "claude_token_set": claude,
+        "git_token_set": git,
     }))
+}
+
+/// Each machine's facts as the last poll read them, by provider id: its processor, threads, memory and graphics card.
+async fn host_facts(state: &AppState) -> Vec<(String, std::collections::BTreeMap<String, String>)> {
+    let snapshot = state.snapshot.read().await;
+    snapshot
+        .providers
+        .iter()
+        .filter_map(|provider| {
+            let host = provider.resources.iter().find(|resource| resource.kind == ResourceKind::Host && resource.parent.is_none())?;
+            Some((provider.info.id.clone(), host.properties.clone()))
+        })
+        .collect()
 }
 
 async fn spawn_agent(state: &AppState, agent: &Agent, arguments: &Value) -> Result<Value, String> {

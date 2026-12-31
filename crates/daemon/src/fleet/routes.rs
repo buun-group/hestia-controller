@@ -36,6 +36,7 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<FleetResponse>, A
             let store = state.store.clone();
             blocking(move || super::environments::list(&store)).await?
         },
+        lendable: Some(super::lendable(&state)),
     }))
 }
 

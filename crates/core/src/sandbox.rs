@@ -27,6 +27,12 @@ pub struct SandboxSpec {
     pub env: Vec<(String, String)>,
     /// The longest it may run, in seconds, before the machine stops it.
     pub max_seconds: u64,
+    /// Shared memory for it, in MiB, or zero for the machine's default. A browser draws through shared memory and
+    /// crashes on the little a container gets by default.
+    pub shm_mib: u32,
+    /// True to hand it the machine's graphics cards, when the machine has any it can hand to a box. A machine
+    /// without one starts it all the same.
+    pub gpu: bool,
 }
 
 /// How a sandbox is doing.

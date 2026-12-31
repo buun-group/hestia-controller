@@ -61,9 +61,10 @@ pub const FLEET_GIT_INSTEAD: &str = "Or paste a token";
 /// The machines block.
 pub const FLEET_MACHINES: &str = "Machines";
 /// What lending a machine means.
-pub const FLEET_MACHINES_HINT: &str = "Agents only run on machines you turn on here. They need Docker, and the SSH user in the docker group.";
+pub const FLEET_MACHINES_HINT: &str =
+    "Agents only run on machines you turn on here. They need Docker, and the SSH user in the docker group. A Windows machine runs them in WSL.";
 /// When no connection can start sandboxes.
-pub const FLEET_NO_MACHINES: &str = "No Linux machine is connected yet. Add one in Connections, then turn it on here.";
+pub const FLEET_NO_MACHINES: &str = "No machine that can run agents is connected yet. Add a Linux or Windows machine over SSH in Connections, then turn it on here. A machine that only sends its readings cannot run them.";
 /// The repositories block.
 pub const FLEET_REPOS: &str = "Repositories";
 /// What listing a repository means.

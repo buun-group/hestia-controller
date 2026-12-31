@@ -150,7 +150,12 @@ fn github(theme: &Theme, link: &GithubLink, cx: &mut Context<Workspace>) -> impl
 
 /// Every Linux machine connection, each with its switch and, when lent, how many agents it takes.
 fn machines(workspace: &Workspace, loaded: &FleetResponse, theme: &Theme, cx: &mut Context<Workspace>) -> impl IntoElement {
-    let candidates: Vec<&ProviderSnapshot> = workspace.snapshot.providers.iter().filter(|provider| provider.info.adapter == SANDBOX_ADAPTER).collect();
+    // The daemon says which connections can start sandboxes; one older than that list means Linux machines only.
+    let can_lend = |provider: &ProviderSnapshot| match &loaded.lendable {
+        Some(lendable) => lendable.contains(&provider.info.id),
+        None => provider.info.adapter == SANDBOX_ADAPTER,
+    };
+    let candidates: Vec<&ProviderSnapshot> = workspace.snapshot.providers.iter().filter(|provider| can_lend(provider)).collect();
     let mut block = div().flex().flex_col().gap(px(10.0)).child(heading(theme, copy::FLEET_MACHINES)).child(hint(theme, copy::FLEET_MACHINES_HINT));
     if candidates.is_empty() {
         return block.child(hint(theme, copy::FLEET_NO_MACHINES));

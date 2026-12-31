@@ -10,7 +10,7 @@ use crate::input::TextInput;
 use crate::updater::Toast;
 use crate::workspace::Workspace;
 
-/// The adapter whose connections can start sandboxes.
+/// The adapter whose connections can start sandboxes, for a daemon too old to list them itself.
 pub const SANDBOX_ADAPTER: &str = "host";
 /// How many agents a machine takes when first lent.
 const FIRST_MAX: u32 = 2;

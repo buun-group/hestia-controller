@@ -46,6 +46,8 @@ pub struct EnvironmentForm {
     pub setup: Entity<TextInput>,
     /// `KEY=VALUE` pairs.
     pub vars: Entity<TextInput>,
+    /// Whether its sandboxes get the graphics tools.
+    pub graphics: bool,
 }
 
 /// The new session's fields.
@@ -73,6 +75,7 @@ impl Workspace {
                 repo: cx.new(|cx| TextInput::new(copy::ENVIRONMENT_REPO_PLACEHOLDER, false, cx)),
                 setup: cx.new(|cx| TextInput::new(copy::ENVIRONMENT_SETUP_PLACEHOLDER, false, cx)),
                 vars: cx.new(|cx| TextInput::new(copy::ENVIRONMENT_VARS_PLACEHOLDER, true, cx)),
+                graphics: false,
             });
         }
         self.load_fleet(cx);
@@ -188,10 +191,23 @@ impl Workspace {
             return;
         }
         let vars = form.vars.read(cx).text().trim().to_owned();
-        let request =
-            EnvironmentRequest { repo, setup: form.setup.read(cx).text().trim().to_owned(), env: Some(vars).filter(|vars| !vars.is_empty()), remove: false };
+        let request = EnvironmentRequest {
+            repo,
+            setup: form.setup.read(cx).text().trim().to_owned(),
+            env: Some(vars).filter(|vars| !vars.is_empty()),
+            remove: false,
+            graphics: Some(form.graphics),
+        };
         let fields = [form.repo.clone(), form.setup.clone(), form.vars.clone()];
         self.send_environment(request, Some(fields), cx);
+    }
+
+    /// Turns the graphics tools on or off for the environment in the fields.
+    pub fn toggle_environment_graphics(&mut self, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.sessions.environment {
+            form.graphics = !form.graphics;
+            cx.notify();
+        }
     }
 
     /// Removes `repo`'s environment.
@@ -209,6 +225,9 @@ impl Workspace {
                         this.sessions.environment_problem = None;
                         if let Some(loaded) = &mut this.fleet.loaded {
                             loaded.environments = environments;
+                        }
+                        if let (Some(_), Some(form)) = (&fields, &mut this.sessions.environment) {
+                            form.graphics = false;
                         }
                         for field in fields.into_iter().flatten() {
                             field.update(cx, TextInput::clear);

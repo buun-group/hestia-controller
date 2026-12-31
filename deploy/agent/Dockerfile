@@ -21,6 +21,7 @@ ENV DISABLE_AUTOUPDATER=1 CI=1
 USER agent
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy,rustfmt
 
+# The entrypoint goes in last: graphics.dockerfile is joined in above this line, so a changed script rebuilds no tools.
 USER root
 COPY hestia-agent.sh /usr/local/bin/hestia-agent.sh
 WORKDIR /work

@@ -34,7 +34,7 @@ Code here follows:
 | `enroll.rs` | Connections, Add a machine: one-time install lines for Linux and macOS and for Windows, each with Copy |
 | `security.rs` | Settings, Security: the reveal code (set or change it) and the terminal lock it turns on and off |
 | `gateway.rs` | Settings, Remote access: the daemon's gateway link, a one-time pairing code for the reveal code, the paired computers with Unpair; on a remote window, which gateway and Forget |
-| `fleet.rs` | Settings, Compute agents: the Claude and git tokens, the Linux machines lent with their caps, the repositories agents may use without asking, the limits per agent, the recent runs with Stop |
+| `fleet.rs` | Settings, Compute agents: the Claude and git tokens, the machines lent with their caps (the ones the daemon says can start sandboxes), the repositories agents may use without asking, the limits per agent, the recent runs with Stop |
 | `footer.rs` | The sidebar's foot: the Buun Group logo, the version, and the tools to fold or unfold every device and pin the sidebar |
 | `devices.rs` | The sidebar's devices: each provider's header and its resources as a tree that folds |
 | `settings.rs` | The settings dialog over the dimmed window, as buun-mail's: sections down the left (General: theme Light or Dark, Reduce motion; Updates: version, Check now, Install, What's new, the Stable or Beta channel; Security: the reveal code); close button, a click outside or Escape closes it |
@@ -67,7 +67,7 @@ Code here follows:
 | `glyphs.rs` | A resource's logo (its `brand`, from the adapters' logos or the picker's Simple Icons) or its kind's glyph; the glyph on a reading's label and on each detail row, picked from its key or label words |
 | `guide.rs` | The setup guide dialog: one step at a time with dots, the command in a block with Copy, Back and Next; Esc or the backdrop closes it |
 | `sessions.rs` | The Sessions page: New session (repository, branch, first message, machine), the sessions with Open and Stop, agents working alone |
-| `environments.rs` | The Sessions page's environments card: each repository's setup command and variable names with Remove, and the fields to keep one |
+| `environments.rs` | The Sessions page's environments card: each repository's setup command and variable names with Remove, and the fields to keep one, with the graphics tools switch |
 | `jobs.rs` | The Active jobs page: each resource at work, its logo, where it runs, its kind, how long, its CPU and memory; a click opens it |
 | `kit.rs` | Icons, pills, cards, buttons, switches, gauges, tooltips (a plate that fades in, with shortcut key chips), the fold caret, the busy arrow and busy primary button, motion durations; `kit/icons.rs` the icon-led pieces: card headings with an icon, buttons with an icon, a row's icon square, the dashed empty state; `kit/skeleton.rs` skeleton blocks, lines and rows that pulse slowly while a page waits (still under reduce motion) |
 | `link.rs` | The link card on a reporter machine's page: status, a link code with the reveal code, the command to run on the machine, unlinking |

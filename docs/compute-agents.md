@@ -21,8 +21,9 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
 
 ## Set it up
 
-1. **Connect the machines.** In Connections, add each machine as a Linux machine (SSH). It needs Docker, and the SSH
-   user must be in the `docker` group. This computer can lend itself too (`url = "local"`).
+1. **Connect the machines.** In Connections, add each machine as a Linux machine (SSH), or a
+   [Windows machine (SSH)](#windows-machines). It needs Docker, and the SSH user must be in the `docker` group. This
+   computer can lend itself too (`url = "local"`).
 2. **Add the keys** in Settings, Compute agents:
    - **Claude token:** run `claude setup-token` and paste the token. Agents use your Claude plan.
    - **GitHub:** install the Hestia (Buun Group) GitHub App on each organisation agents should work in, then press
@@ -46,8 +47,8 @@ While an agent runs it shows on Active jobs with the Claude logo, and its machin
 
 | Tool | What it does |
 |---|---|
-| `list_compute` | Machines lent, with cores, CPU in use, free memory, agents running and caps; the limits per agent; the repositories that need no asking |
-| `spawn_agent` | Starts an agent: `task` (the full brief), `repo` (https), optional `base`, `machine`, `reason`. Answers at once with the run id |
+| `list_compute` | Machines lent, with cores, CPU in use, free memory, graphics card, agents running and caps; the limits per agent; the repositories that need no asking and which get graphics tools; your other machines and what each needs before it can take agents; which key is missing |
+| `spawn_agent` | Starts an agent: `task` (the full brief), `repo` (https), optional `base`, `machine`, `reason`, `graphics`. Answers at once with the run id |
 | `wait_agent` | Waits up to five minutes for a run to finish; answers the report, push and commits, or what it said last |
 | `agent_status` | One run now, without waiting |
 | `list_agents` | The latest runs |
@@ -80,6 +81,36 @@ Sessions page:
   `.hestia/setup.sh` runs after it, so setup can also live in the repository.
 - **Variables** as `KEY=VALUE`, separated by spaces. Their values are sealed in the daemon's `secrets.json` and only the
   names come back. Leave the field blank to keep the saved values while you change the setup command.
+- **Graphics tools**, a switch. See below.
+
+## Graphics tools
+
+For headless browser work, rendering and 3D, turn on **Graphics tools** in the repository's environment. Its sandboxes
+then get:
+
+| What | Detail |
+|---|---|
+| Chromium | At `$CHROME_BIN` and `$PUPPETEER_EXECUTABLE_PATH`, started with `--no-sandbox`: the container is the boundary, and Chromium's own sandbox needs rights a Hestia sandbox drops |
+| Blender | 5.1.2 from blender.org, checked against its published checksum; `blender -b` runs headless |
+| Shared memory | 2 GiB, since a browser crashes on Docker's default 64 MiB |
+| The graphics card | The machine's NVIDIA card, when Docker there can hand one over (`--gpus all`). A machine without one starts the sandbox all the same |
+
+An agent can also ask for them on one run, with `graphics: true` on `spawn_agent`.
+
+- The image with the tools is its own, about 5.5 GB, built the first time a machine needs it. That first start takes
+  several minutes longer. Sandboxes without the tools keep the small image.
+- Blender's Cycles renders on the card (CUDA). Tested on Docker in WSL 2 with an RTX card.
+- Chromium still draws WebGL on the CPU there: in WSL 2 a container gets the card for compute, not for drawing. On a
+  machine running Linux itself this is not tested yet.
+- Drawing on the CPU needs cores. Raise **Cores each** and **Memory each** in Settings, Compute agents, for
+  repositories that render.
+
+## Windows machines
+
+A Windows machine added in Connections as **Windows machine (SSH)** can be lent like a Linux one. Its sandboxes run in
+its default WSL distribution, so that distribution needs Docker (Docker Desktop with the WSL backend, or Docker inside
+it). A machine that only sends its readings (the monitoring install) cannot run sandboxes: Hestia can read it but not
+start anything on it. Add it over SSH as well, then lend that connection.
 
 ## Limits and safety
 

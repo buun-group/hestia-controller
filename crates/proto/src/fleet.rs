@@ -116,6 +116,10 @@ pub struct FleetEnvironment {
     pub setup: String,
     /// The variables' names. Their values stay sealed on the daemon.
     pub env_keys: Vec<String>,
+    /// True when its sandboxes get the graphics tools (Chromium and Blender), more shared memory, and the machine's
+    /// graphics card when it has one. Absent from a daemon older than this field.
+    #[serde(default)]
+    pub graphics: bool,
 }
 
 /// `PUT /v1/fleet/environments`: keeps a repository's environment, or removes it.
@@ -132,6 +136,9 @@ pub struct EnvironmentRequest {
     /// True to remove the environment.
     #[serde(default)]
     pub remove: bool,
+    /// Whether its sandboxes get the graphics tools. None, from a window older than this field, keeps what is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<bool>,
 }
 
 /// `GET /v1/fleet`: the limits, whether the keys are set, and the latest runs.
@@ -151,6 +158,10 @@ pub struct FleetResponse {
     /// Each repository's environment.
     #[serde(default)]
     pub environments: Vec<FleetEnvironment>,
+    /// The connections that can start sandboxes, by provider id, so the window offers exactly those to lend. None
+    /// from a daemon older than this field.
+    #[serde(default)]
+    pub lendable: Option<Vec<String>>,
 }
 
 /// GitHub sign-in for agents: one OAuth token, from the device flow, that clones and pushes for every organisation the
@@ -206,4 +217,25 @@ pub struct FleetKeyRequest {
     pub key: FleetKey,
     /// The key; empty to forget it.
     pub value: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_daemon_or_window_reads_as_no_graphics_and_no_list() -> Result<(), serde_json::Error> {
+        // A daemon from before graphics tools answers neither field.
+        let kept: FleetEnvironment = serde_json::from_str(r#"{"repo":"https://github.com/me/app","setup":"","env_keys":[]}"#)?;
+        assert!(!kept.graphics);
+        let fleet: FleetResponse = serde_json::from_str(r#"{"settings":{},"claude_key":true,"git_key":false,"runs":[]}"#)?;
+        assert_eq!(fleet.lendable, None, "the window then falls back to Linux machines");
+        // A window from before the switch sends none, which keeps the choice; this one says it either way.
+        let old: EnvironmentRequest = serde_json::from_str(r#"{"repo":"https://github.com/me/app"}"#)?;
+        assert_eq!(old.graphics, None);
+        assert!(!serde_json::to_string(&old)?.contains("graphics"));
+        let off = EnvironmentRequest { graphics: Some(false), ..old };
+        assert!(serde_json::to_string(&off)?.contains(r#""graphics":false"#));
+        Ok(())
+    }
 }

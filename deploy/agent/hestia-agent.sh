@@ -15,6 +15,7 @@
 #   HESTIA_SETUP_B64   a setup command for the repository, base64 (optional); .hestia/setup.sh in the repository runs too
 #   HESTIA_MODE        run or session
 #   HESTIA_MAX_SECONDS the longest Claude may run
+#   HESTIA_GRAPHICS    set by the image itself when it holds Chromium and Blender (graphics.dockerfile)
 #   CLAUDE_CODE_OAUTH_TOKEN  from `claude setup-token`
 #   GH_TOKEN           a GitHub token that may push to the repository; controllerd sends it for github.com only
 #
@@ -112,8 +113,15 @@ fi
 # What the setup left running would otherwise wait for Claude's token and read it from the next process.
 stop_agent
 
+# In the image with graphics tools, Claude is told what is there and how to start it, since a browser's own sandbox
+# cannot start inside this one.
+TOOLS=
+if [ -n "${HESTIA_GRAPHICS:-}" ]; then
+  TOOLS=" This sandbox has graphics tools. Blender runs headless as blender -b. Chromium is at ${CHROME_BIN:-chromium}, which already passes --no-sandbox; a browser you start another way, such as one Playwright downloads, needs --no-sandbox too. Run nvidia-smi to see whether a graphics card is here: Blender's Cycles can render on it. Chromium may still draw WebGL on the CPU, so give it time."
+fi
+
 if [ "${HESTIA_MODE:-run}" = session ]; then
-  GUIDE="You are working in a Hestia session on another machine, in a fresh sandbox, on git branch $HESTIA_BRANCH. The owner is talking to you live. Work only in this repository. Commit your work with clear Conventional Commit messages as you go; Hestia pushes the branch when the session ends, when the owner types /exit, so never push yourself."
+  GUIDE="You are working in a Hestia session on another machine, in a fresh sandbox, on git branch $HESTIA_BRANCH. The owner is talking to you live. Work only in this repository. Commit your work with clear Conventional Commit messages as you go; Hestia pushes the branch when the session ends, when the owner types /exit, so never push yourself.$TOOLS"
   # Claude Code's first-run screens (theme, trusting the folder, skipping prompts) are answered here, since the
   # sandbox is new every time and the owner already chose all three by starting a session. The files are written as
   # the agent: a link the setup left in its home must not lead root anywhere.
@@ -149,7 +157,7 @@ PREPARE
   done
   code=0
 else
-  GUIDE="You are a sub-agent running in a Hestia sandbox on another machine, on git branch $HESTIA_BRANCH. Work only in this repository. Commit your work with clear Conventional Commit messages as you go; Hestia pushes the branch when you finish, so never push yourself. Finish with a short report: what you changed, what you checked, and anything left undone."
+  GUIDE="You are a sub-agent running in a Hestia sandbox on another machine, on git branch $HESTIA_BRANCH. Work only in this repository. Commit your work with clear Conventional Commit messages as you go; Hestia pushes the branch when you finish, so never push yourself. Finish with a short report: what you changed, what you checked, and anything left undone.$TOOLS"
   as_claude timeout "${HESTIA_MAX_SECONDS:-3600}" "$CLAUDE" -p "$TASK" --output-format stream-json --verbose \
     --permission-mode bypassPermissions --append-system-prompt "$GUIDE"
   code=$?

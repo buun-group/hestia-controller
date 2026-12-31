@@ -32,7 +32,7 @@ Code here follows:
 | `recorded.txt` | That recorded run: a k3s machine with one GPU and two runner containers, one busy |
 | `attach.rs` | Opening a running sandbox's tmux session as a terminal: `docker exec -it` over SSH on a remote machine, or `attach/local.rs` on this one |
 | `attach/local.rs` | This machine's attach through the Docker socket's exec API, upgraded to a raw stream; Linux and macOS only (Docker on Windows uses a named pipe) |
-| `docker.rs` | Sandboxes on the machine: Docker containers Hestia starts for one piece of work (a Claude agent) and removes after. Each command is a script on `sh -s` standard input, so secrets never reach a command line |
+| `docker.rs` | Sandboxes on the machine: Docker containers Hestia starts for one piece of work (a Claude agent) and removes after. Each command is a script on `sh -s` standard input, so secrets never reach a command line. A sandbox that asks for it gets more shared memory and the machine's graphics cards, and starts without the cards on a machine that has none |
 | `kube.rs` | The Kubernetes the machine runs (k3s on it or in a WSL distribution), read with its own `kubectl` and mapped by the Kubernetes adapter, under the machine with `k8s/` ids |
 | `map.rs` | A reading, and the one before it, into resources and metrics. Pure |
 | `keyprint.rs` | Host key fingerprints between OpenSSH's `SHA256:` base64 and Hestia's hex |

@@ -56,6 +56,10 @@ pub const ENVIRONMENT_REPO_PLACEHOLDER: &str = "https://github.com/you/app";
 pub const ENVIRONMENT_SETUP_PLACEHOLDER: &str = "Setup command, like pnpm install";
 /// The variables field's placeholder.
 pub const ENVIRONMENT_VARS_PLACEHOLDER: &str = "Variables: KEY=VALUE KEY2=VALUE2 (blank keeps the saved ones)";
+/// The graphics switch.
+pub const ENVIRONMENT_GRAPHICS: &str = "Graphics tools";
+/// What it adds.
+pub const ENVIRONMENT_GRAPHICS_HINT: &str = "Chromium and Blender in the sandbox, with the machine's graphics card when it has one. For headless browser work and rendering. The first start on a machine takes longer.";
 /// Keep one.
 pub const ENVIRONMENT_SAVE: &str = "Save environment";
 /// Remove one.
@@ -75,9 +79,29 @@ pub fn session_label(task: &str, repo: &str) -> String {
     }
 }
 
-/// An environment's line: its setup and its variables' names.
+/// An environment's line: its setup, its variables' names, and its graphics tools when it has them.
 #[must_use]
-pub fn environment_line(setup: &str, keys: &[String]) -> String {
-    let setup = if setup.is_empty() { "No setup command".to_owned() } else { setup.to_owned() };
-    if keys.is_empty() { setup } else { format!("{setup} · {}", keys.join(", ")) }
+pub fn environment_line(setup: &str, keys: &[String], graphics: bool) -> String {
+    let mut parts = vec![if setup.is_empty() { "No setup command".to_owned() } else { setup.to_owned() }];
+    if !keys.is_empty() {
+        parts.push(keys.join(", "));
+    }
+    if graphics {
+        parts.push(ENVIRONMENT_GRAPHICS.to_owned());
+    }
+    parts.join(" · ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_environment_line_names_its_graphics_tools_only_when_it_has_them() {
+        let keys = ["API_URL".to_owned()];
+        assert_eq!(environment_line("pnpm install", &keys, true), "pnpm install · API_URL · Graphics tools");
+        assert_eq!(environment_line("pnpm install", &keys, false), "pnpm install · API_URL");
+        assert_eq!(environment_line("", &[], true), "No setup command · Graphics tools");
+        assert_eq!(environment_line("", &[], false), "No setup command");
+    }
 }

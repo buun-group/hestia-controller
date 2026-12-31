@@ -31,6 +31,7 @@ pub async fn start(State(state): State<AppState>, headers: HeaderMap, Json(reque
         base: request.base.filter(|base| !base.trim().is_empty()),
         machine: request.machine.filter(|machine| !machine.trim().is_empty()),
         reason: String::new(),
+        graphics: None,
         interactive: true,
     };
     match spawn::spawn(&state, &ask, &who, false).await {

@@ -1,7 +1,8 @@
 //! Environments: what a sandbox gets for one repository, as cloud sessions have. A setup command run after the clone
 //! (`pnpm install`, `cargo fetch`), kept in `fleet_environment`, and environment variables, whose values are sealed in
 //! `secrets.json` as `fleet:env:<repo>` and only their names are listed. A repository's own `.hestia/setup.sh` runs
-//! after the command, with no setup here at all.
+//! after the command, with no setup here at all. An environment also says whether its sandboxes get the graphics
+//! tools: the image with Chromium and Blender, more shared memory, and the machine's graphics card.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,12 +41,12 @@ pub fn key(repo: &str) -> String {
 /// When the read fails.
 pub fn list(store: &Store) -> Result<Vec<FleetEnvironment>, DaemonError> {
     let connection = store.lock();
-    let mut query = connection.prepare("SELECT repo, setup, env_keys FROM fleet_environment ORDER BY repo")?;
-    let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?;
+    let mut query = connection.prepare("SELECT repo, setup, env_keys, graphics FROM fleet_environment ORDER BY repo")?;
+    let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, bool>(3)?)))?;
     let mut out = Vec::new();
     for row in rows {
-        let (repo, setup, keys) = row?;
-        out.push(FleetEnvironment { repo, setup, env_keys: serde_json::from_str(&keys).unwrap_or_default() });
+        let (repo, setup, keys, graphics) = row?;
+        out.push(FleetEnvironment { repo, setup, env_keys: serde_json::from_str(&keys).unwrap_or_default(), graphics });
     }
     Ok(out)
 }
@@ -60,17 +61,29 @@ pub fn allowed(store: &Store, settings: &FleetSettings) -> Result<BTreeSet<Strin
     Ok(settings.repos.iter().flatten().map(|repo| key(repo)).chain(kept).collect())
 }
 
-/// What a sandbox for `repo` gets: the setup command and the variables, when an environment matches.
+/// What a sandbox gets for its repository.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Kept {
+    /// The setup command; empty for none.
+    pub setup: String,
+    /// The variables, values included.
+    pub vars: Vec<(String, String)>,
+    /// True when its sandboxes get the graphics tools.
+    pub graphics: bool,
+}
+
+/// What a sandbox for `repo` gets: the setup command, the variables and whether it gets the graphics tools, when an
+/// environment matches; nothing otherwise.
 ///
 /// # Errors
 /// When the read fails.
-pub fn for_repo(store: &Store, secrets: &Secrets, repo: &str) -> Result<(String, Vec<(String, String)>), DaemonError> {
+pub fn for_repo(store: &Store, secrets: &Secrets, repo: &str) -> Result<Kept, DaemonError> {
     let wanted = key(repo);
     let Some(found) = list(store)?.into_iter().find(|environment| key(&environment.repo) == wanted) else {
-        return Ok((String::new(), Vec::new()));
+        return Ok(Kept::default());
     };
     let vars: BTreeMap<String, String> = secrets.get(&format!("{SECRET_PREFIX}{wanted}")).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
-    Ok((found.setup, vars.into_iter().collect()))
+    Ok(Kept { setup: found.setup, vars: vars.into_iter().collect(), graphics: found.graphics })
 }
 
 /// `PUT /v1/fleet/environments`.
@@ -88,24 +101,37 @@ pub async fn put(State(state): State<AppState>, headers: HeaderMap, Json(request
         Some(text) => Some(parse(text).map_err(bad)?),
         None => None,
     };
-    let (store, secrets, remove) = (state.store.clone(), state.secrets.clone(), request.remove);
+    let (store, secrets, remove, graphics) = (state.store.clone(), state.secrets.clone(), request.remove, request.graphics);
     let message = format!("{} the environment for {}.", if remove { "Removed" } else { "Saved" }, plain(&repo));
-    blocking(move || save(&store, &secrets, &repo, &setup, vars.as_ref(), remove)).await?;
+    blocking(move || save(&store, &secrets, &Change { repo: &repo, setup: &setup, vars: vars.as_ref(), graphics, remove })).await?;
     audit::record(&state, &audit::actor(&headers), super::AUDITED, "change_environment", true, message).await;
     let store = state.store.clone();
     Ok(Json(blocking(move || list(&store)).await?))
 }
 
-fn save(store: &Store, secrets: &Secrets, repo: &str, setup: &str, vars: Option<&BTreeMap<String, String>>, remove: bool) -> Result<(), DaemonError> {
+/// One change to a repository's environment.
+struct Change<'a> {
+    repo: &'a str,
+    setup: &'a str,
+    /// None keeps the variables kept.
+    vars: Option<&'a BTreeMap<String, String>>,
+    /// None keeps the choice kept.
+    graphics: Option<bool>,
+    remove: bool,
+}
+
+fn save(store: &Store, secrets: &Secrets, change: &Change<'_>) -> Result<(), DaemonError> {
+    let Change { repo, setup, vars, graphics, remove } = *change;
     let wanted = key(repo);
     let secret = format!("{SECRET_PREFIX}{wanted}");
-    let existing: Vec<String> = list(store)?.into_iter().filter(|environment| key(&environment.repo) == wanted).map(|environment| environment.repo).collect();
+    let existing: Vec<FleetEnvironment> = list(store)?.into_iter().filter(|environment| key(&environment.repo) == wanted).collect();
     for old in &existing {
-        store.lock().execute("DELETE FROM fleet_environment WHERE repo = ?1", [old])?;
+        store.lock().execute("DELETE FROM fleet_environment WHERE repo = ?1", [&old.repo])?;
     }
     if remove {
         return secrets.remove(&secret);
     }
+    let graphics = graphics.unwrap_or_else(|| existing.iter().any(|old| old.graphics));
     let keys: Vec<String> = if let Some(vars) = vars {
         if vars.is_empty() {
             secrets.remove(&secret)?;
@@ -119,7 +145,7 @@ fn save(store: &Store, secrets: &Secrets, repo: &str, setup: &str, vars: Option<
         kept.into_keys().collect()
     };
     let keys = serde_json::to_string(&keys).map_err(|error| DaemonError::Invalid(error.to_string()))?;
-    store.lock().execute("INSERT INTO fleet_environment (repo, setup, env_keys) VALUES (?1, ?2, ?3)", params![repo, setup, keys])?;
+    store.lock().execute("INSERT INTO fleet_environment (repo, setup, env_keys, graphics) VALUES (?1, ?2, ?3, ?4)", params![repo, setup, keys, graphics])?;
     Ok(())
 }
 
@@ -166,6 +192,23 @@ mod tests {
         assert!(allowed.contains(&key("https://github.com/me/tools.git")), "one with an environment was listed by the owner too");
         assert!(!allowed.contains(&key("https://github.com/me/app-evil")) && !allowed.contains(&key("https://github.com/me")));
         assert!(super::allowed(&Store::in_memory()?, &FleetSettings::default())?.is_empty(), "nothing is listed until the owner lists it");
+        Ok(())
+    }
+
+    #[test]
+    fn graphics_is_kept_until_it_is_changed() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let (store, secrets) = (Store::in_memory()?, Secrets::open(folder.path(), crate::seal::Key::new()?)?);
+        let repo = "https://github.com/me/models";
+        let change = |graphics| Change { repo, setup: "pnpm install", vars: None, graphics, remove: false };
+        save(&store, &secrets, &change(Some(true)))?;
+        assert!(for_repo(&store, &secrets, "https://github.com/Me/models.git")?.graphics);
+        // A window older than the choice sends none: what is kept stays.
+        save(&store, &secrets, &change(None))?;
+        assert_eq!(list(&store)?.first().map(|kept| kept.graphics), Some(true));
+        save(&store, &secrets, &change(Some(false)))?;
+        assert!(!for_repo(&store, &secrets, repo)?.graphics);
+        assert!(!for_repo(&store, &secrets, "https://github.com/me/other")?.graphics, "no environment, no graphics");
         Ok(())
     }
 

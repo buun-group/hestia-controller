@@ -285,8 +285,15 @@ async fn an_agent_asks_before_working_in_a_repository_the_owner_did_not_list() -
         ..FleetSettings::default()
     };
     crate::fleet::runs::save_settings(&bench.state.store, &settings)?;
-    let ask =
-        |repo: &str| Ask { task: "Do it.\nThen stop.".to_owned(), repo: repo.to_owned(), base: None, machine: None, reason: String::new(), interactive: false };
+    let ask = |repo: &str| Ask {
+        task: "Do it.\nThen stop.".to_owned(),
+        repo: repo.to_owned(),
+        base: None,
+        machine: None,
+        reason: String::new(),
+        graphics: None,
+        interactive: false,
+    };
     let Ok(Spawned::Filed(filed)) = spawn::spawn(&bench.state, &ask("https://github.com/stranger/app"), "agent: Claude", true).await else {
         return Err("an unlisted repository was not filed for the owner".into());
     };

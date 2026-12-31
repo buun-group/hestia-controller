@@ -71,6 +71,10 @@ pub struct Ask {
     /// Why, for the audit log and an approval.
     #[serde(default)]
     pub reason: String,
+    /// Whether the sandbox gets the graphics tools (Chromium, Blender, the machine's graphics card); what the
+    /// repository's environment says when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<bool>,
     /// True for an interactive session the owner attaches to; only the owner's API sets it.
     #[serde(skip)]
     pub interactive: bool,
@@ -91,10 +95,9 @@ pub enum Spawned {
 /// A sentence saying what to change or why no machine can take it.
 pub async fn spawn(state: &AppState, ask: &Ask, who: &str, may_file: bool) -> Result<Spawned, FleetError> {
     check(ask)?;
-    let (Some(claude), Some(git)) = (state.secrets.get(super::CLAUDE_SECRET), state.secrets.get(super::GIT_SECRET)) else {
-        return Err(FleetError::Invalid(
-            "Hestia has no Claude token or git token for agents yet. Ask the owner to add both in Settings, Compute agents.".to_owned(),
-        ));
+    let (claude, git) = match (state.secrets.get(super::CLAUDE_SECRET), state.secrets.get(super::GIT_SECRET)) {
+        (Some(claude), Some(git)) => (claude, git),
+        (claude, git) => return Err(FleetError::Invalid(missing_keys(claude.is_some(), git.is_some()))),
     };
     let store = state.store.clone();
     let (settings, live, listed) = blocking({
@@ -136,7 +139,8 @@ pub async fn spawn(state: &AppState, ask: &Ask, who: &str, may_file: bool) -> Re
     audit(state, who, &provider_id, SPAWN_ACTION, &format!("Started {kind} {} on {}: {}", run.id, run.branch, first_line(&ask.task))).await;
 
     let (store, secrets, repo) = (state.store.clone(), state.secrets.clone(), ask.repo.clone());
-    let (setup, vars) = blocking(move || super::environments::for_repo(&store, &secrets, &repo)).await?;
+    let kept = blocking(move || super::environments::for_repo(&store, &secrets, &repo)).await?;
+    let (setup, vars, graphics) = (kept.setup, kept.vars, ask.graphics.unwrap_or(kept.graphics));
     let mut env = vec![
         ("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), claude),
         ("HESTIA_REPO".to_owned(), ask.repo.clone()),
@@ -158,24 +162,25 @@ pub async fn spawn(state: &AppState, ask: &Ask, who: &str, may_file: bool) -> Re
     env.extend(vars);
     let spec = SandboxSpec {
         name: super::sandbox(run.id),
-        image: super::image(),
+        image: super::image(graphics),
         cpus: settings.cpus,
         memory_mib: settings.memory_mib,
         env,
         max_seconds: u64::from(settings.max_minutes) * MINUTE,
+        shm_mib: if graphics { super::GRAPHICS_SHM_MIB } else { 0 },
+        gpu: graphics,
     };
-    tokio::spawn(launch(state.clone(), provider, run.id, spec));
+    tokio::spawn(launch(state.clone(), provider, run.id, spec, super::dockerfile(graphics)));
     Ok(Spawned::Started(run))
 }
 
-/// Builds the image when the machine lacks it, then starts the sandbox, recording each step on the run.
-async fn launch(state: AppState, provider: Arc<dyn Provider>, id: i64, spec: SandboxSpec) {
+/// Builds the image from `dockerfile` when the machine lacks it, then starts the sandbox, recording each step on the run.
+async fn launch(state: AppState, provider: Arc<dyn Provider>, id: i64, spec: SandboxSpec, dockerfile: String) {
     let Some(sandboxes) = provider.sandboxes() else {
         end(&state, id, RunStatus::Failed, "This machine can no longer start sandboxes.").await;
         return;
     };
-    let (dockerfile, files) = super::image_files();
-    if let Err(error) = sandboxes.prepare(&spec.image, dockerfile, &files).await {
+    if let Err(error) = sandboxes.prepare(&spec.image, &dockerfile, &super::image_files()).await {
         end(&state, id, RunStatus::Failed, &format!("Building the sandbox image failed: {error}")).await;
         return;
     }
@@ -263,7 +268,20 @@ fn effects(ask: &Ask, listed: bool) -> Vec<Effect> {
     out.push(Effect::risk("Uses", "Your Claude token, while Claude runs."));
     out.push(Effect::note("Starts from", ask.base.as_deref().unwrap_or("the default branch")));
     out.push(Effect::note("Machine", ask.machine.as_deref().unwrap_or("the idlest one you lent")));
+    if ask.graphics == Some(true) {
+        out.push(Effect::note("Tools", "Chromium and Blender, and the machine's graphics card when it has one."));
+    }
     out
+}
+
+/// Which of the two keys agents need is missing, and where the owner adds it.
+fn missing_keys(claude: bool, git: bool) -> String {
+    let missing = match (claude, git) {
+        (false, false) => "no Claude token and no git token for agents yet. Ask the owner to add both",
+        (false, true) => "no Claude token for agents yet. Ask the owner to run claude setup-token and paste it",
+        _ => "no git token for agents yet. Ask the owner to sign in with GitHub",
+    };
+    format!("Hestia has {missing} in Settings, Compute agents.")
 }
 
 /// True for a repository on github.com itself, the only place the GitHub token is offered to.
@@ -340,7 +358,35 @@ mod tests {
     use super::*;
 
     fn ask(repo: &str) -> Ask {
-        Ask { task: "Fix the failing tests.".to_owned(), repo: repo.to_owned(), base: None, machine: None, reason: String::new(), interactive: false }
+        Ask {
+            task: "Fix the failing tests.".to_owned(),
+            repo: repo.to_owned(),
+            base: None,
+            machine: None,
+            reason: String::new(),
+            graphics: None,
+            interactive: false,
+        }
+    }
+
+    #[test]
+    fn a_missing_key_is_named() {
+        assert!(missing_keys(false, true).contains("no Claude token") && !missing_keys(false, true).contains("git token"));
+        assert!(missing_keys(true, false).contains("no git token") && missing_keys(true, false).contains("sign in with GitHub"));
+        assert!(missing_keys(false, false).contains("add both"));
+    }
+
+    #[test]
+    fn an_ask_for_graphics_survives_an_approval_and_is_shown() -> Result<(), serde_json::Error> {
+        let wanted = Ask { graphics: Some(true), ..ask("https://github.com/me/app") };
+        let back: Ask = serde_json::from_str(&serde_json::to_string(&wanted)?)?;
+        assert_eq!(back.graphics, Some(true));
+        assert!(effects(&wanted, true).iter().any(|effect| effect.value.contains("Blender")));
+        // An ask that says nothing leaves it to the repository's environment, and an older payload reads the same.
+        let plain: Ask = serde_json::from_str(r#"{"task":"t","repo":"https://github.com/me/app"}"#)?;
+        assert_eq!(plain.graphics, None);
+        assert!(!effects(&plain, true).iter().any(|effect| effect.label == "Tools"));
+        Ok(())
     }
 
     #[test]

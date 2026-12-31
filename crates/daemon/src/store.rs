@@ -202,7 +202,8 @@ pub struct NewAudit<'a> {
 }
 
 /// Columns added after a table first shipped: table, column, type. Each is added to a database that lacks it.
-const ADDED_COLUMNS: [(&str, &str, &str); 5] = [
+const ADDED_COLUMNS: [(&str, &str, &str); 6] = [
+    ("fleet_environment", "graphics", "INTEGER NOT NULL DEFAULT 0"),
     ("approval", "payload", "TEXT"),
     ("approval", "effects", "TEXT"),
     ("agent_run", "interactive", "INTEGER NOT NULL DEFAULT 0"),

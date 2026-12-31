@@ -21,8 +21,11 @@ function program(path, text) {
   chmodSync(path, 0o755);
 }
 
-/** Runs the entrypoint on a repository known as `address`, and answers what each command could see. */
-function run(address, setup) {
+/**
+ * Runs the entrypoint on a repository known as `address`, and answers what each command could see. `image` is what
+ * the image itself sets, such as the graphics tools' variables.
+ */
+function run(address, setup, image = {}) {
   const root = mkdtempSync(join(tmpdir(), "hestia-agent-"));
   try {
     for (const folder of ["bin", "work", "courier", "agent-home", "courier-home", "seed"]) mkdirSync(join(root, folder));
@@ -69,6 +72,7 @@ exec "$@"
         HESTIA_TASK_B64: Buffer.from("Do it").toString("base64"),
         HESTIA_SETUP_B64: Buffer.from(setup.replaceAll("ROOT", root)).toString("base64"),
         OWNERS_VARIABLE: "kept",
+        ...image,
       },
     });
     const calls = readFileSync(join(root, "calls"), "utf8").trim().split("\n").map((line) => {
@@ -107,6 +111,19 @@ test("the setup's processes are stopped before Claude starts", { skip }, () => {
   const at = (wanted) => calls.findIndex((call) => call.command.includes(wanted));
   assert.ok(at(".hestia/setup.sh") < at("echo stopped"));
   assert.ok(at("echo stopped") < at("bin/claude -p"));
+});
+
+test("Claude is told about the graphics tools only in the image that has them", { skip }, () => {
+  const claude = (calls) => calls.find((call) => call.command.includes("bin/claude -p"))?.command ?? "";
+  const plain = claude(run("https://github.com/example/app", "true").calls);
+  assert.match(plain, /sub-agent running in a Hestia sandbox/);
+  assert.doesNotMatch(plain, /Blender|Chromium/);
+  const graphics = claude(run("https://github.com/example/app", "true", { HESTIA_GRAPHICS: "1", CHROME_BIN: "/usr/local/bin/hestia-chromium" }).calls);
+  assert.match(graphics, /blender -b/);
+  assert.match(graphics, /Chromium is at \/usr\/local\/bin\/hestia-chromium, which already passes --no-sandbox/);
+  // The image sets the browser's path; without it the script still runs under `set -u`.
+  const { ran } = run("https://github.com/example/app", "true", { HESTIA_GRAPHICS: "1" });
+  assert.match(ran.stdout, /"stage":"done","exit":0/, ran.stdout + ran.stderr);
 });
 
 test("another host never gets the GitHub token", { skip }, () => {
